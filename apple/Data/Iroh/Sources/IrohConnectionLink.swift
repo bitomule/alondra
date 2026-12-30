@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraTransport
 import Foundation
 import IrohLib
@@ -10,15 +11,24 @@ final class IrohConnectionLink: IrohLink {
     }
 
     func exchange(_ request: Data, answerLimit: Int) async throws -> Data {
+        let trace = RequestTrace.current ?? RequestTrace()
+        let sent = trace.now()
         let stream: BiStream
         do { stream = try await connection.openBi() } catch { throw IrohLinkError.notSent }
         let send = stream.send()
         do { try await send.writeAll(buf: request) } catch { throw IrohLinkError.notSent }
         do {
             try await send.finish()
-            return try await stream.recv().readToEnd(sizeLimit: UInt32(answerLimit))
+            let answer = stream.recv()
+            return try await trace.receive(since: sent, first: {
+                try await answer.read(sizeLimit: UInt32(min(answerLimit, Self.firstRead)))
+            }, rest: { alreadyRead in
+                try await answer.readToEnd(sizeLimit: UInt32(answerLimit - alreadyRead))
+            })
         } catch { throw IrohLinkError.noAnswer }
     }
+
+    private static let firstRead = 16 * 1024
 
     func path() -> IrohPath { Self.path(connection.paths()) }
 

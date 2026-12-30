@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
+# implements: phone-connection/measurements
 """Summarizes the connection measurements the iPhone or Mac app keeps (Settings > Connection
 measurements > Share): per path, network and radio, how many requests, the median and p90 of the
 answered ones, and how many failed. The live-updates wait (`changes`) is summarized apart. Then
-the same per screen (home, card, an action), with the reasons the Mac refused with; with
+the same per screen (home, card, an action), with the reasons the Mac refused with; then, for the
+screens that opened, the median and p90 from the tap to the content on screen and of each part of
+that wait, among the openings that had the part (files from before the parts have none); with
 `--daemon-log`, beside the Mac's own view of the same screens from its `app request:` lines."""
 import argparse
 from collections import defaultdict
@@ -46,12 +49,15 @@ def percentile(values, percent):
 # The live-updates wait and the time to open the iroh connection, each apart from requests.
 GROUPS = {"changes": "wait", "connect": "connect"}
 ORDER = {"request": 0, "connect": 1, "wait": 2}
+OPENING = "screen"
+PARTS = {"saved_read": "read saved", "find_mac": "find Mac", "dial": "dial", "hello": "hello", "first_byte": "first byte",
+         "download": "download", "open": "open seal", "decode": "decode", "draw": "draw"}
 
 
 def summarize(rows):
     groups = defaultdict(list)
     for row in rows:
-        if row.get("outcome") == "cancelled":
+        if row.get("outcome") == "cancelled" or row.get("kind") == OPENING:
             continue
         key = (GROUPS.get(row.get("kind"), ""), row.get("route") or "none", row.get("network", "other"), row.get("radio") or "")
         groups[key].append(row)
@@ -92,7 +98,7 @@ def by_screen(rows):
     p90 of the answered ones and why the Mac refused."""
     groups = defaultdict(list)
     for row in rows:
-        if row.get("outcome") == "cancelled" or row.get("kind") in GROUPS:
+        if row.get("outcome") == "cancelled" or row.get("kind") in GROUPS or row.get("kind") == OPENING:
             continue
         groups[(screen_of(row), row.get("route") or "none", row.get("network", "other"))].append(row)
     summary = []
@@ -102,6 +108,25 @@ def by_screen(rows):
                         "failed": len(group) - len(answered), "median_ms": percentile(answered, 50),
                         "p90_ms": percentile(answered, 90), "refused": refusals(group)})
     return sorted(summary, key=lambda g: (g["screen"], -g["count"], g["route"], g["network"]))
+
+
+def openings(rows):
+    """What each screen took to open, by where its content came from."""
+    groups = defaultdict(list)
+    for row in rows:
+        if row.get("kind") == OPENING:
+            groups[(screen_of(row), row.get("source") or "other")].append(row)
+
+    def spread(values):
+        values = sorted(values)
+        return {"median_ms": percentile(values, 50), "p90_ms": percentile(values, 90)}
+
+    summary = []
+    for (screen, source), group in sorted(groups.items()):
+        taken = {part: [row["parts"][part] for row in group if part in row.get("parts", {})] for part in PARTS}
+        summary.append({"screen": screen, "from": source, "count": len(group), "total": spread(row["ms"] for row in group),
+                        "parts": {part: spread(values) for part, values in taken.items() if values}})
+    return summary
 
 
 APP_REQUEST = re.compile(r"app request: (.*)$")
@@ -159,6 +184,15 @@ def screen_table(summary):
                     number(g["p90_ms"]), g["refused"]] for g in summary])
 
 
+def opening_table(summary):
+    def cell(spread):
+        return "-" if spread is None else f"{spread['median_ms']}/{spread['p90_ms']}"
+    parts = [part for part in PARTS if any(part in g["parts"] for g in summary)]
+    return render(["screen", "from", "opened", "total"] + [PARTS[part] for part in parts],
+                  [[g["screen"], g["from"], str(g["count"]), cell(g["total"])] + [cell(g["parts"].get(part)) for part in parts]
+                   for g in summary])
+
+
 def daemon_table(summary):
     return render(["screen", "route", "requests", "median ms", "p90 ms", "journal wait ms", "median bytes", "refused"],
                   [[g["screen"], g["route"], str(g["count"]), number(g["median_ms"]), number(g["p90_ms"]),
@@ -175,13 +209,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     rows = load(args.files, args.since, args.until)
     summary, screens = summarize(rows), by_screen(rows)
+    opened = openings(rows)
     daemon = daemon_by_screen(daemon_rows(args.daemon_log)) if args.daemon_log else None
     if args.json:
-        print(json.dumps({"paths": summary, "screens": screens, "daemon": daemon}, indent=2))
+        print(json.dumps({"paths": summary, "screens": screens, "openings": opened, "daemon": daemon}, indent=2))
         return
     print(table(summary))
     print("\nPer screen, as the app saw it:")
     print(screen_table(screens))
+    if opened:
+        print("\nFrom the tap to the content on screen, median/p90 ms of the whole and of each part:")
+        print(opening_table(opened))
     if daemon is not None:
         print("\nPer screen, as the Mac saw it:")
         print(daemon_table(daemon))

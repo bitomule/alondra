@@ -85,6 +85,21 @@ final class ConnectionMonitorTests: XCTestCase {
         XCTAssertEqual(state, .connecting)
     }
 
+    func testARefusalIsToldEvenWhenTheMacAnsweredSomethingNewerMeanwhile() async {
+        let monitor = ConnectionMonitor { _ in .deviceRevoked(macName: nil) }
+        let refusals = await monitor.refusals()
+        let longPoll = await monitor.begin()
+        await monitor.handle(.answered(.tailscale))
+        await monitor.failed(DirectSessionError.deviceRevoked, ticket: longPoll)
+        let later = await monitor.refusals()
+        await monitor.stop()
+
+        var told = [0, 0]
+        for await _ in refusals { told[0] += 1 }
+        for await _ in later { told[1] += 1 }
+        XCTAssertEqual(told, [1, 1])
+    }
+
     func testEveryWatcherEndsOnTheSameState() async throws {
         let (monitor, operations) = make(answers: [.success(.completed(status: 200, body: Data()))])
         let first = await monitor.states()

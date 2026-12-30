@@ -1,5 +1,7 @@
 // implements: app-resend
 // implements: phone-connection
+// implements: phone-connection/launch
+// implements: phone-connection/measurements
 import AlondraTransport
 import AlondraContract
 import Foundation
@@ -41,9 +43,21 @@ public struct ViewLease: Hashable, Sendable {
 /// union of active screens in that identity; changing the union cancels and replaces its poll.
 public actor FeedSession {
     private let transport: any ViewTransport
+    public nonisolated let openings: ScreenOpenings
     private let client: ViewClient
     private let lang: String
     private var capabilities: [String] = []
+    /// Whether the Mac was asked what it offers. No view is asked for before, since the answer to one
+    /// that did not say what this app understands is asked for again.
+    private enum Offer { case unknown, learning(UUID, Task<Void, Never>), known }
+    private var offer: Offer
+    private var lastOffered: [String]?
+    /// What this device keeps of the screens it opened; nil where nothing is kept.
+    private let saved: SavedScreens?
+    /// The Mac answered this session, so the epoch held is the Mac's and not only a saved one.
+    private var heardFromMac = false
+    /// When the Mac last sent or confirmed what this session holds.
+    private var confirmedAt: Date?
     private static let implementedCapabilities: Set<String> = ["account_presentation", "model_selection", "probata_map", "provider_accounts", "spec_fields"]
     private var leases: [UUID: String] = [:]
     private var versions: [String: String] = [:]
@@ -78,7 +92,7 @@ public actor FeedSession {
         let id: UUID
         var lifetime: UUID
         var epochGeneration: UInt64
-        let capabilities: [String]
+        var capabilities: [String]
         let requiredEpoch: String?
         var priority: LoadPriority
         var task: Task<Void, Never>?
@@ -125,12 +139,16 @@ public actor FeedSession {
     private var recoveredGeneration: UInt64?
     private var recoveredEpoch: String?
 
-    public init(transport: any ViewTransport, client: ViewClient, lang: String,
+    public init(transport: any ViewTransport, client: ViewClient, lang: String, openings: ScreenOpenings = ScreenOpenings(),
+                saved: SavedScreens? = nil, asksOfferFirst: Bool = false,
                 retryDelay: @escaping @Sendable (Int) async throws -> Void = FeedSession.probePause,
                 restartCoalescing: Duration = .milliseconds(150),
                 now: @escaping @Sendable () -> Date = { Date() },
                 reconcileActions: (@Sendable (String, @escaping @Sendable () async -> Bool) async -> Void)? = nil) {
         self.transport = transport; self.client = client; self.lang = lang; self.retryDelay = retryDelay
+        self.openings = openings
+        self.saved = saved
+        offer = asksOfferFirst ? .unknown : .known
         self.restartCoalescing = restartCoalescing
         self.now = now
         self.reconcileActions = reconcileActions
@@ -265,6 +283,10 @@ public actor FeedSession {
 
     private func admitLoads() {
         guard active else { return }
+        guard case .known = offer else {
+            if !pendingLoads.isEmpty { learnOffer() }
+            return
+        }
         var live: [(request: LoadKey, id: UUID)] = []
         for pending in pendingLoads where inFlightLoads[pending.request]?.id == pending.id { live.append(pending) }
         pendingLoads = live
@@ -293,15 +315,18 @@ public actor FeedSession {
             let client = self.client
             let lang = self.lang
             let capabilities = load.capabilities
+            let trace = RequestTrace(now: openings.now)
             let task = Task { @concurrent [weak self] in
                 let result: Result<ViewFetch, any Error>
                 do {
                     try Task.checkCancellation()
-                    let fetched = try await transport.fetchView(key: next.request.key, client: client, lang: lang, known: next.request.known, capabilities: capabilities)
+                    let fetched = try await RequestTrace.$current.withValue(trace) {
+                        try await transport.fetchView(key: next.request.key, client: client, lang: lang, known: next.request.known, capabilities: capabilities)
+                    }
                     try Task.checkCancellation()
                     result = .success(fetched)
                 } catch { result = .failure(error) }
-                await self?.finishLoad(next.request, id: next.id, result: result)
+                await self?.finishLoad(next.request, id: next.id, result: result, trace: trace)
             }
             load.task = task
             runningLoadTasks[next.id] = task
@@ -310,8 +335,14 @@ public actor FeedSession {
         }
     }
 
-    private func finishLoad(_ request: LoadKey, id: UUID, result: Result<ViewFetch, any Error>) {
+    private func finishLoad(_ request: LoadKey, id: UUID, result: Result<ViewFetch, any Error>, trace: RequestTrace) {
+        let owned = loadOwners[request.key] == id
         completeLoad(request, id: id, result: result)
+        if owned {
+            // Learning what the Mac offers drops the first answer and asks again, so only one that was kept is content.
+            let kept = if case let .success(.document(document)) = result { documents[request.key]?.version == document.version } else { false }
+            openings.read(request.key, trace, brought: kept)
+        }
         runningLoadTasks.removeValue(forKey: id)
         runningPriorities.removeValue(forKey: id)
         admitLoads()
@@ -366,12 +397,15 @@ public actor FeedSession {
                 }
             }
             if case .success = accepted {
+                heardFromMac = true
+                confirmedAt = now()
                 let transientPicker = request.key == "issue_picker" || request.key.hasPrefix("issue_picker?")
                 if transientPicker && !openKeys.contains(request.key) {
                     documents[request.key] = nil
                     versions[request.key] = nil
                 } else {
                     documents[request.key] = document
+                    if openKeys.contains(request.key) { saved?.keep(document, at: now()) }
                     versions[request.key] = document.version
                     keepEmbedded(document.firstCards.filter { $0.dataEpoch == document.dataEpoch }, from: request.key)
                 }
@@ -384,6 +418,8 @@ public actor FeedSession {
         case let .success(.unchanged(newCursor)):
             if let document = documents[request.key], request.known == document.version,
                document.dataEpoch == dataEpoch {
+                heardFromMac = true
+                confirm([request.key])
                 if !feedOwnsCursor, cursorLoadOwner == id { cursor = newCursor }
                 publish(reset: false)
             } else if request.known != nil {
@@ -394,6 +430,7 @@ public actor FeedSession {
             }
         case let .failure(error):
             if Self.isMissingView(error) {
+                saved?.forget(request.key)
                 if versions.removeValue(forKey: request.key) != nil {
                     documents.removeValue(forKey: request.key)
                     emit(.stale([request.key]))
@@ -521,6 +558,13 @@ public actor FeedSession {
         let lease = ViewLease(key: key)
         let wasOpen = openKeys.contains(key)
         leases[lease.id] = key
+        if let saved, documents[key] == nil {
+            await bring(key, from: saved)
+            guard active, leases[lease.id] != nil else { throw CancellationError() }
+        }
+        // It may have come inside another view, which is all this device had kept of it.
+        if let cached = documents[key] { saved?.keep(cached, at: cached.savedAt ?? confirmedAt ?? now()) }
+        saved?.opened(key)
         if let cached = documents[key] {
             if !wasOpen { restartFeedWhenOpensSettle() }
             return (lease, cached)
@@ -552,6 +596,41 @@ public actor FeedSession {
     /// loading restarts it, instead of each cutting the poll the one before it started.
     private func restartFeedWhenOpensSettle() {
         if opening == 0 { restartFeed() }
+    }
+
+    /// Puts what this device kept of `key` in place, for the poll to confirm it or name it as changed.
+    private func bring(_ key: String, from saved: SavedScreens) async {
+        let start = openings.now()
+        guard let document = await saved.screen(key), active, documents[key] == nil,
+              dataEpoch == nil || dataEpoch == document.dataEpoch else { return }
+        if dataEpoch == nil {
+            dataEpoch = document.dataEpoch
+            status = document.status
+        }
+        documents[key] = document
+        versions[key] = document.version
+        keepEmbedded(document.firstCards.map { card in
+            var card = card
+            card.savedAt = document.savedAt
+            return card
+        }, from: key)
+        behind = true
+        openings.readSaved(ViewKey(rawValue: key), since: start)
+    }
+
+    /// The Mac said these views, and the cards that came inside them, are what this device shows.
+    /// Returns whether any of them was only a saved one until now.
+    @discardableResult
+    private func confirm(_ keys: Set<String>) -> Bool {
+        let unconfirmed = keys.union(keys.flatMap { embedded[$0] ?? [] }).filter { documents[$0]?.savedAt != nil }
+        for key in unconfirmed { documents[key]?.savedAt = nil }
+        confirmedAt = now()
+        saved?.confirm(versions.filter { keys.contains($0.key) }, at: now())
+        return !unconfirmed.isEmpty
+    }
+
+    private func announceConfirmed(except stale: [String] = []) {
+        emit(.current(FeedConfirmation(at: now(), versions: versions.filter { documents[$0.key]?.savedAt == nil && !stale.contains($0.key) })))
     }
 
     private func keepEmbedded(_ cards: [ViewDocument], from key: String) {
@@ -586,6 +665,7 @@ public actor FeedSession {
         cursor = nil; dataEpoch = nil; status = nil
         generation &+= 1; feedTask?.cancel(); feedTask = nil
         probeTask?.cancel(); probeTask = nil
+        if case .learning(_, let task) = offer { task.cancel() }
         for continuation in subscribers.values { continuation.finish() }
         subscribers.removeAll()
         for continuation in eventSubscribers.values { continuation.finish() }
@@ -650,6 +730,7 @@ public actor FeedSession {
         generation &+= 1; feedTask?.cancel(); feedTask = nil
         scheduleRecovery()
         guard active, !openKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
+        guard case .known = offer else { return learnOffer() }
         probeTask?.cancel(); probeTask = nil
         let currentGeneration = generation
         let coalescing = restartCoalescing
@@ -701,6 +782,7 @@ public actor FeedSession {
             do {
                 let openVersions = openKeys.sorted().map { OpenViewVersion(key: $0, version: versions[$0] ?? "") }
                     .filter { !$0.version.isEmpty }
+                let asked = Set(openVersions.map(\.key))
                 let pollEpoch = epochGeneration
                 // After a failure or a reconnection the Mac answers at once, so the app knows it is back
                 // without waiting out a long poll; then the poll holds again until something changes.
@@ -721,6 +803,7 @@ public actor FeedSession {
                     continue
                 }
                 announceReconnection()
+                heardFromMac = true
                 let priorStatus = status
                 let priorEpoch = dataEpoch
                 feedOwnsCursor = true
@@ -734,6 +817,8 @@ public actor FeedSession {
                     try await refresh(Array(openKeys).sorted(), generation: current)
                 } else if !reply.stale.isEmpty {
                     let keys = reply.stale.filter { openKeys.contains($0) }.sorted()
+                    // The rest are current even if one of these cannot be read.
+                    if confirm(asked.subtracting(reply.stale)) { publish(reset: false); announceConfirmed(except: keys) }
                     emit(.stale(keys))
                     try await refresh(keys, generation: current)
                 } else if priorStatus != reply.status || priorEpoch != reply.dataEpoch {
@@ -746,7 +831,8 @@ public actor FeedSession {
                 failures = 0
                 behind = false
                 announcementRefused = false
-                emit(.current(FeedConfirmation(at: now(), versions: versions)))
+                confirm(asked)
+                announceConfirmed()
             } catch is CancellationError { return }
             catch {
                 // The cursor is kept, so the next poll resumes where this one stopped, or is
@@ -772,7 +858,7 @@ public actor FeedSession {
     }
 
     private func scheduleRecovery() {
-        guard active, let epoch = dataEpoch, let reconcileActions else { return }
+        guard active, heardFromMac, let epoch = dataEpoch, let reconcileActions else { return }
         guard recoveredGeneration != recoveryGeneration || recoveredEpoch != epoch else { return }
         if recoveryTask != nil {
             recoveryWanted = (recoveryGeneration, epoch)
@@ -887,8 +973,62 @@ public actor FeedSession {
 
     @discardableResult
     private func updateCapabilities(from service: ViewService?) -> Bool {
-        let offered = Set(service?.capabilities ?? [])
-        return setCapabilities(Self.implementedCapabilities.intersection(offered).sorted())
+        let offered = service?.capabilities ?? []
+        rememberOffer(offered)
+        return setCapabilities(Self.understood(offered))
+    }
+
+    private static func understood(_ offered: [String]) -> [String] {
+        implementedCapabilities.intersection(offered).sorted()
+    }
+
+    private func rememberOffer(_ offered: [String]) {
+        guard offered != lastOffered else { return }
+        lastOffered = offered
+        saved?.offers(offered)
+    }
+
+    private func learnOffer() {
+        guard active, case .unknown = offer else { return }
+        let id = UUID(), saved = saved, transport = transport, client = client, lang = lang
+        offer = .learning(id, Task { [weak self] in
+            let result: Result<[String], any Error>
+            if let known = await saved?.offered() {
+                result = .success(known)
+            } else {
+                do {
+                    let reply = try await transport.fetchChanges(client: client, lang: lang, wait: 0, cursor: nil, views: [], capabilities: [])
+                    result = .success(reply.service?.capabilities ?? [])
+                } catch { result = .failure(error) }
+            }
+            await self?.learned(result, by: id)
+        })
+    }
+
+    /// A Mac that refuses the question offers nothing. One that did not answer is asked again by the
+    /// next view, and the ones that waited fail as their own request would have.
+    private func learned(_ result: Result<[String], any Error>, by id: UUID) {
+        guard active, case .learning(id, _) = offer else { return }
+        switch result {
+        case .success(let offered):
+            rememberOffer(offered)
+            startAsking(Self.understood(offered))
+        case .failure(let error) where Self.isInvalidRequest(error) || Self.isMissingView(error):
+            startAsking([])
+        case .failure(let error):
+            offer = .unknown
+            for (request, load) in inFlightLoads { completeLoad(request, id: load.id, result: .failure(error)) }
+            // What is already on screen has only the poll to be confirmed by.
+            if openKeys.contains(where: { documents[$0] != nil }) { startAsking([]) }
+        }
+    }
+
+    private func startAsking(_ announced: [String]) {
+        offer = .known
+        capabilities = announced
+        for request in inFlightLoads.keys { inFlightLoads[request]?.capabilities = announced }
+        admitLoads()
+        restartFeedWhenOpensSettle()
     }
 
     @discardableResult
@@ -910,6 +1050,10 @@ public actor FeedSession {
     /// is held is kept: the poll names the views that changed meanwhile, and only those are read.
     public func reconnect() {
         behind = true
+        if case .learning(_, let task) = offer {
+            task.cancel()
+            offer = .unknown
+        }
         restartRecovery(); resetLoads(); restartFeed()
         guard active else { return }
         announceReconnection()

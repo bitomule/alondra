@@ -1,4 +1,6 @@
 // implements: phone-connection
+// implements: phone-connection/launch
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraFeed
 import AlondraLiveActivity
@@ -37,6 +39,15 @@ public struct AppFeature: Sendable {
         public var tasksPath = StackState<DetailRoute.State>()
         public var newRequestPath = StackState<DetailRoute.State>()
         @Presents public var mcpSignIn: McpSignInFeature.State?
+
+        /// The view a tab shows at its root, nil while another screen covers it.
+        func root(of tab: Tab) -> ViewKey? {
+            switch tab {
+            case .inbox: inboxPath.isEmpty ? triage.screen.key : nil
+            case .tasks: tasksPath.isEmpty ? tasks.screen.key : nil
+            case .newRequest: newRequestPath.isEmpty ? newRequest.screen.key : nil
+            }
+        }
     }
 
     public enum Action {
@@ -73,6 +84,7 @@ public struct AppFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.mcpSignIn) var mcpSignIn
     @Dependency(\.date.now) var now
+    @Dependency(\.screenOpenings) var openings
     private enum CancelID { case feed, queue, notice, connection }
 
     public var body: some ReducerOf<Self> {
@@ -104,6 +116,7 @@ public struct AppFeature: Sendable {
     private func reduce(_ state: inout State, _ action: Action) -> Effect<Action> {
         switch action {
         case .appeared:
+            if let shown = state.root(of: state.tab) { openings.tapped(shown) }
             return .merge(
                 .run { [viewsClient] send in
                     for await event in await viewsClient.feed() { await send(.viewsFeed(event)) }
@@ -127,6 +140,9 @@ public struct AppFeature: Sendable {
             Self.settleSavedData(&state)
             return .none
         case .tabSelected(let tab):
+            if tab != state.tab {
+                if let shown = state.root(of: tab) { openings.tapped(shown) } else { openings.left() }
+            }
             state.tab = tab
             return .none
         case .settingsPresented(let value):
@@ -141,29 +157,33 @@ public struct AppFeature: Sendable {
             state.settingsPresented = false
             state.inboxPath.removeAll()
             let publicID = String(cardID.split(separator: ":").last ?? Substring(cardID))
+            openings.tapped(.focusedHome(publicID))
             return .send(.triage(.focus(publicID)))
         case .linkOpened(let link):
             state.settingsPresented = false
-            switch link {
-            case .inbox:
-                state.tab = .inbox
-                state.inboxPath.removeAll()
-            case .tasks:
-                state.tab = .tasks
-                state.tasksPath.removeAll()
+            let tab: State.Tab = switch link {
+            case .inbox: .inbox
+            case .tasks: .tasks
             }
+            let alreadyShown = state.tab == tab && state.root(of: tab) != nil
+            state.tab = tab
+            switch link {
+            case .inbox: state.inboxPath.removeAll()
+            case .tasks: state.tasksPath.removeAll()
+            }
+            if !alreadyShown, let shown = state.root(of: tab) { openings.tapped(shown) }
             return .none
         case .triage(.delegate(.open(let key))):
             return .send(.openFromTriage(key))
         case .openFromTriage(let key):
             state.inboxPath.removeAll()
-            Self.push(key, onto: &state.inboxPath, owner: "ios.detail")
+            push(key, onto: &state.inboxPath, owner: "ios.detail")
             return .none
         case .open(let tab, let key):
             switch tab {
-            case .inbox: Self.push(key, onto: &state.inboxPath, owner: "ios.detail")
-            case .tasks: Self.push(key, onto: &state.tasksPath, owner: "ios.tasks")
-            case .newRequest: Self.push(key, onto: &state.newRequestPath, owner: "ios.new_request")
+            case .inbox: push(key, onto: &state.inboxPath, owner: "ios.detail")
+            case .tasks: push(key, onto: &state.tasksPath, owner: "ios.tasks")
+            case .newRequest: push(key, onto: &state.newRequestPath, owner: "ios.new_request")
             }
             return .none
         case .viewsFeed(.stale(let keys)):
@@ -177,25 +197,25 @@ public struct AppFeature: Sendable {
         case .viewsFeed(.snapshot(let snapshot)):
             return snapshot.reset ? .send(.viewsFeed(.reset)) : .none
         case .newRequest(.delegate(.open(let key))):
-            Self.push(key, onto: &state.newRequestPath, owner: "ios.new_request")
+            push(key, onto: &state.newRequestPath, owner: "ios.new_request")
             return .none
         case .tasks(.delegate(.open(let key))):
-            Self.push(key, onto: &state.tasksPath, owner: "ios.tasks")
+            push(key, onto: &state.tasksPath, owner: "ios.tasks")
             return .none
         case .inboxPath(.element(id: let id, action: let route)):
             if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.inboxPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.inboxPath[id: id]?.key) }
-            if case .open(let key)? = route.delegate { Self.push(key, onto: &state.inboxPath, owner: "ios.detail") }
+            if case .open(let key)? = route.delegate { push(key, onto: &state.inboxPath, owner: "ios.detail") }
             return .none
         case .tasksPath(.element(id: let id, action: let route)):
             if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.tasksPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.tasksPath[id: id]?.key) }
-            if case .open(let key)? = route.delegate { Self.push(key, onto: &state.tasksPath, owner: "ios.tasks") }
+            if case .open(let key)? = route.delegate { push(key, onto: &state.tasksPath, owner: "ios.tasks") }
             return .none
         case .newRequestPath(.element(id: let id, action: let route)):
             if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.newRequestPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.newRequestPath[id: id]?.key) }
-            if case .open(let key)? = route.delegate { Self.push(key, onto: &state.newRequestPath, owner: "ios.new_request") }
+            if case .open(let key)? = route.delegate { push(key, onto: &state.newRequestPath, owner: "ios.new_request") }
             return .none
         case .handOffAnswered(let request, let reply):
             return .send(.triage(.handOffSettled(request, reply)))
@@ -236,6 +256,10 @@ public struct AppFeature: Sendable {
     /// The Mac said everything was current after the connection came back, and the queue drawn is
     /// the one it spoke of: until both hold, a card it already settled may still be on screen.
     private static func settleSavedData(_ state: inout State) {
+        if state.savedSince == nil, let savedAt = state.triage.screen.document?.savedAt {
+            state.savedSince = savedAt
+            state.disconnectedAt = savedAt
+        }
         guard state.connection.isConnected, !state.triage.newerQueueWaiting, let confirmation = state.confirmation,
               let disconnectedAt = state.disconnectedAt, confirmation.at > disconnectedAt else { return }
         let drawn = state.triage.screen.document?.version
@@ -284,10 +308,11 @@ public struct AppFeature: Sendable {
     }
 
     /// A key outside the route table opens nothing, and a screen already on top is not pushed twice.
-    private static func push(_ key: ViewKey, onto path: inout StackState<DetailRoute.State>, owner: String) {
+    private func push(_ key: ViewKey, onto path: inout StackState<DetailRoute.State>, owner: String) {
         guard path.last?.key != key,
               let route = DetailRoute.State(key: key, owner: "\(owner).\(path.count)") else { return }
         path.append(route)
+        openings.tapped(route.key)
     }
 
     /// The screens still on the generic renderer refresh through the root; every rebuilt screen

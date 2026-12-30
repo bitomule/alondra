@@ -1,5 +1,6 @@
 // implements: phone-connection
 // implements: github-reads
+// implements: phone-connection/measurements
 import AlondraFeatures
 import AlondraDesign
 import AlondraContract
@@ -96,6 +97,7 @@ public struct TriageView: View {
             }
         }
         .task { await store.send(.task).finish() }
+        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
         .onDisappear { store.send(.disappeared) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.smooth(duration: 0.3)) { keyboardVisible = true }

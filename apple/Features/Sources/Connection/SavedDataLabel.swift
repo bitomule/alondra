@@ -18,18 +18,27 @@ public extension EnvironmentValues {
     @Entry var connectionRecovery: ConnectionRecovery?
 }
 
-/// «saved data · <why>» over a snapshot the Mac is not refreshing. Tapping it shows the whole
+/// «Saved 8:44 · <why>» over a snapshot the Mac is not refreshing. Tapping it shows the whole
 /// problem and what to do; the app keeps retrying on its own meanwhile.
 public struct SavedDataLabel: View {
     let problem: ConnectionProblem
+    let since: Date?
+    @Environment(\.calendar) private var calendar
     @Environment(\.connectionRecovery) private var recovery
     @State private var showsProblem = false
 
-    public init(problem: ConnectionProblem) { self.problem = problem }
+    public init(problem: ConnectionProblem, since: Date? = nil) {
+        self.problem = problem
+        self.since = since
+    }
 
     private var label: some View {
         Label {
-            Text("saved data · \(Text(problem.summary))")
+            if let since {
+                Text("Saved \(since, format: .saved(since, in: calendar)) · \(Text(problem.summary))")
+            } else {
+                Text("saved data · \(Text(problem.summary))")
+            }
         } icon: {
             Image(systemName: problem.systemImage)
         }
@@ -66,18 +75,21 @@ struct SavedSinceLabel: View {
     var body: some View {
         Label {
             switch progress {
-            case .connecting: Text("Saved \(since, format: format) · connecting…")
-            case .updating: Text("Saved \(since, format: format) · updating…")
+            case .connecting: Text("Saved \(since, format: .saved(since, in: calendar)) · connecting…")
+            case .updating: Text("Saved \(since, format: .saved(since, in: calendar)) · updating…")
             }
         } icon: {
             Image(systemName: "arrow.trianglehead.2.clockwise")
         }
     }
+}
 
-    private var format: Date.FormatStyle {
+private extension FormatStyle where Self == Date.FormatStyle {
+    /// The time alone for today, with its day for any other.
+    static func saved(_ since: Date, in calendar: Calendar) -> Self {
         calendar.isDateInToday(since)
             ? Date.FormatStyle(date: .omitted, time: .shortened)
-            : .dateTime.day().month(.abbreviated).hour().minute()
+            : Date.FormatStyle.dateTime.day().month(.abbreviated).hour().minute()
     }
 }
 
@@ -106,8 +118,8 @@ public struct ConnectionLine<Summary: View>: View {
             SavedSinceLabel(since: since, progress: progress)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier(progress == .connecting ? "connection.connecting" : "connection.updating")
-        case .savedData(let problem):
-            SavedDataLabel(problem: problem).foregroundStyle(alert)
+        case let .savedData(problem, since):
+            SavedDataLabel(problem: problem, since: since).foregroundStyle(alert)
         }
     }
 }

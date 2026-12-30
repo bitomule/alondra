@@ -1,4 +1,6 @@
 // implements: github-reads
+// implements: app-serving/screens
+// implements: direct-connection/restart
 //! The daemon is put together here from its edges: everything outside the process (GitHub, the
 //! push relay, the Mac, the SDK host's process, the network) comes in through [`Seams`], and
 //! everything inside is the production code. The daemon in production assembles with
@@ -119,7 +121,40 @@ impl Seams {
 #[derive(Clone, Default)]
 pub struct Tasks(Arc<Mutex<Vec<tokio::task::AbortHandle>>>);
 
+/// The threads that answer the apps, which no other work of the daemon keeps busy.
+struct AppThreads(Option<tokio::runtime::Runtime>);
+
+impl AppThreads {
+    fn start() -> Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("alondra-apps")
+            .enable_all()
+            .build()
+            .context("cannot start the threads that answer the apps")?;
+        Ok(Self(Some(runtime)))
+    }
+
+    fn handle(&self) -> &tokio::runtime::Handle {
+        self.0.as_ref().expect("the runtime is only taken when dropped").handle()
+    }
+}
+
+impl Drop for AppThreads {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
 impl Tasks {
+    /// `spawn` on the threads of the apps.
+    fn spawn_for_apps<T: Send + 'static>(&self, apps: &AppThreads, task: impl Future<Output = T> + Send + 'static) -> tokio::task::JoinHandle<T> {
+        let _entered = apps.handle().enter();
+        self.spawn(task)
+    }
+
     pub fn spawn<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static) -> tokio::task::JoinHandle<T> {
         let handle = tokio::spawn(task);
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(handle.abort_handle());
@@ -152,6 +187,7 @@ pub struct Assembled {
     pub(crate) machine_watch: tokio::task::JoinHandle<()>,
     pub(crate) gate: tokio::task::JoinHandle<()>,
     service: Option<Arc<service::Service>>,
+    _apps: AppThreads,
 }
 
 impl Assembled {
@@ -303,6 +339,7 @@ pub(crate) async fn assemble_with(
 ) -> Result<Assembled> {
     crate::wire(domain.ports());
     let tasks = Tasks::default();
+    let apps = AppThreads::start()?;
     seams.github.wire(domain.ports());
     if let Some(machine) = seams.machine.clone() {
         domain.ports().provide::<dyn MachineProbe>(machine);
@@ -335,13 +372,17 @@ pub(crate) async fn assemble_with(
             direct_approval(config.home.clone(), auth.clone(), service),
         ));
         state.attach_direct(direct.clone());
-        tasks.spawn(direct::run(direct, config.sandbox));
+        tasks.spawn_for_apps(&apps, direct::run(direct, config.sandbox));
     }
     if let Some(service) = service.clone().filter(|service| real && service.iroh_config().enabled) {
-        tasks.spawn(iroh_endpoint::run(service));
+        tasks.spawn_for_apps(&apps, iroh_endpoint::run(service));
         tasks.spawn(local_network::watch(alondra_system::local_network::probe));
         tasks.spawn(local_network_card::run(domain.clone()));
     }
+    let connector = service
+        .clone()
+        .filter(|service| real && service.has_relay())
+        .map(|service| tasks.spawn_for_apps(&apps, async move { service.run().await }));
     tasks.spawn(device_expiry::run(state.clone(), config.home.clone(), config.device_expiry_days));
     let app = domain_bootstrap::router(state)
         .layer(axum::middleware::from_fn_with_state(auth, auth::guard))
@@ -461,10 +502,6 @@ pub(crate) async fn assemble_with(
             claude_home,
         ))
     });
-    let kept = service.clone();
-    let connector = service
-        .filter(|service| real && service.has_relay())
-        .map(|service| tasks.spawn(async move { service.run().await }));
     if real {
         tasks.spawn(updates::updater(config).run());
         tasks.spawn(client_models.run());
@@ -485,6 +522,7 @@ pub(crate) async fn assemble_with(
         connector,
         machine_watch,
         gate,
-        service: kept,
+        service,
+        _apps: apps,
     })
 }

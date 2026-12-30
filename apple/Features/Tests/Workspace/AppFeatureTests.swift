@@ -24,6 +24,41 @@ final class AppFeatureTests: XCTestCase {
 
     private func key(_ raw: String) -> ViewKey { ViewKey(rawValue: raw) }
 
+    // MARK: Measurements
+
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
+    @MainActor
+    func testEveryWayToOpenAScreenStartsItsMeasurement() async {
+        let opened = LockIsolated<[ScreenObservation]>([])
+        let openings = ScreenOpenings(record: { observation in opened.withValue { $0.append(observation) } })
+        let store = makeStore()
+        store.dependencies.screenOpenings = openings
+        store.dependencies.viewsClient.observe = { _ in AsyncThrowingStream { _ in } }
+
+        await store.send(.tabSelected(.tasks))
+        openings.drawn(.tasks)
+        await store.send(.open(.tasks, key("task:t-1")))
+        openings.drawn(key("task:t-1"))
+        await store.send(.notificationOpened(cardID: "i-7"))
+        openings.drawn(.focusedHome("i-7"))
+        await store.send(.linkOpened(.tasks))
+        openings.drawn(.tasks)
+        XCTAssertEqual(opened.value.map(\.screen), ["tasks", "task", "home", "tasks"])
+
+        await store.send(.tabSelected(.tasks))
+        openings.drawn(.tasks)
+        XCTAssertEqual(opened.value.count, 4, "a tab already on screen does not open")
+
+        await store.send(.open(.tasks, key("task:t-2")))
+        openings.drawn(key("task:t-2"))
+        await store.send(.tabSelected(.inbox))
+        await store.send(.open(.inbox, key("card:i-1")))
+        await store.send(.tabSelected(.tasks))
+        openings.drawn(key("card:i-1"))
+        XCTAssertEqual(opened.value.map(\.screen).suffix(1), ["task"], "a screen left for a tab with another one open is not measured")
+        await store.skipInFlightEffects()
+    }
+
     // MARK: Notifications
 
     @MainActor
@@ -429,6 +464,32 @@ final class AppFeatureTests: XCTestCase {
         await store.send(.connectionChanged(.connecting))
         XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
         return store
+    }
+
+    // spec: phone-connection/launch/the-app-opens-with-its-saved-screens
+    @MainActor
+    func testAnAppThatOpensOnASavedQueueMarksItUntilTheMacConfirmsIt() async throws {
+        let store = TestStore(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date.now = Self.lostAt
+            $0.viewsClient.load = { _, _ in throw ViewsClientError.missingView }
+        }
+        store.exhaustivity = .off
+        var saved = try Fixtures.home(queue: [Fixtures.questionID], version: "v1")
+        let confirmed = saved
+        saved.savedAt = Self.confirmedAt
+        await store.send(.connectionChanged(.connecting))
+        await store.send(.triage(.screen(.loaded(saved))))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+        XCTAssertNil(store.state.triage.iconBadge, "a saved queue does not replace the number a push set")
+        await store.send(.connectionChanged(.unreachable(.noInternet)))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.triage(.screen(.loaded(confirmed))))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v1"]))))
+        XCTAssertNil(store.state.savedSince)
+        XCTAssertEqual(store.state.triage.iconBadge, 1)
     }
 
     // spec: phone-connection/saved-data/mark-goes-when-current

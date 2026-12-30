@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::watch;
 
 pub struct DomainRuntime {
+    pub screen_work: crate::blocking_work::BlockingWork,
     pub read_work: crate::blocking_work::BlockingWork,
     pub producer_work: crate::blocking_work::BlockingWork,
     pub external_work: crate::blocking_work::BlockingWork,
@@ -25,7 +26,9 @@ pub struct DomainRuntime {
     /// A read-only connection of the views' own: in WAL it reads the last commit while a commit
     /// holds `store`, so a screen never waits for the writer. A holder that panics leaves it
     /// whole, so it is recovered: the next read ends the transaction it left open.
-    pub reads: Mutex<Box<dyn Journal>>,
+    pub reads: RuntimeMutex<Box<dyn Journal>>,
+    /// The same for Alondra's own work and the nodes, so no screen waits for theirs either.
+    pub own_reads: RuntimeMutex<Box<dyn Journal>>,
     /// The last committed state and the read index built from it. Readers take them without the
     /// store, a transaction or a copy; only a commit replaces them, while it still holds the store.
     /// A holder that panics leaves it whole, so it is recovered: its only write swaps one `Arc`,
@@ -98,6 +101,9 @@ impl alondra_engine_ports::Runtime for DomainRuntime {
 
     fn live_read(&self) -> crate::domain_store::ReadTransaction<'_> {
         DomainRuntime::live_read(self)
+    }
+    fn own_read(&self) -> crate::domain_store::ReadTransaction<'_> {
+        DomainRuntime::own_read(self)
     }
 
     fn store(&self) -> &RuntimeMutex<Box<dyn Journal>> {
@@ -219,6 +225,7 @@ impl alondra_engine_ports::Runtime for DomainRuntime {
     fn work(&self, lane: alondra_engine_ports::domain_api::Lane) -> &crate::blocking_work::BlockingWork {
         use alondra_engine_ports::domain_api::Lane;
         match lane {
+            Lane::Screen => &self.screen_work,
             Lane::Read => &self.read_work,
             Lane::Producer => &self.producer_work,
             Lane::External => &self.external_work,
@@ -236,6 +243,9 @@ impl alondra_engine_ports::Runtime for DomainRuntime {
 
     fn metrics_inputs(&self, now: alondra_core::Millis) -> Result<alondra_core::metrics::report::MetricsInputs> {
         DomainRuntime::metrics_inputs(self, now)
+    }
+    fn metrics_shown(&self, now: alondra_core::Millis) -> Result<alondra_core::metrics::report::MetricsInputs> {
+        DomainRuntime::metrics_shown(self, now)
     }
 
     fn fix_estimates(&self) -> Result<usize> {
@@ -362,6 +372,7 @@ impl DomainRuntime {
     ) -> Result<Self> {
         let mut store = files.open(database, decisions)?;
         let reads = files.open_readonly(database)?;
+        let own_reads = files.open_readonly(database)?;
         store.recover_settings(home)?;
         let options = crate::options::options_at(home).unwrap_or_default();
         let home_of_user = crate::options::user_home();
@@ -380,13 +391,15 @@ impl DomainRuntime {
         let (schedule_changed, _) = watch::channel(state.revision);
         let authority = capabilities::load(home, &state)?;
         let runtime = Self {
+            screen_work: crate::blocking_work::BlockingWork::new(2),
             read_work: crate::blocking_work::BlockingWork::new(2),
             producer_work: crate::blocking_work::BlockingWork::new(2),
             external_work: crate::blocking_work::BlockingWork::new(2),
             command_work: crate::blocking_work::BlockingWork::new(2),
             home: home.to_path_buf(),
             store: RuntimeMutex::new(store),
-            reads: Mutex::new(reads),
+            reads: RuntimeMutex::new(reads),
+            own_reads: RuntimeMutex::new(own_reads),
             snapshot: RwLock::new(Arc::new(ReadSnapshot::build(state))),
             snapshot_changed: watch::channel(0).0,
             approval_home: home.to_path_buf(),
@@ -482,7 +495,11 @@ impl DomainRuntime {
     /// A read of the committed store that never waits for the writer: what is read through it
     /// is one commit's state.
     pub fn live_read(&self) -> crate::domain_store::ReadTransaction<'_> {
-        crate::domain_store::ReadTransaction::begin(self.reads.lock_or_recover("the domain reader"))
+        crate::domain_store::ReadTransaction::begin(self.reads.lock_or_recover("the screens' reader"))
+    }
+    /// `live_read` for Alondra's own work, on a reader the screens never wait for.
+    pub fn own_read(&self) -> crate::domain_store::ReadTransaction<'_> {
+        crate::domain_store::ReadTransaction::begin(self.own_reads.lock_or_recover("the domain's own reader"))
     }
     /// The last committed state with its read index: both of the same revision.
     pub fn read(&self) -> Arc<ReadSnapshot> {
@@ -972,6 +989,16 @@ impl DomainRuntime {
         self.record_ended_tasks()?;
         self.fix_estimates()?;
         self.store.lock_or_exit("the domain store").metrics_inputs(now)
+    }
+
+    pub fn metrics_shown(&self, now: alondra_core::Millis) -> Result<alondra_core::metrics::report::MetricsInputs> {
+        const PASS: usize = 256;
+        if let Some(mut store) = self.store.try_lock() {
+            store.fold_ended_tasks(PASS)?;
+            store.record_ended_tasks(PASS)?;
+            store.fix_estimates()?;
+        }
+        self.live_read().metrics_inputs(now)
     }
 
     /// Prices what ended tasks spent and was not priced yet, with the prices of now.

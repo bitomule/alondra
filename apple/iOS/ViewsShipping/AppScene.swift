@@ -1,5 +1,7 @@
 // implements: app-resend
 // implements: phone-connection
+// implements: phone-connection/launch
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraAttachments
 import AlondraFeatures
@@ -132,6 +134,7 @@ private struct DemoAccountView: View {
         }, isGone: FeedError.attachmentIsGone)
         store = Store(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
             $0.viewsClient = ViewsClient.live(session: viewsFeed, sender: sender, monitor: services.monitor)
+            $0.screenOpenings = viewsFeed.openings
             $0.mcpSignIn = services.mcpSignInClient(browser: McpSignInBrowser())
             $0.attachmentImport = Connection.attachmentImportClient()
             $0.attachmentUpload = AttachmentUploadClient(uploadWithProgress: { draft, progress in
@@ -156,7 +159,8 @@ private struct ApprovedServiceScene: View {
                 RootView(store: store,
                     accountContent: SettingsScene(services: services, owner: owner,
                                                         notifications: notifications, context: context.settings))
-                    .connectionLostOverlay(store.connection, hasSavedData: store.triage.screen.document != nil, retry: retry,
+                    .connectionLostOverlay(owner.shownConnection(store.connection, for: services),
+                                           hasSavedData: store.triage.screen.document != nil && !owner.needsSignIn(for: services), retry: retry,
                                            signIn: { owner.store.send(.reauthenticate) },
                                            settings: { store.send(.settingsPresented(true)) },
                                            pairAgain: owner.pairAgainAction(for: services) {
@@ -176,9 +180,6 @@ private struct ApprovedServiceScene: View {
                            hints: { NetworkReachability.shared.retryHints() }) {
             retry()
             owner.store.send(.retryNow)
-        }
-        .onChange(of: owner.store.restorationInFlight) { wasSigningIn, signingIn in
-            if wasSigningIn && !signingIn { retry() }
         }
         .task {
             notifications.macReached = { await owner.macReached() }
@@ -211,7 +212,10 @@ private struct ApprovedServiceScene: View {
             }
             context.consumeNotification(notifications, services: services, active: phase == .active)
         }
-        .onChange(of: context.store?.triage.iconBadge, initial: true) { _, badge in showIconBadge(badge) }
+        .onChange(of: context.store?.triage.iconBadge, initial: true) { _, badge in
+            showIconBadge(badge)
+            reconcileNotifications()
+        }
         .onChange(of: context.store?.triage.orderedIDs) { _, _ in reconcileNotifications() }
     }
 
@@ -271,6 +275,7 @@ struct RootView<AccountContent: View>: View {
             Tab("Tasks", systemImage: "checklist", value: .tasks) {
                 NavigationStack(path: $store.scope(state: \.tasksPath, action: \.tasksPath)) {
                     TasksView(store: store.scope(state: \.tasks, action: \.tasks), openSettings: { store.send(.settingsPresented(true)) })
+                        .savedSince(store.tasks.screen.document?.savedAt)
                         .toolbar { ToolbarItem(placement: .topBarTrailing) {
                             Button("Settings", systemImage: "gearshape") { store.send(.settingsPresented(true)) }
                         } }
@@ -309,21 +314,24 @@ struct RootView<AccountContent: View>: View {
         case .legacy(let screen):
             ViewsScreenView(store: screen, openView: { store.send(.open(tab, $0)) })
         case .taskDetail(let screen):
-            TaskDetailView(store: screen)
+            TaskDetailView(store: screen).savedSince(screen.screen.document?.savedAt)
         case .schedules(let screen):
             SchedulesView(store: screen)
         case .scheduleEditor(let screen):
             ScheduleEditorView(store: screen)
         case .prReview(let screen):
-            PRReviewView(store: screen)
+            PRReviewView(store: screen).savedSince(screen.screen.document?.savedAt)
         case .specNode(let screen):
             SpecNodeView(store: screen, openView: { store.send(.open(tab, $0)) })
         case .cardDetail(let review):
-            if tab == .inbox {
-                CardDetailView(store: review).navigationTransition(.zoom(sourceID: String(review.screen.key.rawValue.dropFirst("card:".count)), in: triageZoom))
-            } else {
-                CardDetailView(store: review)
+            Group {
+                if tab == .inbox {
+                    CardDetailView(store: review).navigationTransition(.zoom(sourceID: String(review.screen.key.rawValue.dropFirst("card:".count)), in: triageZoom))
+                } else {
+                    CardDetailView(store: review)
+                }
             }
+            .savedSince(review.screen.document?.savedAt)
         }
     }
 }
