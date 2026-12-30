@@ -1170,7 +1170,7 @@ async fn read_delivery<H: DomainHost>(host: &Arc<H>, task_id: &TaskId, interacti
 
 /// The tools of the agent that sends a command, by the version they declare.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tools {
+pub(crate) enum Tools {
     Current,
     /// Started before Alondra was updated: they lack the fields added since.
     Older,
@@ -1197,7 +1197,7 @@ fn summary_refusal(command: &Command, tools: Tools) -> Option<DomainError> {
 
 // implements: delivery-card/own-decisions/must-answer
 /// Why work handed over goes back to its agent: it does not say what it decided without asking.
-fn own_decisions_refusal(command: &Command, tools: Tools, state: &DomainState) -> Option<DomainError> {
+pub(crate) fn own_decisions_refusal(command: &Command, tools: Tools, state: &DomainState) -> Option<DomainError> {
     let (task_id, list) = match command {
         Command::PresentResult { task_id, is_final: true, nothing_to_review: false, card, .. } => (task_id, &card.own_decisions),
         Command::ReadyForValidation { task_id, own_decisions, .. } => (task_id, own_decisions),

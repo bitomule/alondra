@@ -26,6 +26,14 @@ fn shown(s: &DomainState, delivery: &str) -> Option<Vec<String>> {
     s.interactions[&InteractionId::from(delivery)].card.own_decisions.as_ref().map(|list| list.iter().map(|decision| decision.what.clone()).collect())
 }
 
+fn report() -> Command {
+    let targets = vec![DeliveryTarget::Text { text: "Done".into() }];
+    Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: "result-1".into(), body: "Partial refunds work".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false, checklist: vec![],
+    }
+}
+
 // spec: delivery-card/own-decisions/limits
 #[test]
 fn a_list_outside_its_limits_is_refused_with_its_field_and_makes_no_card() {
@@ -40,12 +48,19 @@ fn a_list_outside_its_limits_is_refused_with_its_field_and_makes_no_card() {
         (one("a".into(), long(301)), "own_decisions[0].why"),
     ] {
         let mut s = implementing();
-        let refused = exec(&mut s, node("b"), ready_saying(HEAD, list)).unwrap_err();
+        let refused = exec(&mut s, node("b"), ready_saying(HEAD, list.clone())).unwrap_err();
         assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("own_decisions_invalid", Some(field)));
         assert!(the(&s, "t").validation.rounds.is_empty());
+
+        let mut s = crate::spec_tests::running(false);
+        let refused = exec(&mut s, node("a"), saying(report(), Some(list))).unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("own_decisions_invalid", Some(field)));
+        assert!(!s.interactions.contains_key(&InteractionId::from("result-1")));
     }
     let mut s = implementing();
     must(&mut s, node("b"), ready_saying(HEAD, one(long(160), long(300))));
+    let mut s = crate::spec_tests::running(false);
+    must(&mut s, node("a"), saying(report(), Some(one(long(160), long(300)))));
 }
 
 // spec: delivery-card/own-decisions/validator-has-none

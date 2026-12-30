@@ -149,4 +149,23 @@ mod tests {
             .iter().map(|part| text.rfind(part).unwrap_or_else(|| panic!("{part}: {text}"))).collect();
         assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
     }
+
+    // spec: delivery-card/own-decisions/kept-report
+    #[test]
+    fn the_kept_report_holds_the_results_own_list_under_a_title_in_its_language() {
+        let home = crate::test_support::Directory::new();
+        let mut card = CardSpec::delivery("Detalle del trabajo", &[], true);
+        let mut summary = alondra_domain_model::spec_summary::SpecSummary::plain("Los reembolsos pueden ser parciales");
+        summary.language = alondra_foundation::Lang::Es;
+        card.summary = Some(Box::new(summary));
+        card.own_decisions = Some(vec![alondra_domain_model::OwnDecision { what: "Los reembolsos se redondean a la baja".into(), why: "El plan no lo decía".into(), departs_from_plan: false, pr: None }]);
+        let mut command = delivery(vec![DeliveryTarget::Text { text: "Hecho".into() }], card);
+
+        let file = keep(home.as_ref(), &mut command, None).unwrap().expect("a kept report");
+
+        let text = std::fs::read_to_string(file).unwrap();
+        let at: Vec<usize> = ["Los reembolsos pueden ser parciales", "## Lo que el agente decidió sin preguntarte", "Los reembolsos se redondean a la baja", "El plan no lo decía", "Detalle del trabajo"]
+            .iter().map(|part| text.rfind(part).unwrap_or_else(|| panic!("{part}: {text}"))).collect();
+        assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
+    }
 }

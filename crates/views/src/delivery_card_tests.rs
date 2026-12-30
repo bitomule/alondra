@@ -831,6 +831,18 @@ fn saying(list: Option<Vec<alondra_domain_model::OwnDecision>>) -> DomainState {
     state
 }
 
+/// `saying`, with a text as the only target and no pull request anywhere.
+fn text_only_saying(list: Option<Vec<alondra_domain_model::OwnDecision>>) -> DomainState {
+    let mut state = delivered("Summary", vec![], 0, vec![]);
+    let delivery = state.interactions.get_mut(&"i-3".into()).unwrap();
+    let InteractionPayload::Delivery { targets, .. } = &mut delivery.payload else { unreachable!() };
+    *targets = vec![DeliveryTarget::Text { text: "Done".into() }];
+    delivery.card.need = "Review the delivery".into();
+    delivery.card.summary = Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds can be partial")));
+    delivery.card.own_decisions = list;
+    state
+}
+
 fn two() -> Vec<alondra_domain_model::OwnDecision> {
     vec![decided("The button reads “Refund a part”", "The plan gave no text", false, None), decided("The history shows 20 refunds", "Opening all of them was slow", true, None)]
 }
@@ -848,7 +860,8 @@ fn the_list_comes_right_after_the_summary_as_the_agents_own_words() {
     ] {
         for client in [Client::Tui, Client::Ios, Client::Mac] {
             let state = saying(Some(two()));
-            for view in [card(&state, client, lang), pull_request_card(&state, "", client, lang)] {
+            let text_only = text_only_saying(Some(two()));
+            for view in [card(&state, client, lang), pull_request_card(&state, "", client, lang), card(&text_only, client, lang)] {
                 let at = view.sections.iter().position(|section| section.id == "summary").expect("a summary");
                 let section = &view.sections[at + 1];
                 assert_eq!((section.id.as_str(), section.title.as_deref(), section.collapsed), ("own_decisions", Some(title), false));

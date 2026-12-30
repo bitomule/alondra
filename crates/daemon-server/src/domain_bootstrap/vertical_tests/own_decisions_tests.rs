@@ -1,4 +1,6 @@
 use super::*;
+use crate::domain_api::{own_decisions_refusal, Tools};
+use alondra_domain_model::{ExecutionRole, TaskRun};
 
 // spec: delivery-card/own-decisions/must-answer
 #[tokio::test]
@@ -48,4 +50,22 @@ async fn http_what_has_nothing_to_say_needs_no_list() {
         assert_eq!(status, StatusCode::OK, "final {is_final}: {body}");
         fixture.finish().await;
     }
+}
+
+// spec: delivery-card/own-decisions/not-asked
+#[tokio::test]
+async fn an_implementer_with_older_tools_hands_its_work_over_without_a_list() {
+    let mut fixture = Fixture::start().await;
+    fixture.task("pr-task", false).await;
+    let mut state = alondra_domain_model::DomainState::clone(&fixture.domain.state().unwrap());
+    let stages = &mut state.tasks.get_mut(&"pr-task".into()).unwrap().stages;
+    stages.staged = true;
+    stages.runs = vec![TaskRun { generation: 1, agent: "agent-a".into(), role: Some(ExecutionRole::Implementer), provider: Default::default(), account: None, model: None, reported: None }];
+    let ready: Command = serde_json::from_value(json!({"kind":"ready_for_validation", "task_id":"pr-task", "head":REGISTERED, "items":[]})).unwrap();
+
+    let code = |tools| own_decisions_refusal(&ready, tools, &state).map(|refusal| refusal.code);
+
+    assert_eq!(code(Tools::Current).as_deref(), Some("own_decisions_required"));
+    assert_eq!(code(Tools::Older), None);
+    fixture.finish().await;
 }
