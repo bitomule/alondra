@@ -8,6 +8,7 @@ swift_library(
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
     srcs = glob(["Sources/**/*.swift"]),
     module_name = "AlondraFeatures",
+    features = ["swift.enable_testing"],
     visibility = ["//visibility:public"],
     deps = [
         "//apple/Contract:AlondraContract",
