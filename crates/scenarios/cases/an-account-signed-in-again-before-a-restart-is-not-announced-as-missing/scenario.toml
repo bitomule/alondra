@@ -1,0 +1,41 @@
+# implements: usage-hold
+name = "the phone hears once that no account is available, and not again when Alondra restarts after the user signed in"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "login_expired"
+
+[[step]]
+do = "advance"
+by = "11m"
+
+[[step]]
+do = "checkpoint"
+name = "signed-out"
+screens = ["home"]
+pushes = true
+
+[[step]]
+do = "login_restored"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "advance"
+by = "1m"
+
+[[step]]
+do = "checkpoint"
+name = "signed-in-before-the-restart"
+screens = ["home"]
+pushes = true
+
+[[step.expect]]
+check = "no_pushes"
