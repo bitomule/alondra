@@ -14,6 +14,22 @@ content, so the hash never goes stale and the same file in the base or in the ne
 never asked of git again. It keeps none of those bytes. The fingerprints stay exactly what they
 were when the engine hashed every file itself, so nothing validated before goes stale.
 
-At most 100,000 hashes are kept; past that the kept ones are dropped and asked of git again when
+The kept hashes take at most 4 MB; past that they are dropped and asked of git again when
 needed. A proposal over a commit hashes the files it changes from their proposed text and the
 rest through the commit, the same way.
+
+## What reading a commit takes
+<!-- section: spec-reading.reading-memory-overview explains: spec-reading.reading-memory -->
+
+The engine reads a file of the ledger only when the answer asks for it, and its checks share the
+list of their inputs, so reading a project of 3,000 rules with a ledger of 40 MB allocates at most
+80 MB at once. Readings are not limited in number or moved to another process: each one is made
+small instead.
+
+## What is kept of the commits read
+<!-- section: spec-reading.kept-answers-overview explains: spec-reading.kept-answers -->
+
+The service keeps what it read so the same commit is not read again, within 64 MB counted in
+bytes: 40 MB of readings, 8 MB of file contents, 6 MB of file lists and 4 MB of hashes. A kept
+reading is shared with whoever asks for it, not copied. A reading made after a result was recorded
+replaces the one of the same commit with the earlier ledger, which nobody can ask for again.

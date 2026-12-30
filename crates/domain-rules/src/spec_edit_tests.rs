@@ -281,7 +281,7 @@ fn marked() -> SpecCheck {
         views: json!({ "views": [rule("billing/refunds/refund-in-full", "Refund in full", "changed"), renamed, rule("billing/refunds/refund-twice", "Refund twice", "new")] }),
         ..Default::default()
     };
-    SpecCheck { probata: Some(Box::new(map)), ..checked() }
+    SpecCheck { probata: Some(map.into()), ..checked() }
 }
 
 fn apply_marked(s: &mut DomainState) {

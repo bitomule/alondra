@@ -302,7 +302,7 @@ fn decided(decision: DecisionFields, option: &str) -> DomainState {
 fn an_accepted_decision_joins_the_map_the_task_keeps() {
     let accepted = decided(deciding("billing/refund-what-is-left", &[]), alondra_domain_model::spec_card::APPROVE);
     let approved = accepted.tasks[&TaskId::from(TASK)].specs.approved.as_ref().unwrap();
-    let kept = &approved.probata.as_ref().expect("the task keeps Probata's reading").views;
+    let kept = &approved.probata.as_ref().expect("the task keeps Probata's reading").read().views;
     assert_eq!((&kept["proposed"], &kept["base"]), (&serde_json::json!([RECORD]), &serde_json::json!(sha('0'))));
 }
 

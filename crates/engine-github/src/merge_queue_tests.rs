@@ -90,7 +90,7 @@ impl SpecWorktrees for Worktrees {
     fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { unimplemented!() }
     fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { Ok("b".repeat(40)) }
     fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
-    fn probata(&self, _: &Path, _: &str, _: Option<&str>) -> Result<ProbataReading, ProbataUnread> { Ok(ProbataReading::default()) }
+    fn probata(&self, _: &Path, _: &str, _: Option<&str>) -> Result<std::sync::Arc<ProbataReading>, ProbataUnread> { Ok(Default::default()) }
     fn fetched_tip(&self, _: &Path, _: &str) -> Result<String, String> { Ok(TIP.into()) }
     fn probata_changes(&self, _: &Path, commit: &str, _: &str) -> Result<ProbataChanges, ProbataUnread> {
         let files = match commit {

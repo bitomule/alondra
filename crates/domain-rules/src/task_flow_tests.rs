@@ -1125,9 +1125,9 @@ fn a_checklist_cites_the_rules_probata_names() {
     assert_eq!(refusal("billing/refund-twice"), "evidence_unknown_scenario");
 }
 
-fn probata_map(rules: &[(&str, &str)]) -> Option<Box<alondra_domain_model::ProbataMap>> {
+fn probata_map(rules: &[(&str, &str)]) -> Option<alondra_domain_model::KeptMap> {
     let views: Vec<_> = rules.iter().map(|(rule, change)| serde_json::json!({ "view": "rule", "ref": rule, "change": change })).collect();
-    Some(Box::new(alondra_domain_model::ProbataMap { views: serde_json::json!({ "views": views }), ..Default::default() }))
+    Some(alondra_domain_model::ProbataMap { views: serde_json::json!({ "views": views }), ..Default::default() }.into())
 }
 
 #[test]

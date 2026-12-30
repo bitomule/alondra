@@ -82,7 +82,7 @@ pub trait SpecWorktrees: Send + Sync {
     fn uncommitted(&self, root: &Path) -> Result<Vec<String>, String>;
     /// What the Probata library reads of `commit` in the worktree at `root`, which has to be at it
     /// with nothing left to commit, compared with the commit `base`.
-    fn probata(&self, _root: &Path, _commit: &str, _base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+    fn probata(&self, _root: &Path, _commit: &str, _base: Option<&str>) -> Result<std::sync::Arc<ProbataReading>, ProbataUnread> {
         Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
     }
     /// Runs `first` and `second` once each, neither waiting for the other where it can: two readings
