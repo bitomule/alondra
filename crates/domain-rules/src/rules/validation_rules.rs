@@ -172,10 +172,10 @@ fn without_pr(list: &[OwnDecision]) -> Vec<OwnDecision> {
 
 // implements: delivery-card/own-decisions/validator-has-none
 /// A validator declares nothing of its own, and its refusal holds no word of the implementer's.
-pub(crate) fn own_decisions_of_delivery(domain: &DomainState, task_id: &TaskId, list: Option<&[OwnDecision]>, is_final: bool) -> Result<()> {
+pub(crate) fn own_decisions_of_delivery(domain: &DomainState, task_id: &TaskId, list: Option<&[OwnDecision]>) -> Result<()> {
     let Some(list) = list else { return Ok(()) };
     let task = domain.task(task_id)?;
-    if is_final && task.stages.staged && task.stages.role() == Some(ExecutionRole::Validator) {
+    if task.stages.staged && task.stages.role() == Some(ExecutionRole::Validator) {
         return refuse("own_decisions_invalid", "own_decisions",
             "The implementer already answered what was decided without asking, and Alondra puts it on the card: deliver again without own_decisions");
     }
@@ -183,32 +183,15 @@ pub(crate) fn own_decisions_of_delivery(domain: &DomainState, task_id: &TaskId, 
 }
 
 // implements: delivery-card/own-decisions/stages
-/// The card of a final delivery shows the list of whoever built the work: the sender's own, or in a
-/// task in stages, when its validator delivers, the one of the last round of each delivered pull
-/// request.
+/// The card of a final delivery shows the list of whoever built the work: the sender's own, or the
+/// implementer's when the validator of a task in stages delivers.
 pub(crate) fn carry_own_decisions(domain: &DomainState, task_id: &TaskId, targets: &[DeliveryTarget], card: &mut CardSpec) {
     let Some(task) = domain.tasks.get(task_id) else { return };
-    if !task.stages.staged || task.stages.role() != Some(ExecutionRole::Validator) {
-        card.own_decisions = card.own_decisions.as_deref().map(without_pr);
-        return;
-    }
-    let prs: Vec<Option<&PrId>> = targets.iter().filter_map(|target| match target {
-        DeliveryTarget::PullRequest { pr_id, .. } => Some(Some(pr_id)),
-        _ => None,
-    }).collect();
-    let prs = if prs.is_empty() { vec![None] } else { prs };
-    let mut said: Option<Vec<OwnDecision>> = None;
-    let mut taken = BTreeSet::new();
-    for pr in prs {
-        // A round handed over before its commit reached the pull request names none.
-        let round = task.validation.rounds.iter().rev().find(|round| pr.is_none() || domain.pr_of_round(task, round).is_none_or(|of| Some(of) == pr));
-        let Some(round) = round.filter(|round| taken.insert(round.number)) else { continue };
-        if let Some(list) = round.own_decisions.as_deref() {
-            let of = domain.pr_of_round(task, round);
-            said.get_or_insert_with(Vec::new).extend(list.iter().map(|decision| OwnDecision { pr: of.cloned(), ..decision.clone() }));
-        }
-    }
-    card.own_decisions = said;
+    card.own_decisions = if task.stages.staged && task.stages.role() == Some(ExecutionRole::Validator) {
+        domain.implementers_decisions(task, targets)
+    } else {
+        card.own_decisions.as_deref().map(without_pr)
+    };
 }
 
 fn suites_not_passed(head: &str, unpassed: &[String]) -> String {

@@ -3706,7 +3706,7 @@ pub(crate) fn apply(
             if let Some(summary) = &card.summary {
                 check_summary(summary)?;
             }
-            own_decisions_of_delivery(domain, task_id, card.own_decisions.as_deref(), *is_final)?;
+            own_decisions_of_delivery(domain, task_id, card.own_decisions.as_deref())?;
             let task = domain.task(task_id)?;
             if let Some(opened) = task.opened_prs.first() {
                 return refuse("pr_being_read", "targets", &opened_pr_unread(opened));

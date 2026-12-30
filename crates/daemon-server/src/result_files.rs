@@ -10,7 +10,7 @@ const RESULTS: &str = "files/results";
 /// Keeps the whole final result of a delivery without a pull request (its report, the files it
 /// cites and its plan) and names the copy on its card. Returns the file it wrote, to remove if
 /// the delivery is refused.
-pub fn keep(home: &Path, command: &mut Command) -> Result<Option<PathBuf>, DomainError> {
+pub fn keep(home: &Path, command: &mut Command, implementers: Option<Vec<alondra_domain_model::OwnDecision>>) -> Result<Option<PathBuf>, DomainError> {
     let Command::PresentResult { task_id, interaction_id, body, targets, is_final: true, nothing_to_review: false, card, .. } = command else {
         return Ok(None);
     };
@@ -25,7 +25,7 @@ pub fn keep(home: &Path, command: &mut Command) -> Result<Option<PathBuf>, Domai
     }
     let report = card.content.as_ref().map(|content| content.body.trim()).filter(|text| !text.is_empty()).unwrap_or(body.trim());
     let opening = card.summary.as_ref().map(|summary| format!("{}\n\n", summary.opening(summary.language)));
-    let decided = card.own_decisions.as_deref().filter(|list| !list.is_empty()).map(|list| {
+    let decided = implementers.as_deref().or(card.own_decisions.as_deref()).filter(|list| !list.is_empty()).map(|list| {
         let lang = card.summary.as_ref().map(|summary| summary.language).or(card.language).unwrap_or(alondra_foundation::Lang::En);
         let entries: Vec<String> = list.iter().map(|decision| decision.markdown(lang)).collect();
         format!("## {}\n\n*{}*\n\n{}\n\n", alondra_domain_model::own_decisions::title(lang), alondra_domain_model::own_decisions::origin(lang), entries.join("\n\n"))
@@ -77,7 +77,7 @@ mod tests {
             .content(ContentKind::Report, body)
             .plan("- [ ] Index the library in the background");
         let mut command = delivery(vec![DeliveryTarget::Text { text: "report".into() }], card);
-        let written = keep(home.as_ref(), &mut command).unwrap().expect("a final report is kept");
+        let written = keep(home.as_ref(), &mut command, None).unwrap().expect("a final report is kept");
         drop(scratch);
         assert!(!cited.exists(), "the temporary folder is gone");
         let kept = std::fs::read_to_string(&written).unwrap();
@@ -93,10 +93,10 @@ mod tests {
         let home = crate::test_support::Directory::new();
         let card = || CardSpec::new(CardKind::Review, "Review the fix").content(ContentKind::Report, "Done");
         let mut pr = delivery(vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "a".repeat(40) }], card());
-        assert_eq!(keep(home.as_ref(), &mut pr).unwrap(), None);
+        assert_eq!(keep(home.as_ref(), &mut pr, None).unwrap(), None);
         let mut progress = delivery(vec![], card());
         if let Command::PresentResult { is_final, .. } = &mut progress { *is_final = false; }
-        assert_eq!(keep(home.as_ref(), &mut progress).unwrap(), None);
+        assert_eq!(keep(home.as_ref(), &mut progress, None).unwrap(), None);
         assert!(!home.join("files").exists(), "nothing written");
     }
 
@@ -110,7 +110,7 @@ mod tests {
             *task_id = "../../escape".into();
             *interaction_id = "..".into();
         }
-        let written = keep(home.as_ref(), &mut command).unwrap().unwrap();
+        let written = keep(home.as_ref(), &mut command, None).unwrap().unwrap();
         assert!(written.starts_with(home.join("files/results")), "{}", written.display());
         assert_eq!(kept_at(&command), Some(written.display().to_string()));
     }
@@ -125,7 +125,7 @@ mod tests {
             "blocks": [{ "kind": "table", "columns": ["Files", "Time"], "rows": [["1,000", "2 s"]] }],
         })).unwrap();
         let mut command = delivery(vec![DeliveryTarget::Text { text: "report".into() }], card);
-        let kept = std::fs::read_to_string(keep(home.as_ref(), &mut command).unwrap().unwrap()).unwrap();
+        let kept = std::fs::read_to_string(keep(home.as_ref(), &mut command, None).unwrap().unwrap()).unwrap();
         let at: Vec<usize> = ["A search answers in half the time", "| 1,000 | 2 s |", "It read every file twice", "The index is kept", "Detail of the work"]
             .iter().map(|part| kept.find(part).unwrap_or_else(|| panic!("{part}: {kept}"))).collect();
         assert!(at.is_sorted(), "{kept}");
@@ -137,10 +137,12 @@ mod tests {
         let home = crate::test_support::Directory::new();
         let mut card = CardSpec::delivery("Detail of the work", &[], true);
         card.summary = Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds can be partial")));
-        card.own_decisions = Some(vec![alondra_domain_model::OwnDecision { what: "Refunds round down".into(), why: "The plan did not say".into(), departs_from_plan: false, pr: None }]);
+        let said = vec![alondra_domain_model::OwnDecision { what: "Refunds round down".into(), why: "The plan did not say".into(), departs_from_plan: false, pr: None }];
+        // A validator sends no list: the implementer's reaches the report from the rounds.
+        card.own_decisions = None;
         let mut command = delivery(vec![DeliveryTarget::Text { text: "Done".into() }], card);
 
-        let file = keep(home.as_ref(), &mut command).unwrap().expect("a kept report");
+        let file = keep(home.as_ref(), &mut command, Some(said)).unwrap().expect("a kept report");
 
         let text = std::fs::read_to_string(file).unwrap();
         let at: Vec<usize> = ["Refunds can be partial", "## What the agent decided without asking you", "Refunds round down", "The plan did not say", "Detail of the work"]

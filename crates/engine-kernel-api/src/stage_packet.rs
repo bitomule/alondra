@@ -69,7 +69,7 @@ pub fn stage_packet(state: &DomainState, task: &Task, role: ExecutionRole, workt
     }
     let instructions = match role {
         ExecutionRole::Author => "You are the author of this task: plan it through plan mode, ask the user every decision first, and end your turn once the user approves the plan. Do not build it.",
-        ExecutionRole::Implementer => "You are the implementer of this task. The user approved the plan named below, which another agent wrote: implement exactly that plan and its tests, validate them as the repository says, and deliver the result with present_result, marking every point of the plan done with its evidence. Do not plan again. When the plan does not cover something that changes what the product does or that the user would want to choose, ask the user with `ask` instead of deciding it. Tell in own_decisions, when you hand the work over, the rest the user would see or use differently (a text, a limit, a default), what is costly to undo and every departure from the plan, never internal names or code organisation; an empty list means nothing was decided.",
+        ExecutionRole::Implementer => "You are the implementer of this task. The user approved the plan named below, which another agent wrote: implement exactly that plan and its tests, validate them as the repository says, and deliver the result with present_result, marking every point of the plan done with its evidence. Do not plan again. When the plan does not cover something that changes what the product does or that the user would want to choose, ask the user with `ask` instead of deciding it. Tell in own_decisions, when you hand the work over, the rest the user would see or use differently (a text, a limit, a default), what is costly to undo and every departure from the plan; leave out internal names and code organisation unless they depart from the plan; an empty list means nothing was decided.",
         ExecutionRole::Validator => VALIDATOR,
     };
     let mut lines = opening(task, instructions);
@@ -104,7 +104,7 @@ pub fn stage_packet(state: &DomainState, task: &Task, role: ExecutionRole, workt
         lines.extend([String::new(), validation]);
     }
     if role == ExecutionRole::Implementer
-        && let Some(said) = declared_before(task)
+        && let Some(said) = declared_before(state, task)
     {
         lines.extend([String::new(), said]);
     }
@@ -412,15 +412,16 @@ pub fn returned_packet(state: &DomainState, task: &Task) -> String {
 // implements: delivery-card/own-decisions/returned-work
 /// What the implementers before this one said they decided without asking, of the last round of
 /// each pull request: whoever takes the work over answers again.
-fn declared_before(task: &Task) -> Option<String> {
+fn declared_before(state: &DomainState, task: &Task) -> Option<String> {
     let mut last = std::collections::BTreeMap::new();
     for round in &task.validation.rounds {
         // A round that names no pull request speaks of the same work as the ones that do.
-        match round.pr {
+        let of = state.pr_of_round(task, round).cloned();
+        match of {
             None => last.clear(),
             Some(_) => drop(last.remove(&None)),
         }
-        last.insert(round.pr.clone(), round.own_decisions.as_deref().unwrap_or_default());
+        last.insert(of, round.own_decisions.as_deref().unwrap_or_default());
     }
     let entries: Vec<String> = last.into_values().flatten()
         .map(|decision| decision.markdown(alondra_core::text::Lang::En))

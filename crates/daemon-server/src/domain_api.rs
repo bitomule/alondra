@@ -1370,7 +1370,15 @@ async fn checked_producer_command<H: DomainHost>(
             crate::delivery_captures::in_card_order(attachments, captures);
         }
         crate::spec_checks::stamp(host.domain(), &mut envelope.command)?;
-        let kept = crate::result_files::keep(host.home(), &mut envelope.command)?;
+        let implementers = match &envelope.command {
+            Command::PresentResult { task_id, targets, .. } => {
+                let state = host.domain().state();
+                state.tasks.get(task_id).filter(|task| task.stages.staged && task.stages.role() == Some(ExecutionRole::Validator))
+                    .and_then(|task| state.implementers_decisions(task, targets))
+            }
+            _ => None,
+        };
+        let kept = crate::result_files::keep(host.home(), &mut envelope.command, implementers)?;
         let executed = host.api().runtime.execute_bearer_answered(host.domain(), &token, &envelope, Box::new(|state| {
             reviewed.as_ref().map_or(Ok(()), |reviewed| reviewed.verify(state))
         }));

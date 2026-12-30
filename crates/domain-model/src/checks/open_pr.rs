@@ -135,7 +135,8 @@ impl DomainState {
         let id = InteractionId(format!("{OPEN_PR_DELIVERY_PREFIX}{}-{}", pr.slug(), self.revision + 1));
         let kind = if status.state == PrState::Open { CardKind::Review } else { CardKind::Know };
         let content = CardContent { kind: ContentKind::Report, summary: None, body: card.detail(alondra_core::text::Lang::En) };
-        let spec = CardSpec { system: Some(SystemCard::OpenPrDelivery), need, why, content: Some(content),
+        let own_decisions = if t.stages.staged { self.implementers_decisions(t, &targets) } else { None };
+        let spec = CardSpec { system: Some(SystemCard::OpenPrDelivery), need, why, content: Some(content), own_decisions,
             ..CardSpec::new(kind, clip(&t.title, CardSpec::TITLE_MAX)) };
         self.insert_interaction(&Actor::System, &id, &Scope::Task { task_id: task.clone() }, &Recipient::User, &card.to_body(), false, &[],
             InteractionPayload::Delivery { targets, is_final: true, acceptance: None, feedback: vec![] }, &spec, Source::Delivery)?;

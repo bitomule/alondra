@@ -846,6 +846,12 @@ fn quoted(line: Line<'static>, color: Color) -> Line<'static> {
     Line::from(spans)
 }
 
+fn indented(line: Line<'static>) -> Line<'static> {
+    let mut spans = vec![Span::raw("  ")];
+    spans.extend(line.spans);
+    Line::from(spans)
+}
+
 /// The view as one document; `open_checks` shows the checks a summary folds and `open_folds` the
 /// sections the daemon sends folded.
 #[cfg(test)]
@@ -903,10 +909,18 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                     markdown(&mut said, &text.text, width.saturating_sub(2), None, None);
                     lines.extend(said.into_iter().map(|line| quoted(line, color)));
                 }
-                // One blank line before each decision, or a reason reads as part of the next one.
+                // A reason hangs under its decision, or the two cannot be told apart from the next pair.
                 Item::Markdown(text) if section.id == "own_decisions" => {
                     group_gap(&mut lines);
-                    markdown(&mut lines, &text.text, width, art.as_deref_mut(), None);
+                    match text.text.split_once("\n\n") {
+                        Some((decision, reason)) => {
+                            markdown(&mut lines, decision, width, art.as_deref_mut(), None);
+                            let mut under = Vec::new();
+                            markdown(&mut under, reason, width.saturating_sub(2), None, Some(DIM));
+                            lines.extend(under.into_iter().map(indented));
+                        }
+                        None => markdown(&mut lines, &text.text, width, art.as_deref_mut(), None),
+                    }
                 }
                 Item::Markdown(text) => match technical_split(&text.text) {
                     Some((before, detail)) => {

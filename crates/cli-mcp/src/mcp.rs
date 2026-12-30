@@ -88,7 +88,7 @@ fn spec_files_schema(text: &str) -> Value {
 
 /// What whoever built the work says it decided without asking.
 fn own_decisions_schema(user: &str) -> Value {
-    json!({"type":"array","maxItems":10,"description":format!("Unasked decisions {user} would notice or are costly to undo, and departures from the plan, in their language, no internal names. [] if none; returned work sends what still holds. Required in a final result and from a staged implementer; validators omit it"),
+    json!({"type":"array","maxItems":10,"description":format!("Unasked decisions {user} would notice or are costly to undo, and departures from the plan, in their language, internal names only if departing. [] if none; returned work sends what still holds. Required in a final result and from a staged implementer; validators omit it"),
         "items":{"type":"object","properties":{"what":{"type":"string","maxLength":160},"why":{"type":"string","maxLength":300},"departs_from_plan":{"type":"boolean"}},"required":["what","why"],"additionalProperties":false}})
 }
 

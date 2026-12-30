@@ -95,6 +95,26 @@ fn the_round_opened_for_a_commit_after_the_delivery_keeps_the_list() {
 
 // spec: delivery-card/own-decisions/commit-after-the-delivery
 #[test]
+fn the_new_round_alondra_opens_for_a_commit_it_cannot_deliver_takes_the_list() {
+    let mut s = validating_saying(vec![said("A")]);
+    meet_all(&mut s, "c");
+    pushed(&mut s, C2);
+    must(&mut s, Actor::System, pr_reading(C2, vec![item(PART, ValidationKind::Adequate)], vec![LEDGER.into()]));
+    let before = the(&s, "t").validation.rounds.len();
+    let task = s.tasks.get_mut(&TaskId::from("t")).unwrap();
+    (task.open_pr, task.stages.handover) = (Some(OpenPrPending::Deliver { result: None, unvalidated: false }), None);
+    task.validation.current_mut().unwrap().state = RoundState::Delivered;
+
+    must(&mut s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status: OpenPrStatus {
+        state: PrState::Open, head: C2.into(), base: "main".into(), mergeable: PrMergeable::Clean, checks: PrChecks::Passed } });
+
+    let rounds = &the(&s, "t").validation.rounds;
+    assert_eq!(rounds.len(), before + 1, "Alondra opens a round of its own");
+    assert_eq!(rounds.last().unwrap().own_decisions.as_ref().map(|list| list[0].what.as_str()), Some("A"));
+}
+
+// spec: delivery-card/own-decisions/commit-after-the-delivery
+#[test]
 fn a_round_handed_over_before_its_push_speaks_of_the_pull_request() {
     let mut s = validating_saying(vec![said("A")]);
     let task = s.tasks.get_mut(&TaskId::from("t")).unwrap();
@@ -102,7 +122,21 @@ fn a_round_handed_over_before_its_push_speaks_of_the_pull_request() {
     (unpushed.number, unpushed.pr, unpushed.own_decisions) = (2, None, Some(vec![said("B")]));
     task.validation.push_round(unpushed);
 
-    assert_eq!(task.validation.said_of(Some(&"pr".into())).unwrap()[0].what, "B");
+    let targets = [DeliveryTarget::PullRequest { pr_id: "pr".into(), head: C1.into() }];
+    assert_eq!(s.implementers_decisions(&the(&s, "t"), &targets).unwrap()[0].what, "B");
+}
+
+// spec: delivery-card/own-decisions/stages
+#[test]
+fn the_pull_request_alondra_delivers_for_a_stopped_validator_shows_what_the_implementer_said() {
+    let mut s = validating_saying(vec![said("A")]);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: None, unvalidated: true });
+
+    must(&mut s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status: OpenPrStatus {
+        state: PrState::Open, head: C1.into(), base: "main".into(), mergeable: PrMergeable::Clean, checks: PrChecks::Passed } });
+
+    let delivery = s.interactions.values().find(|i| i.system_card == Some(SystemCard::OpenPrDelivery)).expect("Alondra's delivery");
+    assert_eq!(delivery.card.own_decisions.as_ref().map(|list| list[0].what.as_str()), Some("A"));
 }
 
 // spec: delivery-card/own-decisions/each-pull-request-its-own

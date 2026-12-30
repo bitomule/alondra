@@ -798,6 +798,9 @@ impl DomainState {
         use crate::{HandoverCause, LifecycleRecord, OpenPrPending, StageHandover};
         let handover = |to: ExecutionRole, cause: HandoverCause| StageHandover { to, cause, transition: None, attempts: 0, refused: false };
         let pr = check.to_validate().and_then(|(commit, _)| self.open_pr_at(&self.tasks[task_id], &commit)).map(|pr| pr.id.clone());
+        let targets: Vec<crate::DeliveryTarget> = pr.iter().zip(check.to_validate()).map(|(pr_id, (head, _))| crate::DeliveryTarget::PullRequest { pr_id: pr_id.clone(), head }).collect();
+        let own_decisions = self.implementers_decisions(&self.tasks[task_id], &targets)
+            .map(|list| list.into_iter().map(|decision| crate::OwnDecision { pr: None, ..decision }).collect());
         let task = self.tasks.get_mut(task_id).expect("the delivering task exists");
         task.open_pr = None;
         let next = match &check {
@@ -822,7 +825,6 @@ impl DomainState {
             DeliveryCheck::Listed { .. } => {
                 let (commit, items) = check.to_validate().expect("listed");
                 let number = task.validation.rounds.last().map_or(1, |round| round.number + 1);
-                let own_decisions = task.validation.said_of(pr.as_ref());
                 task.validation.push_round(ValidationRound {
                     number, head: commit.clone(), implemented: commit, pr,
                     items: task.validation.listed(&items),
@@ -883,6 +885,29 @@ impl DomainState {
     /// none, the open one at its commit.
     pub fn pr_of_round<'a>(&'a self, task: &Task, round: &'a ValidationRound) -> Option<&'a crate::PrId> {
         round.pr.as_ref().or_else(|| self.open_pr_at(task, &round.head).or_else(|| self.open_pr_at(task, &round.implemented)).map(|pr| &pr.id))
+    }
+
+    // implements: delivery-card/own-decisions/each-pull-request-its-own
+    /// What was said when the work of `targets` was handed over: for each pull request the list of
+    /// its last round, or of the last round of the task when no pull request is delivered.
+    pub fn implementers_decisions(&self, task: &Task, targets: &[crate::DeliveryTarget]) -> Option<Vec<crate::OwnDecision>> {
+        let prs: Vec<Option<&crate::PrId>> = targets.iter().filter_map(|target| match target {
+            crate::DeliveryTarget::PullRequest { pr_id, .. } => Some(Some(pr_id)),
+            _ => None,
+        }).collect();
+        let prs = if prs.is_empty() { vec![None] } else { prs };
+        let mut said: Option<Vec<crate::OwnDecision>> = None;
+        let mut taken = std::collections::BTreeSet::new();
+        for pr in prs {
+            // A round handed over before its commit reached the pull request names none.
+            let round = task.validation.rounds.iter().rev().find(|round| pr.is_none() || self.pr_of_round(task, round).is_none_or(|of| Some(of) == pr));
+            let Some(round) = round.filter(|round| taken.insert(round.number)) else { continue };
+            if let Some(list) = round.own_decisions.as_deref() {
+                let of = self.pr_of_round(task, round);
+                said.get_or_insert_with(Vec::new).extend(list.iter().map(|decision| crate::OwnDecision { pr: of.cloned(), ..decision.clone() }));
+            }
+        }
+        said
     }
 
     /// The round that handed `commit` over: the last one of the pull request at it, or the last
