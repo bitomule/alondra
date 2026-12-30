@@ -92,3 +92,10 @@ Feature: Setting, replacing and removing an account's key
       | is a terminal | is not allowed | stops: it never waits on a terminal with --no-input |
       | is a pipe     | is not allowed | reads it from the pipe                              |
       | is a pipe     | is allowed     | reads it from the pipe                              |
+
+  @id:each-change-is-the-next-generation
+  Scenario: Saving, replacing and removing a key each record the next generation
+    Given a named "api_key" account with no key
+    When a key is saved, saved again and then removed
+    Then each save records that a key is set and the next generation of the account's credentials
+    And the removal records that no key is set and the next generation

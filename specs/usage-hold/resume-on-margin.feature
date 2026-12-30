@@ -108,3 +108,10 @@ Feature: A task held by its account's usage limit goes on when that account's me
     When the daemon restarts at 11:00 and its first usage reading of "Personal", measured at 11:00, shows 20 % used
     Then exactly one host starts for that task, at 11:00
     And no host starts for it between 10:00 and 11:00
+
+  @id:antigravity-every-group-used-up-waits
+  Scenario: An Antigravity reading with every group of models used up leaves the task waiting
+    Given a task on the Antigravity account "Personal" that Antigravity refused at 10:00 for its usage limit with no reset time
+    When a usage reading of that account measured at 10:20 shows every group of models used up
+    Then no host starts for that task
+    And the task still waits on the usage limit of that account

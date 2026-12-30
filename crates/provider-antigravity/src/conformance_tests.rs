@@ -64,6 +64,17 @@ fn every_scenario_of_the_suite_holds_for_antigravity() {
     alondra_provider_conformance::run(&Suite).assert_conforms();
 }
 
+// spec: antigravity/conformance/declared-capabilities
+#[test]
+fn the_binding_declares_what_acp_offers_and_nothing_else() {
+    use Capability::{Decisions, ForceStop, Interrupt, OfferInput, PlanSupersession, ResumeAfterRestart, SetModel, SetPermissionMode};
+    assert_eq!(crate::capabilities(), BTreeSet::from([OfferInput, Interrupt, ForceStop, ResumeAfterRestart, SetModel, SetPermissionMode, Decisions, PlanSupersession]));
+    let report = alondra_provider_conformance::run(&Suite);
+    let table = report.to_string();
+    let skipped: Vec<_> = table.lines().filter(|line| line.contains("skipped (")).filter_map(|line| line.split_whitespace().next()).collect();
+    assert_eq!(skipped, ["resume-on-other-account"], "{table}");
+}
+
 /// A transcript of one input: a message chunk saying `early` naming the session before it is ready,
 /// the session opening, the prompt sent, a `session/update` for each of `updates` (its `params`),
 /// and the prompt ending.

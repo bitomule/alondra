@@ -29,3 +29,15 @@ Feature: The executions of a task name the provider of each one
       | Claude      |
       | Codex       |
       | Antigravity |
+
+  @id:names-the-cost
+  Scenario: An execution says what it cost
+    Given a task in stages whose first execution ran on Claude's Sonnet and cost 3.12 dollars
+    When its detail is shown in English
+    Then the line of the first execution reads "Sonnet · Claude · $3.12"
+
+  @id:latest-twelve
+  Scenario: Only the latest twelve executions are listed
+    Given a task in stages with 13 executions
+    When its detail is shown
+    Then it lists the executions 2 to 13, each with its own number

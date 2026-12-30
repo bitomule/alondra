@@ -19,6 +19,7 @@ Feature: A pull request in the detail shows its title and its state
       | merged  | Mergeado  |
       | closed  | Cerrado   |
       | a draft | Borrador  |
+      | open and ready to merge | Listo para merge |
 
   @id:title-not-read-yet
   Scenario: A pull request whose title Alondra has not read yet
