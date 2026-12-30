@@ -123,3 +123,20 @@ Feature: A full disk that builds write to holds the tasks that write there
     And the links of each folder were read once
     When the Mac is read again and the gate looks at the queue
     Then the links of each folder were read twice
+
+  @id:measures-each-volume-once
+  Scenario: The space of a volume is measured once per reading, however many folders are on it
+    Given three tasks of "app" wait to start, each with a worktree of its own on "Build"
+    And the checkout of "app" is on the Mac's own disk
+    When the Mac is read and the gate looks at the queue 10 times
+    Then the space of "Build" was measured once
+    And the space of the Mac's own disk was not measured for them
+
+  @id:reading-holds-nobody
+  Scenario: While the volumes are read, the gate and the screens go on with the latest reading
+    Given the checkout of "app" is on "Build"
+    And the gate held "Echo" for it
+    When "Build" has 500 GB free and the Mac is read
+    Then while the space of "Build" is measured the gate is free
+    And the screens still show "Build" as low
+    And once it is measured "Echo" starts
