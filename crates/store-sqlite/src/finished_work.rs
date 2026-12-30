@@ -4,7 +4,7 @@
 use crate::repository::{CardsOf, load_cards};
 use alondra_domain_model::{Author, CardKind, DomainError, Feedback, Instruction, Interaction, InteractionPayload, Recipient, UNSETTLED_RESPONDER, answer_said};
 use alondra_engine_ports::finished_work::{
-    FinishedWork, Found, Hit, Kind, MAX_FRAGMENT_CHARS, MAX_PAGE_BYTES, MAX_QUERY_CHARS, MAX_RESULTS, Named, Opened, Opening, Part, PullRequest, Reach, Search, Source,
+    FinishedWork, Found, Hit, Kind, MAX_FRAGMENT_CHARS, MAX_PAGE_BYTES, MAX_QUERY_CHARS, MAX_RESULTS, Named, Opened, Opening, Part, PullRequest, Reach, Search, SetbackSearch, Setbacks, Source,
 };
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
@@ -12,7 +12,9 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 mod index;
+mod setbacks;
 mod uses;
+mod window;
 #[cfg(test)]
 mod tests;
 
@@ -75,6 +77,9 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Task => "task",
         Kind::Delivery => "delivery",
         Kind::Decision => "decision",
+        Kind::Change => "change",
+        Kind::Validation => "validation",
+        Kind::Answer => "answer",
     }
 }
 
@@ -429,6 +434,9 @@ impl StoredFinishedWork {
     fn opened(&self, opening: &Opening) -> Result<Option<Opened>> {
         let domain = self.domain()?;
         let Some((name, id)) = opening.reference.split_once(':') else { return Ok(None) };
+        if name == "validation" {
+            return setbacks::opened_validation(&domain, id, opening);
+        }
         let (kind, id) = match name {
             "request" => (Kind::Request, id),
             "task" => (Kind::Task, id),
@@ -443,15 +451,18 @@ impl StoredFinishedWork {
         let owner = match kind {
             Kind::Request => Some((Origin::Request, id.to_owned())),
             Kind::Task => Some((Origin::Task, id.to_owned())),
-            Kind::Delivery | Kind::Decision => domain.query_row("SELECT task_id,request_id FROM interactions WHERE id=?1", [id], |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)))
+            Kind::Delivery | Kind::Decision | Kind::Change | Kind::Validation | Kind::Answer => domain.query_row("SELECT task_id,request_id FROM interactions WHERE id=?1", [id], |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)))
                 .optional()?.and_then(|(task, request)| task.map(|task| (Origin::Task, task)).or(request.map(|request| (Origin::Request, request)))),
         };
         let Some((origin, owner)) = owner else { return Ok(None) };
         let Some(work) = finished_one(&domain, origin, &owner)?.filter(|work| within(&opening.reach, work.project.as_deref())) else { return Ok(None) };
-        let all = cards(&domain, &work)?;
+        let mut all = cards(&domain, &work)?;
+        if name == "change" {
+            all.iter_mut().filter(|card| card.id.0 == id && setbacks::asked_to_change(card)).for_each(|card| card.withdrawn = false);
+        }
         let (parts, at, answered_by, shortened) = match kind {
             Kind::Request | Kind::Task => (self.parts_of_work(&domain, &work, &all)?, work.at, None, false),
-            Kind::Delivery | Kind::Decision => {
+            Kind::Delivery | Kind::Decision | Kind::Change | Kind::Validation | Kind::Answer => {
                 let Some(card) = all.iter().find(|card| card.id.0 == id) else { return Ok(None) };
                 let reference = format!("{}:{id}", kind_name(kind));
                 let Some(entry) = entries_of(&domain, &work, card)?.into_iter().find(|entry| entry.reference == reference) else { return Ok(None) };
@@ -498,6 +509,13 @@ impl FinishedWork for StoredFinishedWork {
             return Err(invalid("Ask for 1 to 20 results"));
         }
         self.found(search, &expression).map_err(|error| unavailable(&error))
+    }
+
+    fn setbacks(&self, search: &SetbackSearch) -> Result<Setbacks, DomainError> {
+        if !(1..=MAX_RESULTS).contains(&search.limit) {
+            return Err(invalid("Ask for 1 to 20 results"));
+        }
+        self.listed_setbacks(search)
     }
 
     fn open(&self, opening: &Opening) -> Result<Opened, DomainError> {
