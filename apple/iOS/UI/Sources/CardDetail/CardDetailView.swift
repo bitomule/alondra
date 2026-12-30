@@ -198,13 +198,16 @@ public struct CardDetailView: View {
 
     @ViewBuilder private var commentHint: some View {
         if store.requestsChanges {
-            Label("Tap a block to request a change", systemImage: "hand.tap")
-                .font(.footnote.weight(.medium)).foregroundStyle(kind.tint)
-                .padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .rect(cornerRadius: 16))
+            barHint("Tap a block to request a change")
         } else if store.canComment, store.content != nil || !store.sheetAnchors.isEmpty {
-            Label("Tap a block to comment on it", systemImage: "hand.tap")
-                .font(.footnote.weight(.medium)).foregroundStyle(kind.tint).padding(.top, 4)
+            barHint("Tap a block to comment on it")
         }
+    }
+
+    private func barHint(_ hint: LocalizedStringKey) -> some View {
+        Label(hint, systemImage: "hand.tap")
+            .font(.footnote.weight(.medium)).foregroundStyle(kind.tint)
+            .padding(.horizontal, 12).padding(.vertical, 6).glassEffect(in: .rect(cornerRadius: 16))
     }
 
     @ViewBuilder private func sectionView(_ section: ViewSection) -> some View {

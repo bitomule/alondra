@@ -1186,6 +1186,47 @@ fn a_comment_on_any_part_of_a_plan_is_sent_with_its_words() {
     }
 }
 
+/// The opened plan card the daemon sends, with the actions that ask for a change on specs Probata reads.
+fn plan_with_requested_changes() -> views::View {
+    let mut value = super::parity::view_fixture("card-plan-story-tui.json");
+    assert!(value["sections"].as_array().unwrap().iter().any(|section| section["id"] == "plan_choices" && section["style"] == "callout"));
+    let requests = super::parity::view_fixture("card-plan-spec-map.json")["sections"].as_array().unwrap().iter().find(|section| section["id"] == "requests").unwrap().clone();
+    value["sections"].as_array_mut().unwrap().push(requests);
+    serde_json::from_value(value).unwrap()
+}
+
+// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan
+#[test]
+fn a_change_on_any_part_of_a_plan_with_specs_is_requested_with_its_words() {
+    let mut app = english(plan_with_requested_changes());
+    app.open_reader();
+    open_fold(&mut app, "plan_detail_1");
+    let written = [
+        ("Long means over 100 lines", "Make it 200"),
+        ("Shorten long code", "Tables too"),
+        ("With one walk of the text.", "Say which text"),
+    ];
+    for (words, comment) in written {
+        let block = app.reader.as_ref().unwrap().blocks.iter().position(|block| block.commentable() && block.quote().contains(words)).expect(words);
+        comment_on(&mut app, block, comment);
+    }
+    let asked = app.posted.borrow().clone();
+    assert_eq!(asked.len(), written.len(), "{asked:?}");
+    for ((_, body), (words, comment)) in asked.iter().zip(written) {
+        let (action, input) = (body["action_id"].as_str().unwrap(), &body["input"]);
+        assert!(action.starts_with("requested_change:") && action.ends_with("~ask"), "{body}");
+        assert_eq!(input["text"], comment, "{body}");
+        let element = input["fields"]["element"].as_str().unwrap();
+        assert!(element.starts_with("passage:") && element.contains(words), "{words}: {body}");
+        assert!(input["fields"]["title"].as_str().unwrap().contains(words), "{words}: {body}");
+    }
+    press(&mut app, KeyCode::Char('s'));
+    press(&mut app, KeyCode::Enter);
+    let sent = app.posted.borrow().clone();
+    assert_eq!(sent.len(), written.len() + 1, "{sent:?}");
+    assert!(sent.last().unwrap().1["action_id"].as_str().unwrap().ends_with("~send"), "{sent:?}");
+}
+
 #[test]
 fn the_cards_field_alone_still_answers_in_the_users_own_words() {
     let mut app = english(fixture_view("card-question.json"));
