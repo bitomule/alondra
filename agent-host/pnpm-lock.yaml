@@ -24,6 +24,9 @@ importers:
       '@esbuild/darwin-arm64':
         specifier: 0.25.12
         version: 0.25.12
+      '@esbuild/linux-x64':
+        specifier: 0.25.12
+        version: 0.25.12
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
@@ -753,8 +756,7 @@ snapshots:
   '@esbuild/linux-s390x@0.25.12':
     optional: true
 
-  '@esbuild/linux-x64@0.25.12':
-    optional: true
+  '@esbuild/linux-x64@0.25.12': {}
 
   '@esbuild/netbsd-arm64@0.25.12':
     optional: true

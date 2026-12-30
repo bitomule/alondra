@@ -58,8 +58,8 @@ fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut random = [0u8; 8];
-    // SAFETY: arc4random_buf fills exactly the bytes it is given.
-    unsafe { libc::arc4random_buf(random.as_mut_ptr().cast(), random.len()) };
+    // SAFETY: getentropy fills exactly the bytes it is given, at most 256.
+    unsafe { libc::getentropy(random.as_mut_ptr().cast(), random.len()) };
     let suffix: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
     let temporary = path.with_extension(format!("tmp-{suffix}"));
     let written = (|| {
@@ -76,7 +76,7 @@ fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 pub fn new_id() -> String {
     let mut random = [0u8; 8];
-    // SAFETY: arc4random_buf fills exactly the bytes it is given.
-    unsafe { libc::arc4random_buf(random.as_mut_ptr().cast(), random.len()) };
+    // SAFETY: getentropy fills exactly the bytes it is given, at most 256.
+    unsafe { libc::getentropy(random.as_mut_ptr().cast(), random.len()) };
     random.iter().map(|byte| format!("{byte:02x}")).collect()
 }

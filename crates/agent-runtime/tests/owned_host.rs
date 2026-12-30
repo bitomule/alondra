@@ -418,10 +418,12 @@ fn owned_stop_is_live_then_exited_idempotent_and_never_signals_after_reaping() {
         Some(status)
     );
 }
+#[cfg(target_os = "macos")]
 struct Reaped {
     queue: std::os::fd::OwnedFd,
     pid: rustix::process::Pid,
 }
+#[cfg(target_os = "macos")]
 impl Reaped {
     fn watch(pid: u32) -> Self {
         use std::os::fd::{AsRawFd, FromRawFd};
@@ -456,6 +458,7 @@ fn a_host_that_starts_slowly_is_waited_for_until_it_listens() {
     running.host.as_mut().unwrap().request_stop().unwrap();
     running.host.as_mut().unwrap().wait().unwrap();
 }
+#[cfg(target_os = "macos")]
 #[test]
 fn a_dropped_host_is_reaped_and_its_group_ends_after_sigterm_or_sigkill() {
     for kill in [false, true] {

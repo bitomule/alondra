@@ -57,13 +57,23 @@ pub fn save(restore: &Restore) -> std::io::Result<PathBuf> {
 }
 
 fn user_temporary() -> std::io::Result<PathBuf> {
-    use std::os::unix::ffi::OsStrExt as _;
     if let Some(tmp) = std::env::var_os("TMPDIR").filter(|tmp| !tmp.is_empty()) { return Ok(tmp.into()); }
+    system_temporary()
+}
+
+#[cfg(target_os = "macos")]
+fn system_temporary() -> std::io::Result<PathBuf> {
+    use std::os::unix::ffi::OsStrExt as _;
     let mut folder = [0u8; 1024];
     // SAFETY: confstr writes at most `folder.len()` bytes, ending in a NUL, and returns the length it needs.
     let needed = unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, folder.as_mut_ptr().cast(), folder.len()) };
     if needed == 0 || needed > folder.len() { return Err(std::io::Error::other("no temporary folder of the user's")); }
     Ok(PathBuf::from(std::ffi::OsStr::from_bytes(&folder[..needed - 1])))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_temporary() -> std::io::Result<PathBuf> {
+    Ok(std::env::temp_dir())
 }
 
 /// A new `0600` file of `dir` with a name nobody can guess: never a file already there, nor one a
@@ -72,8 +82,8 @@ fn save_in(dir: &Path, restore: &Restore) -> std::io::Result<PathBuf> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut random = [0u8; 8];
-    // SAFETY: arc4random_buf fills exactly the bytes it is given.
-    unsafe { libc::arc4random_buf(random.as_mut_ptr().cast(), random.len()) };
+    // SAFETY: getentropy fills exactly the bytes it is given, at most 256.
+    unsafe { libc::getentropy(random.as_mut_ptr().cast(), random.len()) };
     let name: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
     let path = dir.join(format!("alondra-tui-restore-{}-{name}.json", std::process::id()));
     let bytes = serde_json::to_vec(restore)?;

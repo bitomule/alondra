@@ -49,7 +49,10 @@ js_test(
 js_binary(
     name = "bundle_tool",
     entry_point = "bundle.mjs",
-    data = [":node_modules/esbuild", ":node_modules/@esbuild/darwin-arm64"],
+    data = [":node_modules/esbuild"] + select({
+        "@platforms//os:macos": [":node_modules/@esbuild/darwin-arm64"],
+        "//conditions:default": [":node_modules/@esbuild/linux-x64"],
+    }),
 )
 js_run_binary(
     name = "bundle",

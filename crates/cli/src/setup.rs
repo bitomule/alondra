@@ -514,14 +514,7 @@ fn send(pid: i32, signal: i32) -> std::io::Result<()> {
 /// parent waits for it, and `kill(pid, 0)` still succeeds on it, though it holds nothing: the HOME
 /// lock and its port are gone with its files. The kernel no longer describes a zombie.
 fn running(pid: i32) -> bool {
-    (unsafe { libc::kill(pid, 0) } == 0) && described(pid)
-}
-
-fn described(pid: i32) -> bool {
-    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
-    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
-    read > 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+    (unsafe { libc::kill(pid, 0) } == 0) && alondra_process_group::process(pid).map_or(true, |found| found.is_some_and(|member| !member.zombie))
 }
 
 fn gone(pid: i32, within: Duration, interval: Duration) -> bool {

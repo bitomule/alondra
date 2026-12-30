@@ -4,6 +4,7 @@
 
 /// How many threads of the process `pid` run or are ready to run and wait for a core; none once it
 /// is gone, or when its threads cannot be read.
+#[cfg(target_os = "macos")]
 pub fn runnable_threads(pid: u32) -> usize {
     let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::zeroed();
     let size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;
@@ -15,6 +16,16 @@ pub fn runnable_threads(pid: u32) -> usize {
     }
     // SAFETY: a read of the whole record initialized it.
     usize::try_from(unsafe { info.assume_init() }.pti_numrunning).unwrap_or(0)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn runnable_threads(pid: u32) -> usize {
+    let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else { return 0 };
+    threads
+        .filter_map(Result::ok)
+        .filter_map(|thread| std::fs::read_to_string(thread.path().join("stat")).ok())
+        .filter(|stat| stat.rsplit_once(") ").is_some_and(|(_, fields)| fields.starts_with('R')))
+        .count()
 }
 
 /// The most a wait for calm stretches its patience on a loaded Mac, as a multiple of the base one.

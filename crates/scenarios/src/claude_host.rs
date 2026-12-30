@@ -210,13 +210,7 @@ impl alondra_claude_host_model::Process for Relay {
 
 /// Whether the process `pid` runs: a zombie nobody reaped yet has ended.
 fn running(pid: i32) -> bool {
-    const ZOMBIE: u32 = 5;
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
-    // SAFETY: proc_pidinfo writes at most `size` bytes into the record it is given.
-    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
-    // SAFETY: a read of the whole record initialized it.
-    read == size && unsafe { info.assume_init() }.pbi_status != ZOMBIE
+    alondra_process_group::process(pid).ok().flatten().is_some_and(|member| !member.zombie)
 }
 
 /// Tells `host` once its process `pid` exits, whoever ends it: the daemon kills a host's group with
@@ -225,44 +219,15 @@ fn running(pid: i32) -> bool {
 /// The watch rests on the current clock until the exit and works while it tells the host, so a
 /// wait for calm that looked while the process still ran looks again once the host ended.
 fn tell_exit(pid: u32, exited_now: impl Fn() + Send + 'static) -> std::io::Result<()> {
-    // SAFETY: kqueue takes nothing and returns a new descriptor, or -1.
-    let queue = unsafe { libc::kqueue() };
-    if queue < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    // SAFETY: the descriptor is new and nothing else owns it.
-    let queue = unsafe { OwnedFd::from_raw_fd(queue) };
-    let exit = libc::kevent {
-        ident: pid as libc::uintptr_t,
-        filter: libc::EVFILT_PROC,
-        flags: libc::EV_ADD | libc::EV_ONESHOT,
-        fflags: libc::NOTE_EXIT,
-        data: 0,
-        udata: std::ptr::null_mut(),
-    };
-    // SAFETY: one change read from `exit`, no event written.
-    if unsafe { libc::kevent(queue.as_raw_fd(), &exit, 1, std::ptr::null_mut(), 0, std::ptr::null()) } < 0 {
-        let error = std::io::Error::last_os_error();
-        if error.raw_os_error() != Some(libc::ESRCH) {
-            return Err(error);
-        }
+    let pid_number = i32::try_from(pid).map_err(|_| std::io::ErrorKind::InvalidInput)?;
+    let mut exits = alondra_process_group::Exits::new()?;
+    let Some(member) = alondra_process_group::process(pid_number)?.filter(|member| !member.zombie) else {
         exited_now();
         return Ok(());
-    }
+    };
+    exits.watch(&member)?;
     alondra_core::clock::spawn_named_thread(Some(format!("exit-of-{pid}")), move || {
-        let exited = alondra_core::clock::resting(|| {
-            let mut event = std::mem::MaybeUninit::<libc::kevent>::zeroed();
-            loop {
-                // SAFETY: no change read, at most one event written into `event`.
-                let seen = unsafe { libc::kevent(queue.as_raw_fd(), std::ptr::null(), 0, event.as_mut_ptr(), 1, std::ptr::null()) };
-                match seen {
-                    1.. => return true,
-                    0 => continue,
-                    _ if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted => continue,
-                    _ => return false,
-                }
-            }
-        });
+        let exited = alondra_core::clock::resting(|| exits.wait().is_ok());
         if exited {
             exited_now();
         }
