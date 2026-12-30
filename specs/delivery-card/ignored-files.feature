@@ -29,4 +29,4 @@ Feature: Ignored files take one grey line
     Given a final delivery recorded with 200 files outside the task's components and no count of ignored files
     When its card is drawn in Spanish
     Then it shows the warning "200 archivos cambiados fuera de los componentes de las specs de la tarea: ninguna spec dice qué hacen."
-    And the first 20 of those paths and "y 180 más"
+    And it names the 200 paths, and no part of the card says how many more there are
