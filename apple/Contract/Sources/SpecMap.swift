@@ -94,13 +94,34 @@ public struct MapRequestedChange: Codable, Equatable, Sendable {
     }
 }
 
+public struct MapDiagram: Codable, Equatable, Sendable {
+    public var title: String
+    /// Mermaid.
+    public var code: String
+    public var mark: MapMark?
+    /// Where a diagram the daemon draws comes from: «Generated from the specs».
+    public var origin: String?
+    /// The boxes and arrows of a diagram the daemon draws, one per line.
+    public var list: [String]
+    public init(title: String, code: String, mark: MapMark? = nil, origin: String? = nil, list: [String] = []) {
+        self.title = title; self.code = code; self.mark = mark; self.origin = origin; self.list = list
+    }
+    private enum CodingKeys: String, CodingKey { case title, code, mark, origin, list }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decode(String.self, forKey: .title); code = try c.decode(String.self, forKey: .code)
+        mark = try c.decodeIfPresent(MapMark.self, forKey: .mark)
+        origin = try c.decodeIfPresent(String.self, forKey: .origin)
+        list = try c.decodeIfPresent([String].self, forKey: .list) ?? []
+    }
+}
+
 public enum MapBlock: Codable, Equatable, Sendable {
     case notice(text: String, tone: Tone, link: Link?)
     case facts([MapFact])
     /// Markdown a person reads as text.
     case text(String, mark: MapMark?)
-    /// A Mermaid diagram as its text.
-    case diagram(title: String, code: String, mark: MapMark?)
+    case diagram(MapDiagram)
     case mockup(SheetPart)
     case lines(label: String?, [MapLine])
     case steps([MapLane])
@@ -111,7 +132,7 @@ public enum MapBlock: Codable, Equatable, Sendable {
     /// A kind of block a newer daemon sent: the app asks to be updated to see it.
     case unsupported
 
-    private enum CodingKeys: String, CodingKey { case type, text, tone, link, items, mark, title, code, part, label, lines, lanes, rows, result }
+    private enum CodingKeys: String, CodingKey { case type, text, tone, link, items, mark, part, label, lines, lanes, rows, result }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -120,8 +141,7 @@ public enum MapBlock: Codable, Equatable, Sendable {
             self = .notice(text: try c.decode(String.self, forKey: .text), tone: try c.decode(Tone.self, forKey: .tone), link: try c.decodeKnownIfPresent(Link.self, forKey: .link))
         case "facts": self = .facts(try c.decode([MapFact].self, forKey: .items))
         case "text": self = .text(try c.decode(String.self, forKey: .text), mark: try c.decodeIfPresent(MapMark.self, forKey: .mark))
-        case "diagram":
-            self = .diagram(title: try c.decode(String.self, forKey: .title), code: try c.decode(String.self, forKey: .code), mark: try c.decodeIfPresent(MapMark.self, forKey: .mark))
+        case "diagram": self = .diagram(try MapDiagram(from: decoder))
         case "mockup": self = .mockup(try c.decode(SheetPart.self, forKey: .part))
         case "lines": self = .lines(label: try c.decodeIfPresent(String.self, forKey: .label), try c.decode([MapLine].self, forKey: .lines))
         case "steps": self = .steps(try c.decode([MapLane].self, forKey: .lanes))
@@ -139,8 +159,7 @@ public enum MapBlock: Codable, Equatable, Sendable {
             try c.encode("notice", forKey: .type); try c.encode(text, forKey: .text); try c.encode(tone, forKey: .tone); try c.encodeIfPresent(link, forKey: .link)
         case let .facts(items): try c.encode("facts", forKey: .type); try c.encode(items, forKey: .items)
         case let .text(text, mark): try c.encode("text", forKey: .type); try c.encode(text, forKey: .text); try c.encodeIfPresent(mark, forKey: .mark)
-        case let .diagram(title, code, mark):
-            try c.encode("diagram", forKey: .type); try c.encode(title, forKey: .title); try c.encode(code, forKey: .code); try c.encodeIfPresent(mark, forKey: .mark)
+        case let .diagram(diagram): try c.encode("diagram", forKey: .type); try diagram.encode(to: encoder)
         case let .mockup(part): try c.encode("mockup", forKey: .type); try c.encode(part, forKey: .part)
         case let .lines(label, lines): try c.encode("lines", forKey: .type); try c.encodeIfPresent(label, forKey: .label); try c.encode(lines, forKey: .lines)
         case let .steps(lanes): try c.encode("steps", forKey: .type); try c.encode(lanes, forKey: .lanes)

@@ -1,3 +1,4 @@
+// implements: app-serving/screens
 //! The runtime's operations beyond `Runtime`, as the server asks them through `RuntimeApi`.
 use crate::domain_store::StoreError;
 use alondra_core::Millis;
@@ -30,6 +31,10 @@ impl RuntimeApi for Api {
 
     fn metrics_inputs(&self, runtime: &dyn Runtime, now: Millis) -> anyhow::Result<MetricsInputs> {
         runtime.metrics_inputs(now)
+    }
+
+    fn metrics_shown(&self, runtime: &dyn Runtime, now: Millis) -> anyhow::Result<MetricsInputs> {
+        runtime.metrics_shown(now)
     }
 
     fn execute_bearer_answered(

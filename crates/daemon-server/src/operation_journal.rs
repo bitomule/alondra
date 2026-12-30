@@ -170,6 +170,7 @@ pub(crate) fn initialize(path: &Path, c: &mut Connection, backend: Backend) -> R
         ))?;
         let index:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='operation_sequence')",[],|row|row.get(0))?;
         anyhow::ensure!(index, "operation sequence uniqueness guard is missing");
+        index_unclassified(c, backend)?;
         return Ok(());
     }
     let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -217,6 +218,7 @@ pub(crate) fn initialize(path: &Path, c: &mut Connection, backend: Backend) -> R
         }
     }
     tx.execute_batch(&format!("CREATE UNIQUE INDEX IF NOT EXISTS operation_sequence ON {}(journal_issuer,journal_generation,journal_sequence) WHERE journal_issuer IS NOT NULL",backend.table()))?;
+    index_unclassified(&tx, backend)?;
     tx.commit()?;
     let mut options = std::fs::OpenOptions::new();
     options.create_new(true).write(true);
@@ -231,6 +233,17 @@ pub(crate) fn initialize(path: &Path, c: &mut Connection, backend: Backend) -> R
     file.write_all(MARKER)?;
     file.sync_all()?;
     std::fs::File::open(path.parent().context("operation journal parent missing")?)?.sync_all()?;
+    Ok(())
+}
+
+/// `admit` looks for a receipt of any sender from before the journal, and no other index starts
+/// with the id alone: without this one it walks every receipt the Mac keeps.
+fn index_unclassified(c: &Connection, backend: Backend) -> Result<()> {
+    c.execute_batch(&format!(
+        "CREATE INDEX IF NOT EXISTS operation_unclassified ON {}({}) WHERE journal_issuer IS NULL",
+        backend.table(),
+        backend.id()
+    ))?;
     Ok(())
 }
 

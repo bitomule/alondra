@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraTransport
 import CryptoKit
@@ -36,14 +37,18 @@ public struct ConnectionMeasurement: Codable, Equatable, Sendable {
     public var screen: String?
     /// The error code the Mac refused the request with.
     public var reason: String?
+    /// Where the content of a screen that opened came from.
+    public var source: ScreenSource?
+    /// The milliseconds each part of opening a screen took; a part that did not happen is absent.
+    public var parts: [ScreenPart: Int]?
 
     public init(at: Date, mac: String, operation: String, method: String, kind: String, route: ConnectionRoute?, ms: Int,
                 network: String, radio: String? = nil, outcome: Outcome, status: Int? = nil, error: String? = nil,
-                screen: String? = nil, reason: String? = nil) {
+                screen: String? = nil, reason: String? = nil, source: ScreenSource? = nil, parts: [ScreenPart: Int]? = nil) {
         self.at = at; self.mac = mac; self.operation = operation; self.method = method; self.kind = kind
         self.route = route; self.ms = ms; self.network = network; self.radio = radio
         self.outcome = outcome; self.status = status; self.error = error
-        self.screen = screen; self.reason = reason
+        self.screen = screen; self.reason = reason; self.source = source; self.parts = parts
     }
 
     /// The `kind` of the time from coming to the foreground to a live iroh connection.
@@ -51,14 +56,16 @@ public struct ConnectionMeasurement: Codable, Equatable, Sendable {
     /// The `kind` of the time a request made in the background waited for its iroh connection.
     public static let backgroundConnectKind = "connect_background"
 
+    /// The `kind` of the time from opening a screen to its content on it.
+    public static let screenKind = "screen"
+
     /// How long the iroh connection took to open after the app came to the foreground, or in the
     /// background after a request asked for it.
     public static func connected(after duration: Duration, route: ConnectionRoute?, at: Date, mac: String,
                                  network: NetworkSnapshot, inBackground: Bool = false) -> Self {
-        let (seconds, attoseconds) = duration.components
         let kind = inBackground ? backgroundConnectKind : connectKind
         return Self(at: at, mac: mac, operation: kind, method: "IROH", kind: kind, route: route,
-                    ms: Int(seconds * 1000 + attoseconds / 1_000_000_000_000_000), network: network.interface,
+                    ms: duration.wholeMilliseconds, network: network.interface,
                     radio: network.radio, outcome: .ok)
     }
 
@@ -71,12 +78,17 @@ public struct ConnectionMeasurement: Codable, Equatable, Sendable {
 
 public extension ConnectionMeasurement {
     init(_ observation: RequestObservation, at: Date, mac: String, network: NetworkSnapshot) {
-        let (seconds, attoseconds) = observation.duration.components
         self.init(at: at, mac: mac, operation: observation.operation, method: observation.method, kind: observation.kind,
-                  route: observation.route, ms: Int(seconds * 1000 + attoseconds / 1_000_000_000_000_000),
+                  route: observation.route, ms: observation.duration.wholeMilliseconds,
                   network: network.interface, radio: network.radio, outcome: observation.outcome,
                   status: observation.status, error: observation.error, screen: observation.screen,
                   reason: observation.reason)
+    }
+
+    init(_ opened: ScreenObservation, at: Date, mac: String, network: NetworkSnapshot) {
+        self.init(at: at, mac: mac, operation: "open", method: "SCREEN", kind: Self.screenKind, route: opened.route,
+                  ms: opened.duration.wholeMilliseconds, network: network.interface, radio: network.radio, outcome: .ok,
+                  screen: opened.screen, source: opened.source, parts: opened.parts.mapValues(\.wholeMilliseconds))
     }
 
     /// The network a request ran on: `wifi`, `cellular`, `wired`, `other` or `offline`, and on
@@ -88,5 +100,12 @@ public extension ConnectionMeasurement {
             self.interface = interface
             self.radio = radio
         }
+    }
+}
+
+private extension Duration {
+    var wholeMilliseconds: Int {
+        let (seconds, attoseconds) = components
+        return Int(seconds * 1000 + attoseconds / 1_000_000_000_000_000)
     }
 }

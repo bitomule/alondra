@@ -351,18 +351,15 @@ impl MachineWatch {
     }
 
     /// Reads the folders the open tasks are launched from, from the store: never under the gate's lock.
-    pub(crate) fn learn_checkouts(&self, domain: &dyn Runtime, state: &alondra_domain_model::DomainState) {
+    pub(crate) fn learn_checkouts(&self, store: &alondra_engine_ports::journal::ReadTransaction<'_>, state: &alondra_domain_model::DomainState) {
         let stale = self.checkouts().stale(state);
         if stale.is_empty() {
             return;
         }
-        let folders: Vec<(TaskId, Option<PathBuf>)> = {
-            let store = domain.live_read();
-            stale.into_iter().map(|task| {
-                let folder = store.launch_plan(&task).ok().flatten().map(|plan| PathBuf::from(plan.cwd));
-                (task, folder)
-            }).collect()
-        };
+        let folders: Vec<(TaskId, Option<PathBuf>)> = stale.into_iter().map(|task| {
+            let folder = store.launch_plan(&task).ok().flatten().map(|plan| PathBuf::from(plan.cwd));
+            (task, folder)
+        }).collect();
         let mut checkouts = self.checkouts();
         for (task, folder) in folders {
             checkouts.learned(task, folder);

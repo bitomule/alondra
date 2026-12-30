@@ -13,6 +13,7 @@ enum SpecMapGallery {
         var opensMap = false
         var requests = 0
         var showsList = false
+        var opensDiagramsAsLists = false
         var phoneHeight = 1000.0
         var macHeight = 900.0
     }
@@ -21,6 +22,7 @@ enum SpecMapGallery {
         Scene(name: "plan card with the summary of its specs", phoneHeight: 1400, macHeight: 1100),
         Scene(name: "summary of the map", opensMap: true, phoneHeight: 1400),
         Scene(name: "component", node: "component:billing", phoneHeight: 1150),
+        Scene(name: "component with its diagram as a list", node: "component:billing", opensDiagramsAsLists: true, phoneHeight: 1150),
         Scene(name: "changed spec with its diff", node: SpecMapMac.refunds, phoneHeight: 1150),
         Scene(name: "changed scenario", node: SpecMapMac.full, phoneHeight: 1150),
         Scene(name: "new scenario, diagram and mockup", node: SpecMapMac.part, phoneHeight: 2000, macHeight: 1900),
@@ -62,12 +64,8 @@ enum SpecMapGallery {
     /// Whole cells of the tables: words too short to look for inside another text.
     private static let spanishCells = ["item": "artículo", "price": "precio", "Lamp": "Lámpara", "paid": "pagado", "refunded": "devuelto"]
 
-    /// Read from top to bottom, the diagram fits the width of a phone.
-    private static let upright = ("flowchart LR", "flowchart TD")
-
     /// The wide line of the diff, which scrolls, is short enough here to be read whole on a phone.
     private static let englishWords = [
-        upright,
         (", by email and in the list of their orders", ""),
         ("the customer receives", "they get"),
         ("Body 0", "Support refunds part of an order by hand today."),
@@ -75,7 +73,6 @@ enum SpecMapGallery {
     ]
 
     private static let spanishWords = [
-        upright,
         (", by email and in the list of their orders", ""),
         ("  Scenario: ", "  Escenario: "),
         ("    Given ", "    Dado "),

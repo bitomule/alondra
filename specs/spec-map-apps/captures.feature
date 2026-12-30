@@ -14,9 +14,10 @@ Feature: The map of the specs reads well on the iPhone and the Mac
     Criteria: every change and every state says its word beside its mark
     Criteria: a changed scenario can be understood from its capture alone: what it said before and what it says now
     Criteria: diagrams and mockups are drawn, and no capture shows Mermaid text
+    Criteria: every diagram drawn from the specs says so under its title, and its list says the same as its drawing
     Criteria: the Spanish sheets read as Spanish, and both apps say the same
     Given an invented Probata project with a plan card that waits, a final delivery with a scenario out of date, and a plan card of a project without specs
-    When the iPhone app and the Mac app are captured in English and in Spanish, in light and in dark: the plan card with the summary of its specs, the map's summary, a component, a changed spec with its diff, a changed scenario, a new scenario with a diagram and a mockup, the bar with 2 requested changes, their list, the delivery card, a scenario of the delivery and the card without specs
+    When the iPhone app and the Mac app are captured in English and in Spanish, in light and in dark: the plan card with the summary of its specs, the map's summary, a component, that component with its diagram as a list, a changed spec with its diff, a changed scenario, a new scenario with a diagram and a mockup, the bar with 2 requested changes, their list, the delivery card, a scenario of the delivery and the card without specs
     Then no text is cut off or overlaps
     And every change and every state says its word beside its mark
     And a changed scenario can be understood from its capture alone

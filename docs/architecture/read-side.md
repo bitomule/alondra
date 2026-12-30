@@ -413,6 +413,9 @@ installed daemon:
   the gate's queue rebuilt its fact index once per task. Both now build `NodeTasks` and the fact
   index once (`DomainState::tasks_waiting_for_turn`).
 
+An action of a second or more since it arrived logs what it waited for its turn and for locks, and
+who had them.
+
 Actions waited behind those reloads for the writer lock: a «Seen» took 49 s and a pause 76 s at
 worst. On the synthetic domain of the action budget an action now costs 35–42 ms of CPU: about
 6 ms copying the state, 13 ms building the read index and the rest in the command's rules.

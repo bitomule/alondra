@@ -1,3 +1,4 @@
+// implements: direct-connection/restart
 //! The phone of a scenario on the Mac's side: the service a paired phone talks to, with its push
 //! destination registered through the same encrypted request the app sends, so a push has
 //! somewhere to go and a scenario sees the ones that leave.
@@ -6,13 +7,15 @@ use super::{
     Device, Envelope, EnvelopeContext, PUSH_BINDING_ROUTE, Service, URL_SAFE_NO_PAD, now_ms,
 };
 use anyhow::{Result, bail, ensure};
-use base64::Engine as _;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use p256::{SecretKey, ecdsa::SigningKey};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
 const MAC_ID: &str = "scenario-mac";
+const MAC_SIGNING: [u8; 32] = [1; 32];
+const MAC_AGREEMENT: [u8; 32] = [2; 32];
 
 /// A phone whose keys derive from one secret: the signing key it was paired with, and the
 /// agreement key the Mac seals what it sends to it for.
@@ -33,6 +36,42 @@ impl Phone {
             agreement: SecretKey::from_slice(&seed.finalize())?,
         })
     }
+
+    /// Leaves the phone approved in a home `prepare` wrote, for the daemon that starts on it.
+    pub fn approve(&self, home: &Path) -> Result<()> {
+        let approved = json!([{"id": self.id, "name": "iPhone", "created_at": 0, "last_seen": null,
+            "public_key": STANDARD.encode(self.signing.verifying_key().to_sec1_bytes())}]);
+        std::fs::write(home.join("devices.json"), serde_json::to_vec(&approved)?)?;
+        std::fs::write(home.join("service.toml"), listing(Some(self)))?;
+        Ok(())
+    }
+
+    /// `request` as the app sends it, sealed for the Mac.
+    pub fn seal(&self, id: &str, request: &serde_json::Value) -> Result<Vec<u8>> {
+        let mac = SecretKey::from_slice(&MAC_AGREEMENT)?;
+        let envelope = Envelope::seal_random(
+            EnvelopeContext {
+                route: MAC_ID,
+                sender: &self.id,
+                recipient: MAC_ID,
+                request_id: id,
+                kind: "request",
+                expires_at_ms: now_ms() + 600_000,
+            },
+            &serde_json::to_vec(request)?,
+            &self.signing,
+            &mac.public_key(),
+        )?;
+        Ok(serde_json::to_vec(&envelope)?)
+    }
+
+    /// What the Mac answered, read as the app reads it.
+    pub fn open(&self, answer: &[u8]) -> Result<serde_json::Value> {
+        let answer: Envelope = serde_json::from_slice(answer)?;
+        let mac = SigningKey::from_slice(&MAC_SIGNING)?;
+        let opened = answer.open(mac.verifying_key(), &self.agreement, MAC_ID, &self.id, MAC_ID, now_ms())?;
+        Ok(serde_json::from_slice(&opened)?)
+    }
 }
 
 /// Writes the Mac's side of the service into `home`, with no phone approved yet: the keys it signs
@@ -41,7 +80,7 @@ pub fn prepare(home: &Path) -> Result<()> {
     if home.join("service.toml").exists() {
         return Ok(());
     }
-    for (name, secret) in [("signing.key", [1u8; 32]), ("agreement.key", [2u8; 32])] {
+    for (name, secret) in [("signing.key", MAC_SIGNING), ("agreement.key", MAC_AGREEMENT)] {
         let path = home.join(name);
         std::fs::write(&path, URL_SAFE_NO_PAD.encode(secret))?;
         use std::os::unix::fs::PermissionsExt;
@@ -77,23 +116,9 @@ impl Service {
         self.journal.reserve_enrollment(&phone.id, &device.signing.to_sec1_bytes())?;
         self.journal.activate_enrollment(&phone.id)?;
         let request = json!({"method": "POST", "path": PUSH_BINDING_ROUTE, "body": {"push_binding": binding}});
-        let envelope = Envelope::seal_random(
-            EnvelopeContext {
-                route: MAC_ID,
-                sender: &phone.id,
-                recipient: MAC_ID,
-                request_id: "scenario-phone-push-binding",
-                kind: "request",
-                expires_at_ms: now_ms() + 600_000,
-            },
-            &serde_json::to_vec(&request)?,
-            &phone.signing,
-            &self.agreement.public_key(),
-        )?;
+        let envelope: Envelope = serde_json::from_slice(&phone.seal("scenario-phone-push-binding", &request)?)?;
         let (sealed, _lease) = self.handle_direct(envelope).await.map_err(|refusal| anyhow::anyhow!("the daemon refused the push binding: {refusal:?}"))?;
-        let answer: Envelope = serde_json::from_slice(&sealed)?;
-        let opened = answer.open(self.signing.verifying_key(), &phone.agreement, MAC_ID, &phone.id, MAC_ID, now_ms())?;
-        let response: serde_json::Value = serde_json::from_slice(&opened)?;
+        let response = phone.open(&sealed)?;
         if response["status"] != 204 {
             bail!("the daemon did not accept the push binding: {response}");
         }

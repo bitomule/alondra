@@ -1,5 +1,6 @@
 // implements: app-resend
 // implements: phone-connection
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraAttachments
 import AlondraFeatures
@@ -132,6 +133,7 @@ private struct DemoAccountView: View {
         }, isGone: FeedError.attachmentIsGone)
         store = Store(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
             $0.viewsClient = ViewsClient.live(session: viewsFeed, sender: sender, monitor: services.monitor)
+            $0.screenOpenings = viewsFeed.openings
             $0.mcpSignIn = services.mcpSignInClient(browser: McpSignInBrowser())
             $0.attachmentImport = Connection.attachmentImportClient()
             $0.attachmentUpload = AttachmentUploadClient(uploadWithProgress: { draft, progress in

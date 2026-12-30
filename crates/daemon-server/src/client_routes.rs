@@ -354,7 +354,7 @@ impl Client {
             }
         };
         let api = alondra_engine_ports::domain_api::DomainApi::of(domain.ports());
-        let read_work = api.runtime.work(&*domain, alondra_engine_ports::domain_api::Lane::Read).clone();
+        let read_work = api.runtime.work(&*domain, alondra_engine_ports::domain_api::Lane::Screen).clone();
         let machine = api.runtime.sessions(&*domain);
         let client = Arc::new_cyclic(|shared| Self {
             shared: shared.clone(),
@@ -512,7 +512,7 @@ impl Client {
         let client = self.shared();
         let path = path_and_query.to_owned();
         let runtime = tokio::runtime::Handle::current();
-        match self.read_work.run(move || runtime.block_on(client.read_inner(&path))).await {
+        match crate::views::screen_times::in_turn(&self.read_work, crate::views::screen_times::Work::Read, move || runtime.block_on(client.read_inner(&path))).await {
             Ok(response) => response,
             Err(error) => {
                 log!("client read worker failed: {error}");
@@ -555,7 +555,7 @@ impl Client {
             .collect();
         let revisions: Vec<_> = orders.iter().map(|(_, order)| *order).collect();
         let (state_times, request_times, revision_times, launches, cancel_reasons) = {
-            let store = self.domain.live_read();
+            let store = crate::views::screen_times::read(&*self.domain);
             match (store.task_state_times(), store.request_times(), store.revision_times(&revisions),
                 store.request_launch_summaries(), store.cancel_reasons()) {
                 (Ok(tasks), Ok(requests), Ok(revisions), Ok(launches), Ok(reasons)) => (tasks, requests, revisions, launches, reasons),
@@ -679,14 +679,14 @@ async fn write(
     } else { alondra_engine_ports::domain_api::Lane::External };
     let work = client.api.runtime.work(&*client.domain, lane).clone();
     let runtime = tokio::runtime::Handle::current();
-    match work.run(move || runtime.block_on(async move {
+    match work.run(move || runtime.block_on(alondra_foundation::runtime_mutex::user_first(async move {
         let authorize = || {
             crate::domain_bootstrap::signed_device(&home, &signed)
                 .map(|_| ())
                 .ok_or_else(|| anyhow::anyhow!("device approval was revoked"))
         };
         client.write(&format!("device:{}", device.device_id), route, &body, None, &authorize).await
-    })).await {
+    }))).await {
         Ok(Ok(reply)) => reply.into_response(),
         _ => storage(),
     }

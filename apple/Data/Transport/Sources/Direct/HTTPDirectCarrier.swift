@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection/measurements
 import Foundation
 
 /// Sealed requests over the Mac's direct HTTP port, on whichever address the router picks.
@@ -30,7 +31,9 @@ struct HTTPDirectCarrier: EnvelopeCarrier {
             guard let body = try await bytes(mayHaveArrived) else { return .unknown }
             try MutationScope.check()
             let reply: HTTPReply
-            do { reply = try await http.post(endpoint, path: "/direct/request", body: body, timeout: timeout) }
+            do {
+                reply = try await RequestTrace.exchange { try await http.post(endpoint, path: "/direct/request", body: body, timeout: timeout) }
+            }
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
             catch let error as URLError {
                 if await http.localNetworkDenied(error, at: endpoint) { routeError = .localNetworkDenied }
@@ -42,8 +45,12 @@ struct HTTPDirectCarrier: EnvelopeCarrier {
             guard lifetime.isActive else { throw CancellationError() }
             if reply.status == 200 {
                 // Only an answer that opens with the pinned keys proves the address is this Mac.
-                if let envelope = try? JSONDecoder().decode(Envelope.self, from: reply.body),
-                   let response = try? open(envelope) {
+                let opened: (envelope: Envelope, response: APIResponse)? = RequestTrace.measure(.open) {
+                    guard let envelope = try? JSONDecoder().decode(Envelope.self, from: reply.body),
+                          let response = try? open(envelope) else { return nil }
+                    return (envelope, response)
+                }
+                if let (envelope, response) = opened {
                     await router.proved(endpoint, in: context, response: response, lifetime: lifetime)
                     return .sealed(envelope, response)
                 }

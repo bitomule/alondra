@@ -9,6 +9,7 @@ use alondra_engine_live::contexts::ContextsOf as _;
 use alondra_engine_ports::gate::GateOf as _;
 use crate::locks::Poisonable as _;
 use super::observation::{Observation, Metric, Cause, Stage};
+use super::screen_times::{self, Work};
 use alondra_core::Millis;
 #[cfg(test)]
 use alondra_core::accounts::Provider;
@@ -190,7 +191,7 @@ impl Facts {
         let sampled = client.feeds.subscribe_shared();
         let pull_requests = client.details.version();
         let contexts = live.contexts_version(runtime);
-        let Ok((store_rows, newest)) = client.domain.live_read().read_mark() else {
+        let Ok((store_rows, newest)) = screen_times::read(&*client.domain).read_mark() else {
             client.view_observation.invalid(Stage::Observe, Cause::Store.bit() | Cause::ReadError.bit());
             return None;
         };
@@ -235,7 +236,7 @@ struct Marks {
 impl Marks {
     fn now(client: &crate::client_routes::Client) -> Self {
         Self {
-            store_rows: client.domain.live_read().read_mark().ok().map(|(rows, _)| rows),
+            store_rows: screen_times::read(&*client.domain).read_mark().ok().map(|(rows, _)| rows),
             pull_requests: client.details.version(),
             contexts: client.api.live.contexts_version(&*client.domain),
         }
@@ -405,6 +406,12 @@ async fn gather_now(
     live
 }
 
+/// When the minute of `now` ends: the Metrics screen counts until then, so it changes with what it
+/// counts and not with every read.
+fn minute_end(now: Millis) -> Millis {
+    (now.div_euclid(60_000) + 1) * 60_000
+}
+
 /// The minute the views read as now: the task screens word past times by it, and the account
 /// screens how old a measured quota is.
 fn view_clock(state: &DomainState, keys: &[String], now: Millis) -> Option<Millis> {
@@ -431,7 +438,7 @@ async fn keyed_at(
     let keys = keys.to_vec();
     let runtime = tokio::runtime::Handle::current();
     let work = client.read_work.clone();
-    work.run(move || runtime.block_on(gather_keyed(&client, &state, lang, &keys, issue_data)))
+    screen_times::in_turn(&work, Work::Read, move || runtime.block_on(gather_keyed(&client, &state, lang, &keys, issue_data)))
         .await.unwrap_or_else(|failed| std::panic::resume_unwind(failed.into_panic()))
 }
 
@@ -450,7 +457,7 @@ async fn gather_at(
     let keys = keys.to_vec();
     let runtime = tokio::runtime::Handle::current();
     let work = client.read_work.clone();
-    work.run(move || runtime.block_on(gather_inner(&client, &read, lang, &keys, issue_data, clock_only, now)))
+    screen_times::in_turn(&work, Work::Read, move || runtime.block_on(gather_inner(&client, &read, lang, &keys, issue_data, clock_only, now)))
         .await.unwrap_or_else(|failed| std::panic::resume_unwind(failed.into_panic()))
 }
 
@@ -483,7 +490,7 @@ struct Stored {
 
 impl Stored {
     fn read(client: &crate::client_routes::Client, state: &DomainState, waiting: &[&alondra_domain_model::Task], clock_only: bool) -> Self {
-        let store = client.domain.live_read();
+        let store = screen_times::read(&*client.domain);
         let launched = if waiting.is_empty() { Ok(Default::default()) } else { store.launched_tasks(waiting.iter().map(|task| &task.id)) };
         let boundary = store.read_cursor().ok();
         let launches = store.request_launch_summaries();
@@ -1010,7 +1017,7 @@ async fn gather_keyed(
     }
     let mut task_history = BTreeMap::new();
     let histories: Vec<_> = {
-        let store = client.domain.live_read();
+        let store = screen_times::read(&*client.domain);
         keys.iter().filter_map(|key| key.strip_prefix("task:")).map(|id| (id, store.task_history(&TaskId(id.to_owned())))).collect()
     };
     for (id, history) in histories {
@@ -1049,7 +1056,7 @@ async fn gather_keyed(
     let programs = client.programs().filter(|_| keys.iter().any(|key| key == alondra_view_model::programs::PROGRAMS_KEY))
         .map(|programs| programs.snapshot(lang, alondra_core::now_millis()));
     let wants_metrics = keys.iter().any(|key| alondra_view_model::Family::of(key) == Some(alondra_view_model::Family::Metrics));
-    let metrics = wants_metrics.then(|| client.api.runtime.metrics_inputs(&*client.domain, alondra_core::now_millis()))
+    let metrics = wants_metrics.then(|| client.api.runtime.metrics_shown(&*client.domain, minute_end(alondra_core::now_millis())))
         .and_then(|read| read.inspect_err(|error| log!("the metrics could not be read: {error:#}")).ok());
     Keyed { projects, options, project_options, issues, issue_error, activity, task_history, task_costs, run_costs, search_matches, allowed_rules, allow_always_missing, mcp_probes, mcp_removed, model_prices, programs, task_estimates, run_estimates, metrics }
 }
@@ -1065,7 +1072,7 @@ struct Spent {
 
 fn spent(client: &crate::client_routes::Client, state: &DomainState, keys: &[String]) -> Spent {
     let stored: Vec<_> = {
-        let store = client.domain.live_read();
+        let store = screen_times::read(&*client.domain);
         keys.iter().filter_map(|key| key.strip_prefix("task:"))
             .filter_map(|id| state.tasks.get(&TaskId(id.to_owned())))
             .filter_map(|task| Some((task, store.task_spend(&task.id.0).ok()?, store.task_estimates(&task.id.0).ok()?))).collect()
@@ -1103,7 +1110,7 @@ fn allowed_rules(client: &crate::client_routes::Client, keys: &[String]) -> (Vec
     let rows = if keys.iter().any(|key| key == "machine") {
         client.api.runtime.reconcile_allowed_rules(&*client.domain)
     } else {
-        client.domain.live_read().allowed_rules().unwrap_or_default()
+        screen_times::read(&*client.domain).allowed_rules().unwrap_or_default()
     };
     let mut missing: Vec<String> = rows.iter().filter(|row| row.state == RuleState::Missing).map(|row| row.interaction_id.clone()).collect();
     missing.sort();

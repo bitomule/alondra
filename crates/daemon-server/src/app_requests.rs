@@ -64,6 +64,7 @@ impl Arrival {
 #[derive(Default)]
 pub(crate) struct Observed {
     route: Option<Route>,
+    taken_at: Option<clock::Instant>,
     waited_ms: AtomicU64,
     status: AtomicU16,
     reason: Mutex<Option<String>>,
@@ -83,15 +84,37 @@ tokio::task_local! {
 
 /// Runs `work` with an `Observed` the code it calls fills in, and returns it with the result.
 pub(crate) async fn observing<T>(route: Route, work: impl std::future::Future<Output = T>) -> (T, std::sync::Arc<Observed>) {
-    let observed = std::sync::Arc::new(Observed { route: Some(route), ..Observed::default() });
+    let observed = std::sync::Arc::new(Observed { route: Some(route), taken_at: Some(clock::instant()), ..Observed::default() });
     let result = OBSERVED.scope(observed.clone(), work).await;
     (result, observed)
+}
+
+/// What the request being run has learned so far, to go on with it on another thread.
+pub(crate) fn current() -> Option<std::sync::Arc<Observed>> {
+    OBSERVED.try_with(std::sync::Arc::clone).ok()
+}
+
+/// Runs `work` as part of the request `observed` belongs to.
+pub(crate) async fn resuming<T>(observed: Option<std::sync::Arc<Observed>>, work: impl std::future::Future<Output = T>) -> T {
+    match observed {
+        Some(observed) => OBSERVED.scope(observed, work).await,
+        None => work.await,
+    }
 }
 
 /// The time between taking a request in and holding its place in the journal: the wait for the
 /// serial lane and for the journal's own writes.
 pub(crate) fn waited_in_journal(since: clock::Instant) {
     let _ = OBSERVED.try_with(|observed| observed.waited_ms.store(millis(clock::since(since)), Ordering::Relaxed));
+}
+
+pub(crate) fn waited_for_the_journal() -> Duration {
+    OBSERVED.try_with(|observed| Duration::from_millis(observed.waited_ms.load(Ordering::Relaxed))).unwrap_or_default()
+}
+
+/// When the request being run arrived over a network.
+pub(crate) fn taken_at() -> Option<clock::Instant> {
+    OBSERVED.try_with(|observed| observed.taken_at).ok().flatten()
 }
 
 /// The route of the request being run, for every log line it causes.
@@ -255,8 +278,20 @@ impl Finished<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Arrival, Asked, DeliveryFailure, Finished, Route, answered, asked, observing, what};
+    use super::{Arrival, Asked, DeliveryFailure, Finished, Route, answered, asked, current, observing, resuming, taken_at, what};
     use serde_json::json;
+
+    #[tokio::test]
+    async fn what_a_request_runs_on_another_thread_still_knows_when_it_arrived() {
+        observing(Route::IrohDirect, async {
+            let (arrived, observed) = (taken_at(), current());
+            assert!(arrived.is_some());
+            let runtime = tokio::runtime::Handle::current();
+            let there = alondra_core::clock::spawn_blocking(move || runtime.block_on(resuming(observed, async { taken_at() })));
+            assert_eq!(there.await.unwrap(), arrived);
+        })
+        .await;
+    }
 
     #[tokio::test]
     async fn keeps_what_was_asked_and_the_reason_the_mac_refused_with() {

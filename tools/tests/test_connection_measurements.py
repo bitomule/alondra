@@ -70,6 +70,41 @@ class ConnectionMeasurementsTest(unittest.TestCase):
         self.assertEqual(screens[1]["median_ms"], 200)
         self.assertIn("payload_too_large", measurements.screen_table(screens))
 
+    # spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
+    def test_shows_the_time_of_each_part_of_the_screens_that_opened(self):
+        def opened(ms, source, **parts):
+            return {**row(ms, kind="screen", screen="card"), "source": source, "parts": parts}
+        rows = [opened(900, "mac", find_mac=100, dial=300, hello=90, first_byte=200, download=150, open=20, decode=10, draw=30),
+                opened(300, "mac", first_byte=180, download=70, open=15, decode=10, draw=25),
+                opened(40, "saved", saved_read=15, draw=25), row(290, screen="card")]
+        saved, mac = sorted(measurements.openings(rows), key=lambda g: g["count"])
+        self.assertEqual((saved["from"], saved["total"]["median_ms"], list(saved["parts"])), ("saved", 40, ["saved_read", "draw"]))
+        self.assertEqual((mac["from"], mac["count"], mac["total"]), ("mac", 2, {"median_ms": 300, "p90_ms": 900}))
+        self.assertEqual(mac["parts"]["dial"], {"median_ms": 300, "p90_ms": 300})
+        self.assertEqual(mac["parts"]["first_byte"], {"median_ms": 180, "p90_ms": 200})
+        self.assertEqual([g["count"] for g in measurements.by_screen(rows)], [1])
+        self.assertEqual([g["count"] for g in measurements.summarize(rows)], [1])
+
+        out = io.StringIO()
+        with redirect_stdout(out):
+            measurements.main([self.write(rows)])
+        table = out.getvalue().split("each part:\n")[1].splitlines()
+        self.assertEqual(table[1].split(), ["card", "mac", "2", "300/900", "-", "100/100", "300/300", "90/90", "180/200",
+                                            "70/150", "15/20", "10/10", "25/30"])
+        self.assertEqual(table[2].split()[:5], ["card", "saved", "1", "40/40", "15/15"])
+
+    # spec: phone-connection/measurements/the-measurements-shared-before-are-still-read
+    def test_a_file_from_before_the_parts_counts_its_requests_without_them(self):
+        path = self.write([row(ms, screen="home") for ms in (80, 120, 400)])
+        rows = measurements.load([path])
+        home = measurements.by_screen(rows)[0]
+        self.assertEqual((home["count"], home["median_ms"], home["p90_ms"]), (3, 120, 400))
+        self.assertEqual(measurements.openings(rows), [])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            measurements.main([path])
+        self.assertNotIn("each part", out.getvalue())
+
     def test_reads_the_daemons_own_view_of_each_screen(self):
         log = Path(self.directory.name) / "alondrad.log"
         log.write_text(

@@ -4,7 +4,7 @@
 //! to the main pool, where each device holds a few connections and its newest closes its oldest.
 use crate::iroh_endpoint::close;
 use crate::locks::Poisonable as _;
-use iroh::endpoint::{Connection, VarInt};
+use iroh::endpoint::{Connection, SendStream, VarInt};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -20,11 +20,32 @@ pub(crate) struct Limits {
     pub(crate) per_device: usize,
     /// How long a connection has to prove a device; a revoked one also gets its answer in it.
     pub(crate) hello: Duration,
+    /// A network that never confirms an answer arrived.
+    #[cfg(test)]
+    pub(crate) unconfirmed: bool,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { greeting: 16, connections: 64, per_device: 4, hello: HELLO_TIMEOUT }
+        Self {
+            greeting: 16,
+            connections: 64,
+            per_device: 4,
+            hello: HELLO_TIMEOUT,
+            #[cfg(test)]
+            unconfirmed: false,
+        }
+    }
+}
+
+impl Limits {
+    /// Waits until the device confirms it has all that was sent on `send`.
+    pub(crate) async fn delivered(&self, send: &mut SendStream) {
+        #[cfg(test)]
+        if self.unconfirmed {
+            return std::future::pending().await;
+        }
+        let _ = send.stopped().await;
     }
 }
 

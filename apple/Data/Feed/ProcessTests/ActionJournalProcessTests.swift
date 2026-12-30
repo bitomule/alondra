@@ -679,7 +679,7 @@ private struct IrohStack {
         try await stack.stop()
     }
 
-    @Test func anAnswerCutOffUntilTheAppIsKilledStopsOnATypedUnknownAfterRelaunchAndAllowsAnExplicitNewAnswer() async throws {
+    @Test func anAnswerCutOffUntilTheAppIsKilledIsSentAgainAfterRelaunchAndDoneOnce() async throws {
         let stack = try await irohStack()
         defer { stack.daemon.cleanup() }
         let first = try launchClient(home: stack.clientHome, config: stack.config)
@@ -705,16 +705,12 @@ private struct IrohStack {
         let resumed = try await relaunched.next(ProcessClientEvent.self)
         #expect(resumed.event == "resumed")
         #expect(resumed.pendingIDs == [] && resumed.undelivered == [])
-        #expect(try await stats(stack.daemon).effects == 0, "a typed unknown is final, even when the first send never arrived")
+        #expect(try await stats(stack.daemon).effects == 1, "the Mac had no record of it, so it was sent again")
 
-        try relaunched.send(ProcessClientCommand(command: "prepare", nonce: "60000000-0000-4000-8000-000000000004"))
-        let retry = try #require(try await relaunched.next(ProcessClientEvent.self).request)
-        #expect(retry.commandId != prepared.commandId, "the person explicitly submits a new answer")
-        try relaunched.send(ProcessClientCommand(command: "deliver", request: retry))
-        let delivered = try await relaunched.next(ProcessClientEvent.self)
-        #expect(delivered.event == "answered" && delivered.response?.outcome == .applied)
-        #expect(delivered.pendingIDs == [] && delivered.undelivered == [])
-        #expect(try await stats(stack.daemon).effects == 1)
+        try relaunched.send(ProcessClientCommand(command: "deliver", request: prepared))
+        let again = try await relaunched.next(ProcessClientEvent.self)
+        #expect(again.event == "answered" && again.response?.outcome == .applied, "the same answer has its result")
+        #expect(try await stats(stack.daemon).effects == 1, "and the Mac did it once")
 
         try relaunched.send(ProcessClientCommand(command: "quit"))
         #expect(try await relaunched.next(ProcessClientEvent.self).event == "stopped")

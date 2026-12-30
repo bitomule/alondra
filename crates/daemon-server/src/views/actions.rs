@@ -94,12 +94,12 @@ pub(crate) async fn local(
     };
     let Ok(request) = serde_json::from_slice::<ActionRequest>(&body) else { return error("invalid_input", "invalid action request"); };
     let domain = state.domain();
-    let external = ActionId::parse(&request.action_id).is_ok_and(|action| is_external(action.verb));
+    let external = ActionId::parse(&request.action_id).is_ok_and(|action| waits_outside(action.verb));
     let lane = if external { alondra_engine_ports::domain_api::Lane::External } else { alondra_engine_ports::domain_api::Lane::Command };
     let work = state.client().api.runtime.work(&*domain, lane).clone();
     let runtime = tokio::runtime::Handle::current();
     let (action_id, client, started) = (request.action_id.clone(), request.client.clone(), clock::instant());
-    match work.run(move || runtime.block_on(async move {
+    match work.run(move || runtime.block_on(alondra_foundation::runtime_mutex::user_first(async move {
         let client_routes = state.client();
         let response = super::action_results::execute_recorded(&*domain, &client_routes, &home, &device, &body, request, || {
             crate::domain_bootstrap::signed_device(&home, &signed)
@@ -107,7 +107,7 @@ pub(crate) async fn local(
                 .ok_or_else(|| anyhow::anyhow!("device approval was revoked"))
         }).await;
         logged(&action_id, &client, started, response).await
-    })).await {
+    }))).await {
         Ok(response) => response,
         Err(error) => {
             log!("local action worker failed: {error}");
@@ -132,6 +132,18 @@ async fn logged(action_id: &str, client: &str, started: clock::Instant, response
 /// ended and how long it took.
 pub(crate) fn log_result(action_id: &str, client: &str, status: u16, body: &Value, elapsed: std::time::Duration) {
     log!("{}", result_line(action_id, client, status, body, elapsed));
+    let total = crate::app_requests::taken_at().map_or(elapsed, alondra_core::clock::since);
+    let waited = alondra_foundation::runtime_mutex::user_waited().unwrap_or_default();
+    if let Some(slow) = slow_line(action_id, total, total.saturating_sub(elapsed), waited) { log!("{slow}"); }
+}
+
+/// What an action that took a second or more since it arrived waited for: its turn, and the locks
+/// with who had them.
+fn slow_line(action_id: &str, total: std::time::Duration, turn: std::time::Duration, waited: alondra_foundation::runtime_mutex::Waited) -> Option<String> {
+    if total < std::time::Duration::from_secs(1) { return None; }
+    let verb = ActionId::parse(action_id).map_or("unknown_action", |action| action.verb.as_str());
+    let behind = waited.behind.map_or_else(|| "nobody".to_owned(), ToString::to_string);
+    Some(format!("slow action: {verb} total_ms={} turn_ms={} locks_ms={} behind={behind}", total.as_millis(), turn.as_millis(), waited.total.as_millis()))
 }
 
 fn result_line(action_id: &str, client: &str, status: u16, body: &Value, elapsed: std::time::Duration) -> String {
@@ -353,9 +365,14 @@ fn resources_of(state: &alondra_domain_model::DomainState, action: &ActionId) ->
     keys.into_iter().collect()
 }
 
-pub(crate) fn external_request(body: &Value) -> bool {
+pub(crate) fn reaches_outside(body: &Value) -> bool {
     body.get("action_id").and_then(Value::as_str).and_then(|id| ActionId::parse(id).ok())
-        .is_some_and(|action| is_external(action.verb))
+        .is_some_and(|action| waits_outside(action.verb))
+}
+
+/// A merge asks GitHub before it is stored, so it never takes a turn an answer needs.
+fn waits_outside(verb: Verb) -> bool {
+    is_external(verb) || verb == Verb::Merge
 }
 
 fn is_external(verb: Verb) -> bool {
@@ -2502,7 +2519,7 @@ fn head_prefix(head: &str) -> &str {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use alondra_domain_rules::Apply as _;
     use crate::engine_tests::Kernel as _;
     use alondra_engine_admission::AdmissionOf as _;
@@ -2531,6 +2548,54 @@ mod tests {
             "action result: account_add from mac → applied (done), HTTP 200, in 12034 ms");
         assert_eq!(result_line("nonsense", "curl", 422, &json!({"code": "invalid_input"}), took),
             "action result: unknown_action from other → error (invalid_input), HTTP 422, in 12034 ms");
+    }
+
+    // spec: app-serving/actions/the-log-says-what-a-slow-action-waited-for
+    #[test]
+    fn an_action_of_a_second_or_more_leaves_one_line_with_what_it_waited_for_and_no_text() {
+        use crate::app_requests::{Route, current, observing, resuming};
+        use alondra_foundation::runtime_mutex::{RuntimeMutex, user_first};
+        use std::time::Duration;
+        for (queued, logged) in [
+            (99, None),
+            (100, Some(format!("slow action: account_add total_ms=1000 turn_ms=100 locks_ms=900 behind={}:", file!()))),
+        ] {
+            let lines = clock::VirtualRuntime::new(1_000).unwrap().block_on(async {
+                let log = alondra_foundation::log::record_run();
+                let store = std::sync::Arc::new(RuntimeMutex::new(()));
+                let (waits, waiting) = tokio::sync::oneshot::channel();
+                let waits = std::sync::Mutex::new(Some(waits));
+                store.on_wait(move || waits.lock().unwrap().take().unwrap().send(()).unwrap());
+                let held = store.lock().unwrap();
+                observing(Route::InProcess, async {
+                    clock::advance(Duration::from_millis(queued)).await;
+                    let (request, runtime, store) = (current(), tokio::runtime::Handle::current(), store.clone());
+                    let action = clock::spawn_blocking(move || runtime.block_on(resuming(request, user_first(async move {
+                        let started = clock::instant();
+                        drop(store.lock().unwrap());
+                        let add = ActionId::new(Verb::AccountAdd, "claude", 3, None).unwrap().to_string();
+                        let answer = json!({"outcome": "applied", "result": {"kind": "done"}, "text": "Pick the parser"});
+                        log_result(&add, "ios", 200, &answer, clock::since(started));
+                    }))));
+                    waiting.await.unwrap();
+                    clock::advance(Duration::from_millis(900)).await;
+                    drop(held);
+                    action.await.unwrap();
+                }).await;
+                log.lines()
+            });
+            let slow: Vec<_> = lines.iter().filter(|line| line.contains("slow action")).collect();
+            assert_eq!(slow.len(), usize::from(logged.is_some()), "{lines:?}");
+            assert!(slow.iter().zip(&logged).all(|(line, logged)| line.contains(logged)), "{lines:?}");
+            assert!(lines.iter().all(|line| !line.contains("Pick the parser")), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn a_slow_action_that_waited_for_no_lock_says_so() {
+        let second = std::time::Duration::from_secs(1);
+        assert_eq!(slow_line("nonsense", second, second, Default::default()).unwrap(),
+            "slow action: unknown_action total_ms=1000 turn_ms=1000 locks_ms=0 behind=nobody");
     }
 
     #[test]
@@ -2590,7 +2655,7 @@ mod tests {
         assert_eq!(draft["options"], json!({"old_option":"old_value"}));
     }
 
-    fn apply_seed_command(
+    pub(crate) fn apply_seed_command(
         domain: &dyn alondra_engine_ports::Runtime,
         actor: Actor,
         command_id: &str,
@@ -3957,7 +4022,7 @@ for line in sys.stdin:
 
     /// A read of GitHub confirmed which pull request each registered one is, at its own address:
     /// what the watcher's first round leaves before anyone acts on a card.
-    fn checked_on_github(domain: &dyn alondra_engine_ports::Runtime) {
+    pub(crate) fn checked_on_github(domain: &dyn alondra_engine_ports::Runtime) {
         let state = domain.state();
         for pr in state.pull_requests.values().filter(|pr| pr.is_tracked() && pr.identity.is_unverified()) {
             apply_seed_command(domain, Actor::System, &format!("checked-{}", pr.id), Command::ObservePrAddress { pr_id: pr.id.clone(),
@@ -3967,7 +4032,7 @@ for line in sys.stdin:
         }
     }
 
-    fn presented_pr(domain: &dyn alondra_engine_ports::Runtime) {
+    pub(crate) fn presented_pr(domain: &dyn alondra_engine_ports::Runtime) {
         presented_pr_at(domain, "0123456789abcdef");
     }
 

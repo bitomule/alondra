@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraContract
 import Foundation
 import Synchronization
@@ -171,7 +172,7 @@ public actor DirectRouter {
             }
             guard let probeResult else { throw unreachable }
             probeObserved?(.joiningProbe)
-            return try await use(try await probeResult.value())
+            return try await use(try await waited(for: probeResult))
         }
         let observer = probeObserved
         let result = DirectProbeResult(registered: { observer?(.waitingForProbe) })
@@ -192,7 +193,14 @@ public actor DirectRouter {
             drained.complete(outcome)
         } }
         probing = task
-        return try await use(try await result.value())
+        return try await use(try await waited(for: result))
+    }
+
+    private func waited(for result: DirectProbeResult) async throws -> DirectProbeSelection {
+        guard let trace = RequestTrace.current else { return try await result.value() }
+        let start = trace.now()
+        defer { trace.add(.findMac, from: start, to: trace.now()) }
+        return try await result.value()
     }
 
     private func use(_ selection: DirectProbeSelection) async throws -> DirectEndpoint {

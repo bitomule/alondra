@@ -2609,7 +2609,7 @@ fn a_read_transaction_reads_one_commit_while_the_writer_writes_beside_it() {
     let fixture = Fixture::new();
     let mut writer = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     seeded(&mut writer);
-    let reader: std::sync::Mutex<Box<dyn alondra_engine_ports::journal::Journal>> = std::sync::Mutex::new(Box::new(DomainStore::open_readonly(&fixture.path(), &alondra_domain_rules::Rules).unwrap()));
+    let reader: alondra_foundation::runtime_mutex::RuntimeMutex<Box<dyn alondra_engine_ports::journal::Journal>> = alondra_foundation::runtime_mutex::RuntimeMutex::new(Box::new(DomainStore::open_readonly(&fixture.path(), &alondra_domain_rules::Rules).unwrap()));
     let before = writer.request_times().unwrap();
     let (mark, newest) = alondra_engine_ports::journal::ReadTransaction::begin(reader.lock().unwrap()).read_mark().unwrap();
     {

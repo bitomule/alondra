@@ -33,6 +33,59 @@ final class ScreenFeatureTests: XCTestCase {
         await store.finish()
     }
 
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
+    @MainActor
+    func testAScreenIsMeasuredOnceItsFirstFrameWithContentIsDrawn() async throws {
+        let opened = LockIsolated<[ScreenObservation]>([])
+        let openings = ScreenOpenings(record: { observation in opened.withValue { $0.append(observation) } })
+        let store = store(observing: AsyncThrowingStream { _ in })
+        store.dependencies.screenOpenings = openings
+        openings.tapped(.tasks)
+
+        await store.send(.loaded(try Fixtures.document("tasks-ios"))) { $0.document = try Fixtures.document("tasks-ios"); $0.phase = .loaded }
+        XCTAssertEqual(opened.value, [])
+        await store.send(.drawn)
+        XCTAssertEqual(opened.value.map(\.screen), ["tasks"])
+    }
+
+    @MainActor
+    func testTheContentCountsAsDrawnAfterItsFrameLeavesTheApp() {
+        let steps = LockIsolated<[String]>([])
+        FrameCommit.after { steps.withValue { $0.append("drawn") } }
+        let coreAnimationOrder = 2_000_000
+        let moments: CFRunLoopActivity = [.beforeWaiting, .exit]
+        let commit = CFRunLoopObserverCreateWithHandler(nil, moments.rawValue, false, coreAnimationOrder) { _, _ in
+            steps.withValue { $0.append("frame") }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), commit, .commonModes)
+        RunLoop.main.perform {}
+        CFRunLoopRunInMode(.defaultMode, 0, false)
+        XCTAssertEqual(steps.value, ["frame", "drawn"])
+    }
+
+    @MainActor
+    func testTheContentCountsAsDrawnWithoutWaitingForSomethingElseToWakeTheApp() {
+        // The work other tests leave behind wakes the common modes, never this one.
+        let alone = CFRunLoopMode("alone" as CFString)
+        let steps = LockIsolated<[String]>([])
+        let goingToSleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 2_000_000) { _, _ in
+            MainActor.assumeIsolated {
+                FrameCommit.after(in: alone) {
+                    steps.withValue { $0.append("drawn") }
+                    CFRunLoopStop(CFRunLoopGetMain())
+                }
+            }
+        }
+        let somethingElse = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 5, 0, 0, 0) { _ in
+            steps.withValue { $0.append("woken") }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), goingToSleep, alone)
+        CFRunLoopAddTimer(CFRunLoopGetMain(), somethingElse, alone)
+        CFRunLoopRunInMode(alone, 60, false)
+        CFRunLoopTimerInvalidate(somethingElse)
+        XCTAssertEqual(steps.value, ["drawn"])
+    }
+
     @MainActor
     func testIgnoresADocumentThatBelongsToAnotherKey() async throws {
         let home = try Fixtures.document("home-ios")
