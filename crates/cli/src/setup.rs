@@ -1475,7 +1475,7 @@ mod brew_upgrade_tests {
         if child == 0 {
             unsafe { libc::_exit(0) };
         }
-        while described(child) {
+        while alondra_process_group::process(child).unwrap().is_some_and(|member| !member.zombie) {
             std::thread::yield_now();
         }
         child
