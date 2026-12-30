@@ -291,7 +291,7 @@ fn files_schema() -> Value {
 }
 
 fn content_schema() -> Value {
-    json!({"type":"object","description":"The card's detail: the whole thing being decided, never a summary; anything longer than a sentence goes here, not in why. A separate document (a plan, a design, a spec) is never pasted here: list it in files or send an Alondra document. steps for an ordered list, report for prose; plan only for a plan Claude Code holds for approval. Images go in attachments, shown by the card: never write a Mac path or an external URL of an image in any text of a card. The attachments kind needs at least one attachment","properties":{
+    json!({"type":"object","description":"The card's detail: the whole thing being decided, never a summary; anything longer than a sentence goes here, not in why. A separate document (a plan, a design, a spec) is never pasted here: list it in files or send an Alondra document. steps for an ordered list, report for prose; plan only for a plan Claude Code holds for approval. Images go only in attachments, never as a path or URL in text. The attachments kind needs one or more","properties":{
         "kind":{"type":"string","enum":["document","diff","command","report","steps","options","diagnosis","attachments"]},
         "summary":{"type":"string","maxLength":alondra_domain_model::CardSpec::SUMMARY_MAX,"pattern":r"^[^\r\n]*$","description":"Optional one-line label such as \"6 files · +120 −40\"; Alondra computes one when you leave it out"},
         "body":{"type":"string","minLength":1,"description":"Complete content only; do not repeat title as the first heading"}
