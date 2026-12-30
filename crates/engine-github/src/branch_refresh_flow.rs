@@ -216,7 +216,7 @@ async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &Pul
         folder = folder_of(domain, pr).await;
     }
     let Some(folder) = folder else { return unavailable(NO_WORKTREE) };
-    let replaced = state.branch_refreshes.get(&pr.id).filter(|refresh| refresh.to_head == pr.head).map(|refresh| refresh.from_head.clone());
+    let replaced = replaced_by(&state, &pr.id, &pr.head);
     let request = RefreshRequest { catches_up: on_the_branch_of(&*port, &state, &folder, pr), replaced, ..request(folder.clone(), false) };
     let refresh = match planned(domain, &refresher, pr, Some(&folder), request.clone()).await {
         Ok(refresh) => refresh,
@@ -260,14 +260,22 @@ pub(crate) fn updated_to(state: &DomainState, pr: &PullRequest) -> bool {
     state.branch_refreshes.get(&pr.id).is_some_and(|refresh| refresh.state == BranchRefreshState::Settled && refresh.to_head == pr.head)
 }
 
-/// The worktree of the task of `pr` that has its branch or its commit, or else the task's own of the
-/// same repository. `None` while Alondra has the one it had released.
+/// The head Alondra's own update replaced with `head` in the branch of `pr`, when it made it.
+fn replaced_by(state: &DomainState, pr: &PrId, head: &str) -> Option<String> {
+    state.branch_refreshes.get(pr).filter(|refresh| refresh.to_head == head).map(|refresh| refresh.from_head.clone())
+}
+
+/// The worktree of the task of `pr` that has its branch or its commit, or the commit Alondra's update
+/// replaced with it, or else the task's own of the same repository. `None` while Alondra has the one it
+/// had released.
 pub(crate) async fn folder_of(domain: &dyn Runtime, pr: &PullRequest) -> Option<PathBuf> {
     let (port, state, pr) = (domain.ports().spec_worktrees()?, domain.state(), pr.clone());
     clock::spawn_blocking(move || {
         let own = port.own(&state, &pr.task_id);
         let first = own.clone().or_else(|| port.all(&state, &pr.task_id).into_iter().next())?;
+        let before = replaced_by(&state, &pr.id, &pr.head).map(|head| PullRequest { head, ..pr.clone() });
         worktree_of_pr(&*port, &state, &pr.task_id, &first, &pr)
+            .or_else(|| worktree_of_pr(&*port, &state, &pr.task_id, &first, &before?))
             .or_else(|| own.filter(|own| !released_while_idle(&state, &pr) && of_own_repository(&*port, own, &pr)))
     }).await.ok().flatten()
 }
@@ -365,33 +373,41 @@ pub(crate) async fn read_new_head(domain: &dyn Runtime, pr_id: &PrId) {
     }
 }
 
+/// Where a commit is read: a worktree the task holds, which follows an update, or the repository
+/// itself, which is never moved.
+enum ReadAt {
+    Worktree(PathBuf),
+    Repository(PathBuf),
+}
+
 /// Where what the ledger lacks at `head` is read: the worktree of `pr`, or its repository
 /// once that was released. Probata reads a commit only where it is checked out, which another
 /// checkout of the repository never promises, so for its projects a released worktree is made again.
 /// A commit git cannot read is left for the refresher to say why. `None` when nothing of the task is
 /// on this Mac.
-async fn readable_at(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, head: &str) -> std::result::Result<Option<PathBuf>, String> {
+async fn readable_at(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, head: &str) -> std::result::Result<Option<ReadAt>, String> {
     let Some(port) = domain.ports().spec_worktrees() else { return Ok(None) };
     if let Some(folder) = folder_of(domain, pr).await {
-        return Ok(Some(folder));
+        return Ok(Some(ReadAt::Worktree(folder)));
     }
     let Some(root) = repository(domain.ports(), state, &pr.task_id) else { return Ok(None) };
     let (reader, at, commit) = (port.clone(), root.clone(), head.to_owned());
     let read = clock::spawn_blocking(move || reader.commit(&at, &commit).map(|files| uses_probata(&*files)));
     match clock::timeout(LIMIT, read).await {
-        Ok(Ok(Ok(false) | Err(_))) => return Ok(Some(root)),
+        Ok(Ok(Ok(false) | Err(_))) => return Ok(Some(ReadAt::Repository(root))),
         Ok(Ok(Ok(true))) => {}
         Ok(Err(_)) | Err(_) => return Err("it took too long".into()),
     }
     let made = make_folder_again(domain, pr).await;
-    folder_of(domain, pr).await.map(Some).ok_or_else(|| {
+    folder_of(domain, pr).await.map(|folder| Some(ReadAt::Worktree(folder))).ok_or_else(|| {
         let why = made.err().map(|error| format!(" ({error})")).unwrap_or_default();
         format!("the task has no worktree, so it could not run the tests either{why}")
     })
 }
 
-/// What the ledger lacks at `head`, read where `readable_at` says. One that cannot be read is tried
-/// again for a branch Alondra did not touch, and goes back to its node for one it updated.
+/// What the ledger lacks at `head`, read where `readable_at` says, once a worktree there follows the
+/// update that made `head`. One that cannot be read is tried again for a branch Alondra did not touch,
+/// and goes back to its node for one it updated.
 async fn owed_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: &str, updated: bool) -> Outcome {
     let settled = |owed| Outcome::Settled { head: head.to_owned(), updated, owed };
     let unread = |reason: String| match updated {
@@ -400,14 +416,27 @@ async fn owed_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: 
     };
     let Some(refresher) = domain.ports().branch_refresher() else { return settled(Default::default()) };
     let Some(pr) = state.pull_requests.get(pr_id) else { return settled(Default::default()) };
-    let worktree = match readable_at(domain, state, pr, head).await {
-        Ok(Some(worktree)) => worktree,
+    let read_at = match readable_at(domain, state, pr, head).await {
+        Ok(Some(read_at)) => read_at,
         Ok(None) => return settled(Default::default()),
         Err(reason) => return unread(reason),
     };
     let reader: Arc<dyn BranchRefresher> = refresher;
-    let commit = head.to_owned();
-    match clock::timeout(LIMIT, clock::spawn_blocking(move || reader.expired(&worktree, &commit))).await {
+    let (replaced, pr_id, commit) = (replaced_by(state, pr_id, head), pr_id.clone(), head.to_owned());
+    let read = move || {
+        let (worktree, stayed) = match read_at {
+            ReadAt::Repository(root) => (root, None),
+            ReadAt::Worktree(worktree) => {
+                let stayed = replaced.and_then(|replaced| reader.follow(&worktree, &replaced, &commit).err());
+                (worktree, stayed)
+            }
+        };
+        if let Some(why) = &stayed {
+            log!("the worktree of {pr_id} stays where it was, not at {commit}: {why}");
+        }
+        reader.expired(&worktree, &commit).map_err(|unread| stayed.map_or(unread, |why| why.to_string()))
+    };
+    match clock::timeout(LIMIT, clock::spawn_blocking(read)).await {
         Ok(Ok(Ok(owed))) => settled(owed),
         Ok(Ok(Err(reason))) => unread(reason),
         Ok(Err(_)) | Err(_) => unread("it took too long".into()),
