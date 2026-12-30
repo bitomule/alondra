@@ -53,6 +53,8 @@ final class FeedTests: XCTestCase {
             "github.example-corp.com/team/repo.name#9007199254740991",
             "gitlab/bitomule/alondra#154",
             "gitlab./bitomule/alondra#154",
+            "github.com/ana/lumo#42~2",
+            "github.com/ana/lumo#42~10",
         ] {
             XCTAssertTrue(APIRequest.validViewID(id), id)
             XCTAssertEqual(ViewRoute.parse("pull_request:\(id)")?.path, "pull_request:\(id)", id)
@@ -69,6 +71,12 @@ final class FeedTests: XCTestCase {
             "github.com/a/b#1?x=2",
             "github.com/a/B#1",
             "github.com/a/b#9007199254740992",
+            "github.com/a/b#42~",
+            "github.com/a/b#42~1",
+            "github.com/a/b#42~x",
+            "github.com/a/b#42~2~3",
+            "github.com/a/b#~2",
+            "i-1~2",
             "GitLab.example.com/a/b#1",
             "gitlab.example.com/a/b#1/extra",
             "gitlab.example.com/a/b#1#2",

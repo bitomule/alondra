@@ -77,10 +77,10 @@ impl ProbataReading {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProbataChanges {
     pub changed: BTreeSet<String>,
-    /// What each component of the project depends on.
-    pub depends: BTreeMap<String, Vec<String>>,
-    /// Some changed file that nothing places in a component.
-    pub unplaced: bool,
+    /// The other components each component's judgments rest on.
+    pub rests: BTreeMap<String, BTreeSet<String>>,
+    /// A changed file that says how every check runs.
+    pub everything: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

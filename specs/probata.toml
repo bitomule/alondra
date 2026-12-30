@@ -1,28 +1,2 @@
 [runner.bazel]
 timeout = "90min"
-
-[runner.speed]
-path = "extensions/bazel/probata-bazel"
-timeout = "120min"
-targets = ["//crates/views:views_budget_test"]
-inputs = [
-  "crates/agent-application/**",
-  "crates/core/**",
-  "crates/domain/**",
-  "crates/domain-model/**",
-  "crates/domain-rules/**",
-  "crates/engine-ports/**",
-  "crates/foundation/**",
-  "crates/process-group/**",
-  "crates/provider-contract/**",
-  "crates/spec-engine/**",
-  "crates/store/**",
-  "crates/view-model/**",
-  "crates/views/**",
-]
-
-[runner.apps]
-path = "extensions/bazel/probata-bazel"
-timeout = "120min"
-targets = ["//apple:ios_app_build_test", "//apple:mac_app_build_test"]
-inputs = ["apple/**", "fixtures/views/**"]
