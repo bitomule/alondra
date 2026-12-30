@@ -1,11 +1,12 @@
 @spec:ci.pull-request-check
-@decision:ci-builds-the-spec-validator-from-the-pull-request @bazel
+@decision:ci-runs-on-linux-the-tests-nobody-passed @bazel
 Feature: A pull request is checked against its specs
   The check GitHub requires before a pull request merges into main is one job named "CI". It
   compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration,
   from the tree of the pull request itself, and runs "alondra-spec validate", which runs no test and
   writes nothing: it ends with 0 only when every suite and judgment the specs list is recorded as
-  valid for that tree and every file the pull request changes is covered by a spec. Nothing of musts
+  valid for that tree and every file the pull request changes is covered by a spec. After it, the job
+  runs on Linux the tests nobody has passed for that tree, as "ci.linux-tests" says. Nothing of musts
   is downloaded or run.
   A pull request whose branch lives in this repository, and a manual run, hold one secret: a key that
   reads the remote cache and cannot write to it. A pull request from a fork holds none and uses no
@@ -25,7 +26,8 @@ Feature: A pull request is checked against its specs
     When they are read in order
     Then the first checks out the pull request with "actions/checkout"
     And a later step runs "python3 tools/ci/check_build.py //crates/alondra:alondra-spec" in that checkout, which builds that target with bazelisk and the "ci" configuration
-    And the last step runs, in that checkout, the "alondra-spec" that build produced with the arguments "validate --base HEAD^1", so its exit code is the job's
+    And a later step runs, in that checkout, the "alondra-spec" that build produced with the arguments "validate --base HEAD^1", and the job fails when it does
+    And the step that runs the tests nobody passed comes after it
 
   @id:pinned-rust
   Scenario: The Rust toolchain is pinned by the repository's Bazel configuration

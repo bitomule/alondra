@@ -4,7 +4,10 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
   Bringing an accepted pull request up to date can leave a test without a valid result at its
   current fingerprint. Alondra then runs it itself, in the task's worktree at the new head, without
   waking the node, as "alondra spec run" does: only what the ledger lacks for that commit, never the
-  whole test suite of the repository. The result goes to "refs/probata/ledger", outside every
+  whole test suite of the repository. It runs them on the updated commit before pushing it, and
+  pushes the branch once "origin" holds the passes, so the checks that the push starts find them and
+  do not run those tests again. When a test fails or cannot be run, or the passes do not reach
+  "origin" after 6 tries, the updated branch is pushed all the same, for the node to work on it. The result goes to "refs/probata/ledger", outside every
   branch, so nothing is committed and the pull request is merged at that same head once "origin"
   holds the results. When the results do not reach "origin", Alondra shares them again without
   running the tests again, and after 6 tries the pull request goes back to the node. A test that
@@ -33,6 +36,13 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     And pull request 7 is merged at "H", with no commit after it
     And the node got no message and the user got no card
 
+  @id:passes-are-shared-before-the-push
+  Scenario: The passes of an updated branch reach origin before the branch does
+    Given the test of "billing/refund-in-part [unit]" passes at "H", which "origin" does not hold yet
+    When Alondra looks at pull request 7 to merge it
+    Then "refs/probata/ledger" of "origin" holds "met" for "billing/refund-in-part [unit]" at its fingerprint on "H" before "refunds" of "origin" moves to "H"
+    And the test of "billing/refund-in-part [unit]" ran once
+
   @id:only-expired-suites-run
   Scenario: Only what the ledger lacks for that commit is run
     Given "shipping/label-carries-address [unit]" holds a pass at its fingerprint on "H" that another task recorded
@@ -44,7 +54,7 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
   Scenario: An expired test that fails goes back to the node with what its runner said
     Given the test of "billing/refund-in-part [unit]" fails at "H" and its runner gives the detail "refunds::partial failed"
     When Alondra looks at pull request 7 to merge it
-    Then pull request 7 is not merged and "refunds" stays at "H"
+    Then pull request 7 is not merged and "refunds" of "origin" is at "H"
     And the node is told that "billing/refund-in-part [unit]" failed after its branch was brought up to date with "main", with the detail "refunds::partial failed"
 
   @id:timed-out-suite-goes-back

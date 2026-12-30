@@ -3,8 +3,9 @@
 Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
   Three workflows use BuildBuddy: the check of a pull request, the warming of the remote cache on
   main and the release. The check of a pull request reads the remote cache and never writes to it, so
-  the spec validator is downloaded instead of compiled; the warming builds that same validator on the
-  same kind of machine, because a cache filled on macOS holds nothing a Linux runner can use. The three
+  the spec validator and the test results main left are downloaded instead of computed again; the
+  warming builds that same validator and runs the Linux tests nobody passed on the same kind of
+  machine, because a cache filled on macOS holds nothing a Linux runner can use. The three
   send what they build and test to BuildBuddy, marked as CI with the commit and the repository. A
   report that cannot be sent never fails a workflow, and a check whose cache does not answer builds
   without it. The key reaches Bazel through a credential helper that reads a file, so it is never one
@@ -17,7 +18,7 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
     When the check builds "//crates/alondra:alondra-spec"
     Then it runs "bazelisk build --config=ci --config=pull-request --build_metadata=COMMIT_SHA=0123456789abcdef0123456789abcdef01234567 //crates/alondra:alondra-spec"
     And then "bazelisk shutdown", which waits for the report to be sent and whose exit code is ignored
-    And the key file is gone when the check ends, whether the build passed or failed
+    And the key file is gone when the job ends, whether the build or the tests passed or failed
 
   @id:check-without-key
   Scenario Outline: Without the key the check builds as it always did

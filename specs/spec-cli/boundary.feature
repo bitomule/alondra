@@ -1,6 +1,6 @@
 @spec:spec-cli.boundary
 @decision:spec-engine/component-boundaries
-@decision:ci/ci-builds-the-spec-validator-from-the-pull-request @bazel
+@decision:ci/ci-runs-on-linux-the-tests-nobody-passed @bazel
 Feature: What the spec commands may reach
   The spec commands are a small crate that only the spec engine and published libraries feed, so a
   continuous integration run compiles them in a few minutes with Bazel, without the rest of Alondra.
