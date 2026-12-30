@@ -210,7 +210,7 @@ pub fn run_with_slow_host_starts(scenario: &Scenario, by: Duration, io_timeout_s
     }
 }
 
-/// `run`, with every run of a command line or a probe around the Claude hosts taking `by`.
+/// `run`, with every run of a command line or a probe around the hosts taking `by`.
 pub fn run_with_slow_probes(scenario: &Scenario, by: Duration) -> Result<Outcome, ScenarioError> {
     match run_inner(scenario, None, |_| {}, Slowness { probe: Some(by), ..Slowness::default() })? {
         (outcome, None) => Ok(outcome),
@@ -436,6 +436,7 @@ async fn execute(
             _ => crate::codex_peer::launcher(case, transcripts)?,
         };
         peer.hosts = hosts.clone();
+        peer.probe_takes = slowness.probe.unwrap_or_default();
         let (seen, activity) = (peer.seen.clone(), peer.activity.clone());
         let launcher = Launcher::new(peer);
         let backend = native_backend(&config.home, *provider).map_err(|e| invalid(&e))?;
@@ -482,6 +483,9 @@ async fn execute(
         watch_starts(&daemon, &config.home);
     }
     let phone = Phone::pair(&daemon, std::net::SocketAddr::new(config.listen, config.port)).map_err(|e| invalid(&e))?;
+    if claude.is_none() {
+        first_look_told(&daemon).await?;
+    }
     let destination = alondrad::scenario_phone::Phone::new(phone.device(), PHONE_SECRET).map_err(|e| invalid(&format!("{e:#}")))?;
     daemon.register_phone_push(&destination, PUSH_DESTINATION).await.map_err(|e| invalid(&format!("{e:#}")))?;
     let mut context = Context {
@@ -539,6 +543,34 @@ async fn execute(
     drop(home);
     context.outcome.timings.torn_down(tearing_down);
     Ok((context.outcome, result.err()))
+}
+
+/// The hosts a transcript plays answer no probe, so the daemon's first look at the accounts finds none
+/// signed in and tells every phone. The scenario's phone registers for pushes once that was said: its
+/// first checkpoint reads the same however late the look ends.
+async fn first_look_told(daemon: &assemble::Assembled) -> Result<(), ScenarioError> {
+    let domain = daemon.domain.clone();
+    if !within_patience(move || alondra_daemon_engine::accounts::require_initial_check(&*domain).is_ok()).await {
+        return Err(ScenarioError::Invalid("the daemon never finished its first look at the accounts".into()));
+    }
+    Context::threads_rest().await
+}
+
+/// Whether `done` holds before the patience ends, looked at in the runtime's blocking pool, which
+/// keeps the clock where it is.
+async fn within_patience(done: impl Fn() -> bool + Send + 'static) -> bool {
+    let patience = patience();
+    alondra_core::clock::spawn_blocking_unwatched(move || {
+        for _ in 0..patience.as_millis() / 2 {
+            if done() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        done()
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Runs the daemon's watch over starts that went wrong after every change of the domain, as the
@@ -1627,22 +1659,11 @@ impl Context<'_> {
             return Ok(());
         }
         let domain = self.daemon().domain.clone();
-        let patience = patience();
-        let checked = alondra_core::clock::spawn_blocking_unwatched(move || {
-            let done = || {
-                alondra_daemon_engine::accounts::require_initial_check(&*domain).is_ok()
-                    && domain.read().state().accounts.iter().any(|account| account.provider == Provider::Claude && account.state != AccountState::Unchecked)
-            };
-            for _ in 0..patience.as_millis() / 2 {
-                if done() {
-                    return true;
-                }
-                std::thread::sleep(Duration::from_millis(2));
-            }
-            done()
+        let checked = within_patience(move || {
+            alondra_daemon_engine::accounts::require_initial_check(&*domain).is_ok()
+                && domain.read().state().accounts.iter().any(|account| account.provider == Provider::Claude && account.state != AccountState::Unchecked)
         })
-        .await
-        .unwrap_or(false);
+        .await;
         if !checked {
             return Err(ScenarioError::Invalid("the daemon never finished its first look at the Claude accounts".into()));
         }

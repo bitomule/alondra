@@ -213,6 +213,8 @@ pub fn follow(domain: &dyn Runtime, now: Millis) {
 }
 
 /// Availability is checked across providers. A missing account or unknown reset cannot imply a timed quota limit.
+/// Until the first check after a start ends, the sign-ins are what the previous daemon saw: that no account has a
+/// session is concluded only from that check, which follows it.
 pub(crate) fn hold(domain: &dyn Runtime, now: Millis) {
     let read = domain.read();
     let state = read.state();
@@ -224,6 +226,7 @@ pub(crate) fn hold(domain: &dyn Runtime, now: Millis) {
         .any(|usage| usage.provider == status.provider && usage.account == status.id && usage.plan_exhausted(now)));
     drop(read);
     if until.is_none() {
+        if !no_usage && crate::accounts::require_initial_check(domain).is_err() { return; }
         domain.live().usage_pause.wait_for_session(no_usage, now);
     } else {
         domain.live().usage_pause.exhaust_for_margin(until, now);
