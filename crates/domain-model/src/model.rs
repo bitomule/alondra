@@ -421,7 +421,8 @@ pub enum WorktreeEnd {
     Removed,
     /// The user chose to keep the task's node, and with it what the node has on disk.
     KeptByUser,
-    /// It is a folder of the user's that the node was launched in, which Alondra never deletes.
+    /// It is a folder of the user's: nothing shows that Alondra or an agent made it, so it stays. A
+    /// later release that can show it gives it another end.
     UsersOwn,
     /// Another task that has not ended works in it now, and it ends with that task.
     HandedOver,

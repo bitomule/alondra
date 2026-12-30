@@ -242,6 +242,48 @@ pub fn relocation(worktrees: &dyn Worktrees, repository: &dyn Fn(&Path)) {
     assert!(ready(worktrees.relocated_place(&scratch.join("elsewhere/gone"), &root, "gone")).is_err());
 }
 
+/// How a contract test makes a linked worktree of a repository as an agent does, with git alone, and
+/// reads whether a branch is still there. The worktree is on a branch named `worktree-<folder>`.
+pub struct Agents<'a> {
+    pub make_worktree: &'a dyn Fn(&Path, &Path),
+    pub branch_exists: &'a dyn Fn(&Path, &str) -> bool,
+}
+
+/// A worktree made with git alone in a folder with no record of a repository, in one with the record
+/// of another and beside its repository is none of Alondra's; it says when it was made, and it can be
+/// removed with its branch kept. A main checkout, a folder outside git and a link never say it.
+pub fn made_elsewhere(worktrees: &dyn Worktrees, repository: &dyn Fn(&Path), agents: &Agents) {
+    let scratch = Directory::new();
+    let (repo, other, storage, plain) = (scratch.join("repo"), scratch.join("other"), scratch.join("storage"), scratch.join("plain"));
+    for folder in [&repo, &other, &storage, &plain] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    for checkout in [&repo, &other] {
+        std::fs::write(checkout.join("README.md"), "work\n").unwrap();
+        repository(checkout);
+    }
+    let root = worktrees.capture_root(&storage).unwrap();
+    let foreign = ready(worktrees.isolate(&other.canonicalize().unwrap(), "t", None, None, Some(&root))).unwrap().dir().to_path_buf();
+    assert_eq!(ready(worktrees.uncommitted_files_of_alondras_worktree(&foreign)).unwrap(), Some(0), "the folder is Alondra's for its own repository");
+
+    let mut last = worktrees.made_at(&foreign).expect("a linked worktree says when it was made");
+    for (name, dir) in [("unmarked", storage.join("plain/unmarked")), ("foreign", foreign.with_file_name("foreign")), ("beside", scratch.join("beside"))] {
+        (agents.make_worktree)(&repo, &dir);
+        assert_eq!(ready(worktrees.uncommitted_files_of_alondras_worktree(&dir)).unwrap(), None, "{name}: nothing in the folder says it is Alondra's");
+        let made = worktrees.made_at(&dir).expect(name);
+        assert!(made >= last, "{name}: made after the one before it");
+        last = made;
+        let link = scratch.join(format!("link-to-{name}"));
+        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        assert_eq!(worktrees.made_at(&link), None, "{name}: a link is not the worktree");
+        assert!(matches!(ready(worktrees.remove_linked(&dir)).unwrap(), TaskWorktree::Removed { .. }), "{name}");
+        assert!(!dir.exists() && (agents.branch_exists)(&repo, &format!("worktree-{name}")), "{name}: its branch stays");
+        assert_eq!(worktrees.made_at(&dir), None, "{name}: it is gone");
+    }
+    assert_eq!(worktrees.made_at(&repo), None, "a main checkout");
+    assert_eq!(worktrees.made_at(&plain), None, "a folder outside git");
+}
+
 /// The checks of a final delivery in the worktree a task recorded as its own: clean passes, a file
 /// not committed is refused, and a check slower than its limit is refused as not finished, never
 /// taken as clean. `slow` makes every check in the worktree it is given take that long; `rules`
