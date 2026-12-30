@@ -50,7 +50,7 @@ public struct ViewsClient: Sendable {
         return Self(
             load: { key, known in
                 do { return try await session.load(key.rawValue, known: known) }
-                catch FeedError.missingView { throw ViewsClientError.missingView }
+                catch { throw ViewsClientError.shown(error) }
             },
             open: { keys in await openSet.replace(with: keys) },
             openScreen: { owner, keys in await openSet.replace(owner: owner, with: keys) },
@@ -144,7 +144,16 @@ private enum ViewsClientKey: DependencyKey {
     static let testValue = liveValue
 }
 
-public enum ViewsClientError: Error, Equatable, Sendable { case notInstalled, missingView }
+public enum ViewsClientError: Error, Equatable, Sendable {
+    case notInstalled, missingView
+    /// This version of the app cannot ask for the view or read it, whatever the Mac answers.
+    case unreadable
+
+    static func shown(_ error: any Error) -> any Error {
+        if error as? FeedError == .missingView { return ViewsClientError.missingView }
+        return FeedError.isUnreadable(error) ? ViewsClientError.unreadable : error
+    }
+}
 
 public extension DependencyValues {
     var viewsClient: ViewsClient {

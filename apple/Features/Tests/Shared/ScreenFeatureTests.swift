@@ -101,6 +101,21 @@ final class ScreenFeatureTests: XCTestCase {
         XCTAssertNil(store.state.document, "a document for another key is never shown, and the screen says it could not load")
     }
 
+    @MainActor
+    func testAViewTheAppCannotReadAsksForAnUpdateAndDoesNotBlameTheMac() async throws {
+        let (stream, input) = AsyncThrowingStream<ViewFetch, any Error>.makeStream()
+        let store = store(observing: stream)
+
+        await store.send(.task)
+        input.finish(throwing: ViewsClientError.unreadable)
+        await store.receive(\.failed) {
+            $0.phase = .failed("This version of the app can’t show this. Update the app.")
+            $0.attempt = 1
+        }
+        await store.send(.stop)
+        await store.finish()
+    }
+
     /// The feed cancelling a load under the screen is not the screen leaving: before, the
     /// cancellation was swallowed and the screen kept its placeholder forever.
     @MainActor

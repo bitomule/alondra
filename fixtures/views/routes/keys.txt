@@ -20,10 +20,13 @@ accounts
 metrics?period=7d&compare=previous
 metrics?period=30d&compare=previous&project=alondra
 card:i-1
+card:github.com/ana/shop#12
+card:github.com/ana/shop#12~2
 document:rev-1
 document:i-1.report
 document:i-1.file-2
 pull_request:pr-1
+pull_request:github.com/ana/shop#12~2
 task:t-1
 request:r-1
 schedule:s-1
@@ -35,6 +38,7 @@ task_specs:t-1:scenario:0123456789ab
 delivery_spec:i-3:task-flow.stalls
 delivery_spec:card:i-1:part-2
 delivery_spec:card:github.com/ana/shop#12:part-2
+delivery_spec:card:github.com/ana/shop#12~2:part-2
 delivery_spec:document:i-1.report:part-2
 delivery_spec:delivery_spec:i-3:task-flow.stalls:part-2
 delivery_spec:task_specs:t-1:part-2

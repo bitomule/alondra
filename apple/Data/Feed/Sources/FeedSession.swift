@@ -167,7 +167,7 @@ public actor FeedSession {
         subscribers[id] = continuation
         continuation.yield(snapshot)
         continuation.onTermination = { [weak self] _ in Task { await self?.removeSubscriber(id) } }
-        restartFeed()
+        startFeedIfStopped()
         return stream
     }
 
@@ -178,7 +178,7 @@ public actor FeedSession {
         eventSubscribers[id] = continuation
         continuation.yield(.snapshot(snapshot))
         continuation.onTermination = { [weak self] _ in Task { await self?.removeEventSubscriber(id) } }
-        restartFeed()
+        startFeedIfStopped()
         return stream
     }
 
@@ -587,7 +587,7 @@ public actor FeedSession {
         } catch {
             settle()
             close(lease)
-            if !(error is CancellationError), Self.isTransient(error) { probeUntilAnswered() }
+            if !(error is CancellationError), !FeedError.isUnreadable(error), Self.isTransient(error) { probeUntilAnswered() }
             throw error
         }
     }
@@ -674,6 +674,7 @@ public actor FeedSession {
         reconnectionSubscribers.removeAll()
     }
 
+    var reconnectionListeners: Int { reconnectionSubscribers.count }
     public var openViewKeys: [String] { openKeys.sorted() }
     public func currentSnapshot() -> FeedSnapshot { snapshot }
     func heldDocument(_ key: String) -> ViewDocument? { documents[key] }
@@ -726,6 +727,16 @@ public actor FeedSession {
         }
     }
 
+    /// Listening adds no view to the poll. Cutting it would drop the reads of what just changed, and
+    /// a screen that listens again on every answer would keep the poll asking without end.
+    private func startFeedIfStopped() {
+        if feedTask == nil { restartFeed() }
+    }
+
+    private func feedEnded(generation ended: UInt64) {
+        if generation == ended { feedTask = nil }
+    }
+
     private func restartFeed() {
         generation &+= 1; feedTask?.cancel(); feedTask = nil
         scheduleRecovery()
@@ -741,6 +752,7 @@ public actor FeedSession {
                 guard !Task.isCancelled else { return }
             }
             await self?.runFeed(generation: currentGeneration)
+            await self?.feedEnded(generation: currentGeneration)
         }
     }
 
