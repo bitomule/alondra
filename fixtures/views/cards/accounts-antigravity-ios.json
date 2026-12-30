@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "vf7f135fe58358d41",
+  "version": "vd7408feb0fd124b2",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -678,8 +678,8 @@
           "type": "row",
           "id": "claude-policy",
           "icon": "node",
-          "title": "Most room first",
-          "subtitle": "Compare every provider by remaining quota; account order does not affect margin routing",
+          "title": "Quota that expires first",
+          "subtitle": "Each new task goes to the account whose quota would be lost first, on any provider, with at least 20% of its 5 hours and 5% of its week left",
           "depth": 0,
           "struck": false
         }

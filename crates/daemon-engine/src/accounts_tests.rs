@@ -348,7 +348,7 @@ fn known_native_denials_filter_automatic_codex_before_choosing_a_compatible_clau
     for (provider, used) in [(Provider::Codex, 0.1), (Provider::Claude, 0.5)] {
         record_account_command(&domain, Command::RecordAccountUsage { provider, account: AccountId::default_account(), at: 100, day: "2026-01-01".into(),
             reading: alondra_core::usage::UsageReading { plan: None, complete: true, windows: vec![alondra_core::usage::WindowReading {
-                kind: alondra_core::usage::WindowKind::Session, used: Share::of(used), resets_at: Some(1_000), exhausted: false, models: vec![] }] } });
+                kind: alondra_core::usage::WindowKind::Session, used: Share::of(used), resets_at: Some(100 + 5 * 3_600_000), exhausted: false, models: vec![] }] } });
     }
     let mut intent=TaskSelection::automatic(ModelProfile::Implementation);
     assert_eq!(select_for_launch(&domain,&f.home,&intent,100).unwrap().account.provider,Provider::Codex,"unknown initial policy resolves before admission");

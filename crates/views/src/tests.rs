@@ -9120,7 +9120,7 @@ fn the_accounts_screen_shows_each_account_and_offers_only_what_its_rules_allow()
     assert!(add.actions[0].link.is_none(), "every client sends the name as an action");
     assert!(add.actions[0].id.starts_with("account_add:claude@"), "{}", add.actions[0].id);
     assert!(matches!(add.actions[0].input, Input::Text { required: true, .. }));
-    let policy = row("Most room first");
+    let policy = row("Quota that expires first");
     assert_eq!(labels(&policy), ["Change"]);
     assert_eq!(policy.actions[0].options.iter().map(|option| option.id.as_str()).collect::<Vec<_>>(), ["chain"], "only the other way is offered");
     let moves = row("Move a node when its account runs out");
@@ -9786,7 +9786,7 @@ fn the_accounts_recorded_before_the_margin_fix_spread_work_to_the_roomiest_claud
 
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "accounts", "");
     let policy = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Row(row) if row.id == "claude-policy" => Some(row), _ => None }).unwrap();
-    assert_eq!(policy.title, "Primero la de más margen");
+    assert_eq!(policy.title, "Primero la cuota que antes caduca");
 
     let eligible = alondra_core::usage::eligible_account_keys(&state.account_order, &state.accounts, &state.account_usage, now);
     let codex = AccountKey::new(Provider::Codex, alondra_core::accounts::AccountId::default_account());
@@ -9799,6 +9799,21 @@ fn the_accounts_recorded_before_the_margin_fix_spread_work_to_the_roomiest_claud
     let read = alondra_core::usage::record(Some(&held), Provider::Codex, &held.account, &week, now + 60_000, today);
     *state.account_usage.iter_mut().find(|usage| usage.provider == Provider::Codex).unwrap() = read;
     assert!(alondra_core::usage::eligible_account_keys(&state.account_order, &state.accounts, &state.account_usage, now + 60_000).contains(&codex), "Codex can work again");
+}
+
+// spec: account-usage/distribution/settings-names-the-default-distribution-by-what-it-does
+#[test]
+fn settings_names_the_default_distribution_by_what_it_does() {
+    let (state, live) = accounts_fixture();
+    assert_eq!(state.account_policy, alondra_core::accounts::Policy::Margin);
+    for (lang, title, about) in [
+        (Lang::En, "Quota that expires first", "Each new task goes to the account whose quota would be lost first, on any provider, with at least 20% of its 5 hours and 5% of its week left"),
+        (Lang::Es, "Primero la cuota que antes caduca", "Cada tarea nueva va a la cuenta cuya cuota se perdería antes, sea del proveedor que sea, si le queda al menos un 20 % de sus 5 horas y un 5 % de su semana"),
+    ] {
+        let view = render(&state, &live, Client::Ios, lang, "accounts", "");
+        let policy = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Row(row) if row.id == "claude-policy" => Some(row), _ => None }).unwrap();
+        assert_eq!((policy.title.as_str(), policy.subtitle.as_deref()), (title, Some(about)));
+    }
 }
 
 #[test]
@@ -9830,7 +9845,7 @@ fn provider_accounts_share_one_order_without_aliasing_same_slugs_or_native_windo
     assert!(!codex.actions.iter().any(|action| action.id.starts_with("account_weight:")));
     let policy = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Row(row) if row.id == "claude-policy" => Some(row), _ => None }).unwrap();
     assert_eq!(state.account_policy, alondra_core::accounts::Policy::Margin);
-    assert_eq!(policy.title, "Most room first", "the view says the policy the domain stores, also with Codex in the list");
+    assert_eq!(policy.title, "Quota that expires first", "the view says the policy the domain stores, also with Codex in the list");
     assert!(policy.actions.iter().any(|action| action.id.starts_with("account_policy")), "{:?}", policy.actions);
     assert!(claude.actions.iter().any(|action| action.id.starts_with("account_weight:")), "a Claude account keeps its weight under margin");
     state.account_policy = alondra_core::accounts::Policy::Chain;

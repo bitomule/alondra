@@ -261,7 +261,7 @@ impl AntigravityAccount {
     }
 }
 
-/// How new work is spread over the accounts: to the one with the most margin, or to the first in
+/// How new work is spread over the accounts: to the one whose quota would be lost first, or to the first in
 /// the list that has some.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
