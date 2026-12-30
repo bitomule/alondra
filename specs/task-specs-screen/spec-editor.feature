@@ -1,7 +1,11 @@
 @spec:task-specs-screen.spec-editor
-@decision:a-probata-map-is-read-and-edited
+@decision:specs-are-edited-as-sheets
 Feature: The terminal edits the spec files of a Probata project
-  The editor shows one spec file with its line numbers and colours, and under it what Probata says
+  This is the advanced view of the editor. Editing an element of the map opens its sheet, which
+  "task-specs-screen.spec-sheet" describes; the text of the file opens with F2 from a sheet, and by
+  itself for what has no sheet.
+
+  It shows one spec file with its line numbers and colours, and under it what Probata says
   about the place of the cursor: the problem of its line or the explanation of the name there. It
   checks, completes and explains with the Probata library the terminal links, over the whole
   project with the user's text laid over it, so writing never waits for Alondra. Alondra keeps the
