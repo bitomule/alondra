@@ -305,6 +305,19 @@ fn every_card_alondra_writes_keeps_its_contract() {
     }
 }
 
+#[test]
+fn a_delivery_of_alondra_without_title_or_text_is_refused() {
+    let delivery = CardType::System(SystemCardKind::OpenPrDelivery);
+    let mut untitled = Fitting::of(delivery);
+    untitled.card.title = Some(" ".into());
+    let mut textless = Fitting::of(delivery);
+    textless.card.content = None;
+    for (card, field) in [(untitled, "card.title"), (textless, "card.content")] {
+        let breach = card.check(false).unwrap_err();
+        assert_eq!((breach.rule, breach.field.as_str()), (ContractRule::Required, field));
+    }
+}
+
 /// The catalog the repository documents is the one the domain checks.
 #[test]
 fn the_documented_catalog_lists_every_card_type_with_its_contract() {
