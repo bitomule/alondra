@@ -15,6 +15,10 @@
 //! daemon can ship before the relay; and a phone the relay no longer has a registration for (410)
 //! is asked again after [`DORMANT`], or at once with a new push binding: turning Live Activities
 //! back on registers the same phone with the same binding.
+mod fate;
+
+pub(crate) use fate::Fate;
+
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use alondra_engine_ports::Runtime;
@@ -275,6 +279,24 @@ pub(crate) async fn current(domain: &dyn Runtime, client: &crate::client_routes:
     })
 }
 
+/// Hands one report to the relay, and one line about it to the log when the relay takes it.
+pub(crate) async fn tell(
+    service: &Service,
+    (phone, binding): (&str, &str),
+    counts: ActivityCounts,
+    flags: Flags,
+    body: &Value,
+    epoch: &mut Option<[u8; 16]>,
+    log: impl FnOnce(String),
+) -> anyhow::Result<Sent> {
+    let (status, code, became) = service.send_device_activity(phone, binding, body, flags, epoch).await?;
+    let outcome = sent(status, &code);
+    if outcome == Sent::Accepted {
+        log(fate::sent_line(phone, counts, flags, became.as_ref()));
+    }
+    Ok(outcome)
+}
+
 pub async fn run(domain: Arc<dyn Runtime>, service: Arc<Service>, client: Arc<crate::client_routes::Client>) {
     let mac_name = mac_name();
     let mut changed = domain.subscribe();
@@ -294,8 +316,9 @@ pub async fn run(domain: Arc<dyn Runtime>, service: Arc<Service>, client: Arc<cr
             let flags = Flags { active: due.active, may_start, urgent: due.urgent };
             seq = seq.max(now_ms()).saturating_add(1);
             let body = payload(due.counts, &mac_name, now_ms(), seq);
-            let outcome = match service.send_device_activity(&due.phone, &due.binding, &body, flags, &mut epoch).await {
-                Ok((status, code)) => sent(status, &code),
+            let told = tell(&service, (&due.phone, &due.binding), due.counts, flags, &body, &mut epoch, |line| log!("{line}"));
+            let outcome = match told.await {
+                Ok(outcome) => outcome,
                 Err(error) => {
                     if !failing {
                         log!("could not send the Live Activity counts to {}: {error:#}", due.phone);
