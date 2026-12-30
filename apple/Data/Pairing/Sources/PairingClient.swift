@@ -54,9 +54,9 @@ public actor PairingClient {
     }
 
     /// Signing out removes the account's pairings and keeps the ones made on the local network.
-    public func removeRelayPairings() throws {
+    public func removeRelayPairings(exceptOf owner: String? = nil) throws {
         attempts.removeAll()
-        try store.modify { $0.removeRelayPairings() }
+        try store.modify { $0.removeRelayPairings(exceptOf: owner) }
     }
 
     public func removePairing(_ id: ApprovedPairingID) throws {
@@ -80,6 +80,12 @@ public actor PairingClient {
         var probe = try store.loadCollection()
         guard probe.updateIrohEndpoint(id, endpoint: endpoint) else { return }
         try store.modify { _ = $0.updateIrohEndpoint(id, endpoint: endpoint) }
+    }
+
+    public func updateIrohRoute(_ id: ApprovedPairingID, route: IrohRoute) throws {
+        var probe = try store.loadCollection()
+        guard probe.updateIrohRoute(id, route: route) else { return }
+        try store.modify { _ = $0.updateIrohRoute(id, route: route) }
     }
 
     /// Submit a candidate. The returned code must remain visible until the Mac owner types it.
