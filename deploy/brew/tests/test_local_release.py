@@ -300,7 +300,17 @@ class LocalReleaseTests(unittest.TestCase):
             l.release_checks()
         self.assertEqual(calls[1:], [('alondra', 'spec', 'run'),
                                      ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER,
-                                      '//deploy/brew/...', l.WRAPPER_TEST)])
+                                      '//deploy/brew/...', l.WRAPPER_TEST),
+                                     (sys.executable, 'tools/ci/pending_tests.py', 'mac', '--config=upload')])
+
+    # spec: ci/mac-tests-before-publishing/a-mac-test-that-fails-stops-what-was-going-to-be-published
+    def test_a_test_of_the_apps_that_fails_stops_the_release(self):
+        def fake(*args, **kwargs):
+            if 'tools/ci/pending_tests.py' in args:
+                raise subprocess.CalledProcessError(1, args)
+            return alondra(CLEAN)(*args) if args[0] == 'alondra' else ''
+        with patch.object(l, 'run', side_effect=fake), self.assertRaisesRegex(RuntimeError, 'apps or of macOS'):
+            l.release_checks()
 
     def test_a_release_names_no_test_of_its_own(self):
         self.assertFalse(hasattr(l, 'RELEASE_ONLY_TESTS'))

@@ -6198,7 +6198,8 @@ truth = ["memory", "sqlite:branch_update"]
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused` and
   `replayed_at` (the head of each undecided PR that needs no more replay)
   (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one job
-  per PR, started when its update left tests without a result or results the remote lacks, whose result is looked at on a later round. All jobs of the daemon share one lock (a `Mutex` of the
+  per PR, started when its update left tests without a result or results the remote lacks, whose result is looked at on a later round;
+  `failed` keeps what a job that did not pass leaves to tell the node until the update is pushed. All jobs of the daemon share one lock (a `Mutex` of the
   `Merger`), so only one job runs at a time. Forgetting a PR (merged, closed, replaced head) abandons its job: a job
   still waiting for the lock never starts, and one whose tests already started runs to its end, as its program cannot be
   called back, and its result is dropped.
@@ -6208,8 +6209,8 @@ truth = ["memory", "sqlite:branch_update"]
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
   skipping; bring the accepted PR up to date with its base, always (M-GH-14), and then either run the tests the ledger
-  lacks at that head (the job above, `Wait` while it runs; a test that failed or ran out of time goes back
-  to the node, and a run that left no result starts again at once, 3 runs in all at that head, before it does (`without_result`, in memory); the results stay in `refs/probata/ledger`, so nothing is committed or pushed), share again the results the
+  lacks at that head, before the update is pushed (the job above, `Wait` while it runs; a test that failed or ran out of time goes back
+  to the node, and a run that left no result starts again at once, 3 runs in all at that head, before it does (`without_result`, in memory); the results stay in `refs/probata/ledger`, so nothing is committed), share again the results the
   remote lacks (6 tries, then back to the node) or hand the expired judgments back;
   authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
   `merge_bypassing`, naming the head Alondra checked so GitHub refuses a head pushed after it; `confirm` (Merged: record; otherwise `queued`).
@@ -6229,7 +6230,7 @@ truth = ["memory", "sqlite:branch_update"]
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.
 - **Persistence and restart**: `queued`, `runs` and the cached components are lost. A PR already in GitHub's merge queue goes through checks and
   `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again). Tests that were running run
-  again at the head the PR is at; the order of acceptance is read again from the domain.
+  again at the head they ran at, pushed or not; the order of acceptance is read again from the domain.
 
 ### M-GH-4 · Open PR of a closed task (`OpenPrPending`, table `task_open_prs`)
 
@@ -6650,7 +6651,9 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   or merging it would leave something to validate (`Merger::merges_whole`: read by `SpecWorktrees::probata_merge` in a
   temporary folder with nothing checked out, and kept in memory for the two heads), or one whose lower pull request merged, replayed onto it; plan
   (`Planned::UpToDate` when the branch already holds the base), record, push with a lease, read GitHub, settle with
-  `Outcome::Settled { updated, owed }`. One caller at a time per pull request (`branch_update_claims`): another one waits for
+  `Outcome::Settled { updated, owed }`. For an accepted pull request the update is checked out in its worktree once recorded
+  (`check_out`), and with tests to run or results to share there (`Outcome::Unpushed`) it stays `Planned` and is not pushed until
+  they passed and the remote holds them, or a test failed, could not run or the results did not reach the remote (M-GH-3). One caller at a time per pull request (`branch_update_claims`): another one waits for
   its next round. Nothing expired lets the merge go on at that head; after bringing an accepted pull request up to date an
   expired test is run by Alondra (M-GH-3) and an expired judgment goes back to the node alone, while after a replay of a
   stack every expired entry goes back to the node; a ledger Alondra updated and cannot read (`Unreadable`) goes back to the
@@ -6659,9 +6662,14 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   the pull request as the node pushed it.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
   (pushed before the stop) or it is not, and then git is asked where the branch is on the remote. At `to_head` the record waits
-  for GitHub to report the push; at another head it is dropped, and a new attempt may follow; a remote that does not answer is
+  for GitHub to report the push; at `from_head` with the worktree checked out at `to_head` the update goes on from there, running
+  what the ledger still lacks, and with no worktree left it is pushed from the repository; otherwise it is dropped, and a new
+  attempt may follow; a remote that does not answer is
   asked again the next round. A `Pushed` one is settled. Nothing decides by time.
-  A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
+  A base that moves meanwhile changes nothing: the update is pushed and the pull request is compared with the base again. An update
+  whose pull request stops being due while its tests run is pushed (`push_left`). A push that fails drops the record and moves the
+  worktree back to `from_head`; a worktree still at the `to_head` of a dropped update holds no work of its node (`replaced_by`).
+  Checking an update out keeps its commit in `refs/remotes/alondra-replaced/<to_head>`. A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
   published commits counted as unpushed work.
 - **Where the new head is read**: in the worktree the task holds for that pull request (`folder_of`: the one on its branch,
   at its head or at `from_head`, or else the task's own; never the main checkout), as Probata reads a commit only where it is checked out. Before the reading, that worktree and

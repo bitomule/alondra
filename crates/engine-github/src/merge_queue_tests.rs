@@ -66,6 +66,7 @@ struct Worktrees {
     /// The worktrees of a task that has several, each with the branch it has checked out.
     on_branches: Mutex<BTreeMap<PathBuf, String>>,
     folder: Mutex<Folder>,
+    checked_out: CheckedOut,
 }
 
 /// What git finds in the folder of a task while its accepted pull request is read.
@@ -90,6 +91,9 @@ impl Worktrees {
     }
 }
 
+/// The commit each worktree is at, once an update was checked out there.
+type CheckedOut = Arc<Mutex<BTreeMap<PathBuf, String>>>;
+
 fn worktree_of(task: &str) -> PathBuf {
     PathBuf::from(format!("/worktree/{task}"))
 }
@@ -111,7 +115,7 @@ impl SpecWorktrees for Worktrees {
     fn checked_out_branch(&self, root: &Path) -> Option<String> { lock(&self.on_branches).get(root).cloned() }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn base(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
-    fn head_commit(&self, _: &Path) -> Result<String, String> { Err("this world does not say where a worktree is".into()) }
+    fn head_commit(&self, root: &Path) -> Result<String, String> { lock(&self.checked_out).get(root).cloned().ok_or_else(|| "this world does not say where that worktree is".into()) }
     fn commit(&self, root: &Path, _: &str) -> Result<SpecSource, String> {
         self.found(root)?;
         if self.unreadable.load(Ordering::SeqCst) {
@@ -167,6 +171,8 @@ struct GitState {
     never_ends: bool,
     requests: Vec<RefreshRequest>,
     publications: Vec<(RefreshRequest, Refresh)>,
+    /// The updates checked out to run their tests, by the branch they are for.
+    unpushed: BTreeMap<String, (RefreshRequest, Refresh)>,
     refused_push: Option<String>,
     readings: Vec<(PathBuf, String)>,
     on_reading: Option<Box<dyn FnOnce() + Send>>,
@@ -183,6 +189,7 @@ struct Git {
     on_released_plan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// What an update that takes too long waits for.
     too_long: Arc<Gate>,
+    checked_out: CheckedOut,
 }
 
 impl Git {
@@ -253,11 +260,28 @@ impl BranchRefresher for Git {
         Ok(())
     }
 
+    fn check_out(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
+        lock(&self.checked_out).insert(request.worktree.clone(), refresh.new_head.clone());
+        lock(&self.state).unpushed.insert(request.head_ref.clone(), (request.clone(), refresh.clone()));
+        Ok(())
+    }
+
+    fn push(&self, _: &Path, head_ref: &str, from: &str, to: &str) -> Result<(), String> {
+        let (request, refresh) = lock(&self.state).unpushed[head_ref].clone();
+        assert_eq!((request.head.as_str(), refresh.new_head.as_str()), (from, to));
+        self.publish(&request, &refresh)
+    }
+
     fn remote_head(&self, worktree: &Path, _: &str) -> Result<Option<String>, String> {
         Ok(lock(&self.state).publications.iter().rfind(|(request, _)| request.worktree == worktree || worktree == Path::new(MAIN_CHECKOUT)).map(|(_, refresh)| refresh.new_head.clone()))
     }
 
-    fn follow(&self, _: &Path, _: &str, _: &str) -> Result<(), ProbataUnread> { Ok(()) }
+    fn follow(&self, worktree: &Path, from: &str, to: &str) -> Result<(), ProbataUnread> {
+        if let Some(at) = lock(&self.checked_out).get_mut(worktree).filter(|at| at.as_str() == from) {
+            *at = to.to_owned();
+        }
+        Ok(())
+    }
 
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
         lock(&self.state).readings.push((worktree.to_path_buf(), commit.to_owned()));
@@ -369,6 +393,7 @@ impl SuiteRuns for Suites {
 
     fn share(&self, request: &RunRequest) -> Ran {
         lock(&self.shares).push(request.clone());
+        lock(&self.events).push(format!("share {}", task_of(&request.worktree)));
         self.end(request)
     }
 }
@@ -396,9 +421,10 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     let github = Arc::new(github);
     domain.ports().provide(Arc::new(GitHub { observer: Arc::new(Reads(github.clone())), merger: github.clone(), ..alondra_engine_doubles::github::offline() }));
     let events: Events = Arc::default();
-    let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate() });
+    let checked_out = CheckedOut::default();
+    let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate(), checked_out: checked_out.clone() });
     let suites = Arc::new(Suites::new(git.clone(), events.clone(), gate, hold));
-    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), merges: Mutex::default(), merge_readings: Mutex::default(), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default(), folder: Mutex::default() });
+    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), merges: Mutex::default(), merge_readings: Mutex::default(), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default(), folder: Mutex::default(), checked_out });
     domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
@@ -484,6 +510,14 @@ impl World {
 
     fn events(&self) -> Vec<String> {
         lock(&self.events).clone()
+    }
+
+    fn checked_out(&self, task: &str) -> Option<String> {
+        lock(&self.git.checked_out).get(&worktree_of(task)).cloned()
+    }
+
+    fn update_of_seven(&self) -> Option<BranchRefreshState> {
+        self.domain.state().unwrap().branch_refreshes.get(&PrId::from("pr")).map(|refresh| refresh.state)
     }
 
     /// The daemon stops and starts again: the store is opened anew, with the same git, suites and
@@ -1452,18 +1486,30 @@ async fn delivered_again_at_the_updated_head() -> World {
     rounds(&world, &mut now(), 2).await;
     assert_eq!(feedback(&world.domain).len(), 1);
     world.git.owes("t", UPDATED, Owed::default());
+    deliver_again(&world, UPDATED);
+    release_worktree(&world);
+    accept_again(&world, UPDATED);
+    world
+}
+
+fn target_at(head: &str) -> Vec<DeliveryTarget> {
+    vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: head.into() }]
+}
+
+/// The node of task "t" presents pull request 7 again at `head`, with nothing left to validate there.
+fn deliver_again(world: &World, head: &str) {
     let state = world.domain.state().unwrap();
-    let reading = CommitReading { commit: UPDATED.into(), ..state.tasks[&TaskId::from("t")].validation.reading(HEAD).unwrap().clone() };
+    let reading = CommitReading { commit: head.into(), ..state.tasks[&TaskId::from("t")].validation.reading(HEAD).unwrap().clone() };
     command(&world.domain, Actor::System, "reading-again", Command::RecordCommitReading { task_id: "t".into(), reading });
-    let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: UPDATED.into() }];
     command(&world.domain, Actor::Agent { agent_id: "a".into() }, "present-again", Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "again".into(), body: "Ready again".into(),
-        targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the change", &[], true),
+        targets: target_at(head), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the change", &[], true),
     });
-    observe_verdict(&world.domain, "pr", UPDATED, MergeVerdict::mergeable());
-    release_worktree(&world);
-    command(&world.domain, user(), "accept-again", Command::AcceptDelivery { presentation_id: "again".into(), targets });
-    world
+    observe_verdict(&world.domain, "pr", head, MergeVerdict::mergeable());
+}
+
+fn accept_again(world: &World, head: &str) {
+    command(&world.domain, user(), "accept-again", Command::AcceptDelivery { presentation_id: "again".into(), targets: target_at(head) });
 }
 
 // spec: merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released
@@ -1485,11 +1531,15 @@ async fn a_pull_request_delivered_again_at_the_updated_head_is_merged_with_its_w
 /// Pull request 7 accepted and brought up to date at `UPDATED`, whose worktree was released before
 /// Alondra read what that head lacks.
 async fn released_before_the_updated_head_was_read() -> World {
-    let gate = open_gate();
-    let world = stopped_during_a_run(gate.clone()).await;
-    gate.open();
-    world.git.owes("t", UPDATED, Owed::default());
-    world.git.readings();
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    let system = |id: &str, step: Command| command(&world.domain, Actor::System, id, step);
+    system("planned", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: UPDATED.into() });
+    system("pushed", Command::ObservePrState { pr_id: "pr".into(), head: UPDATED.into(), base: "main".into(), state: PrState::Open, merged_head: None });
+    system("settled", Command::SettleBranchRefresh { pr_id: "pr".into() });
+    report(&world.github, 7, UPDATED);
+    release_worktree(&world);
     world
 }
 
@@ -1750,6 +1800,10 @@ async fn back_to_the_node_after(runs: Vec<Ran>, after: Owed) -> (World, String) 
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
     assert!(world.merged().is_empty());
     assert_eq!(world.git.publications().len(), 1, "only the update was pushed: the branch stays where the update left it");
+    assert_eq!(status_of_seven(&world), (PrState::Open, UPDATED.to_owned()));
+    let events = world.events();
+    let at = |event: &str| events.iter().position(|each| each == event);
+    assert!(at("end t").is_some() && at("end t") < at("publish t"), "the update is pushed once its tests ended: {events:?}");
     let body = handed_back[0].clone();
     (world, body)
 }
@@ -1825,6 +1879,71 @@ async fn what_someone_has_to_judge_goes_back_to_the_node_after_the_tests_ran() {
     }
 }
 
+// spec: merge-queue/expired-suites/passes-are-shared-before-the-push
+#[tokio::test]
+async fn the_passes_of_an_updated_branch_reach_origin_before_the_branch_does() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    world.suites.ends("t", passed(), unshared());
+    world.suites.ends("t", Ran::Shared(None), Owed::default());
+    let mut merger = now();
+
+    until(&world, &mut merger, |world| !world.merged().is_empty()).await;
+
+    let events: Vec<String> = world.events().into_iter().filter(|event| !event.starts_with("plan")).collect();
+    assert_eq!(events, ["start t", "end t", "share t", "publish t"]);
+    assert_eq!(world.suites.requests(), [request_of("t", UPDATED)], "the test ran once, at the head that was pushed after it");
+    assert_eq!(world.git.publications().len(), 1);
+    assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+    assert_only_told_to_clean_up(&world);
+}
+
+// spec: merge-queue/queue/what-keeps-failing-to-bring-an-accepted-pull-request-up-to-date-sends-it-back-after-6-tries
+#[tokio::test]
+async fn an_update_whose_push_is_refused_after_its_tests_passed_leaves_the_worktree_at_the_head_of_the_pull_request() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    world.suites.ends("t", passed(), Owed::default());
+    lock(&world.git.state).refused_push = Some("git push failed: denied".into());
+    let mut merger = now();
+
+    until(&world, &mut merger, |world| !world.git.publications().is_empty()).await;
+
+    assert_eq!(world.checked_out("t").as_deref(), Some(HEAD));
+    assert_eq!(world.update_of_seven(), Some(BranchRefreshState::Dropped));
+    assert_eq!(status_of_seven(&world), (PrState::Open, HEAD.to_owned()));
+    assert!(accepted(&world.domain) && feedback(&world.domain).is_empty(), "it is tried again");
+}
+
+#[tokio::test]
+async fn an_update_whose_pull_request_the_user_sends_back_while_its_tests_run_is_pushed_for_the_node_to_go_on_from() {
+    let gate = open_gate();
+    let world = world(Some(gate.clone()), Duration::ZERO);
+    let _open = OpensAtTheEnd(gate.clone());
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    let mut merger = now();
+    until(&world, &mut merger, |world| world.suites.requests().len() == 1).await;
+    assert_eq!(status_of_seven(&world), (PrState::Open, HEAD.to_owned()));
+
+    command(&world.domain, user(), "changes", Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "d".into(),
+        targets: target_at(HEAD), body: "One more fix".into(), instruction: Instruction::Changes });
+    rounds(&world, &mut merger, 1).await;
+
+    assert_eq!(status_of_seven(&world), (PrState::Open, UPDATED.to_owned()));
+    assert_eq!(world.checked_out("t").as_deref(), Some(UPDATED));
+    assert_eq!(world.update_of_seven(), Some(BranchRefreshState::Settled));
+    assert!(world.merged().is_empty());
+}
+
 // spec: merge-queue/expired-suites/results-reach-origin-later
 #[tokio::test]
 async fn results_that_did_not_reach_origin_are_shared_again_without_running_the_tests_again() {
@@ -1864,6 +1983,7 @@ async fn results_that_never_reach_origin_send_the_pull_request_back_after_six_tr
 
     assert!(world.merged().is_empty());
     assert_eq!(lock(&world.suites.shares).len(), 5, "the run shared once, then five times again");
+    assert_eq!(status_of_seven(&world), (PrState::Open, UPDATED.to_owned()), "the updated branch is pushed all the same");
     let told = feedback(&world.domain)[0].clone();
     assert!(told.contains(UNIT) && told.contains("did not reach origin") && told.contains("permission denied"), "{told}");
 }
@@ -1910,9 +2030,15 @@ async fn a_branch_that_moved_while_its_tests_ran_is_neither_merged_nor_overwritt
     tokio::time::sleep(Duration::from_millis(50)).await;
     rounds(&world, &mut merger, 3).await;
 
-    assert_eq!(world.git.publications().len(), 1);
+    assert!(world.git.publications().is_empty());
     assert_eq!(world.github.statuses.lock().unwrap()[&7].as_ref().unwrap().head, OTHER);
     assert!(world.merged().is_empty());
+
+    deliver_again(&world, OTHER);
+    accept_again(&world, OTHER);
+    rounds(&world, &mut merger, 1).await;
+    let request = lock(&world.git.state).requests.last().cloned().unwrap();
+    assert_eq!((request.head.as_str(), request.replaced.as_deref()), (OTHER, Some(UPDATED)), "the update left in the worktree is not the node's own work");
 }
 
 // spec: merge-queue/expired-suites/restart-during-a-run
@@ -2006,7 +2132,7 @@ async fn the_folder_is_kept_while_the_tests_an_update_left_expired_run() {
     let kept = |world: &World| world.domain.ports().branch_update_claims().use_worktree(&world.domain.state().unwrap(), &"t".into());
     let mut merger = now();
     until(&world, &mut merger, |world| world.suites.requests().len() == 1).await;
-    assert!(world.domain.state().unwrap().live_refresh(&PrId::from("pr")).is_none(), "the update itself ended");
+    assert_eq!(world.update_of_seven(), Some(BranchRefreshState::Planned), "the update is not pushed before its tests ran");
     assert!(kept(&world));
     gate.open();
     until(&world, &mut merger, |world| !world.merged().is_empty()).await;
@@ -2021,7 +2147,7 @@ fn request_of(task: &str, head: &str) -> RunRequest {
 async fn a_run_still_waiting_for_the_machine_never_starts_once_its_pull_request_is_forgotten() {
     let gate = open_gate();
     let events: Events = Arc::default();
-    let git = Arc::new(Git { github: Arc::new(FakeGithub::new()), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate() });
+    let git = Arc::new(Git { github: Arc::new(FakeGithub::new()), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate(), checked_out: CheckedOut::default() });
     let suites = Arc::new(Suites::new(git, events, Some(gate.clone()), Duration::ZERO));
     let mut runs = crate::merge_queue::Runs::default();
     let claims = alondra_engine_ports::branch_refresh::Claims::default();

@@ -145,6 +145,7 @@ class World:
         self.failing_case = None
         self.rehearsed = lambda record: record
         self.cut_at = None
+        self.failing_mac_tests = False
         self.environments = []
         self.notary_status = 'Accepted'
         self.imported = [IDENTITY]
@@ -191,6 +192,9 @@ class World:
     def commands(self, program):
         return [call for call in self.calls if call[0] == program]
 
+    def rehearsals(self):
+        return [call for call in self.commands(sys.executable) if call[1].endswith('upgrade-rehearsal.py')]
+
     def run(self, argv, check=False, text=False, capture_output=False, input=None, stdout=None, stderr=None, env=None, **kwargs):
         argv = [str(part) for part in argv]
         self.calls.append(tuple(argv))
@@ -229,6 +233,8 @@ class World:
             return json.dumps({'items': items or [{'subject': 'legacy/all-tests', 'kind': 'suite', 'state': 'valid'}]}), '', 1 if items else 0
         if program in ('alondra', 'alondrad'):
             return (f'{program} {self.ver}' if program == 'alondrad' else f'alondra {self.ver} (abc)'), '', 0
+        if argv[0] == sys.executable and argv[1].endswith('pending_tests.py'):
+            return '', '', 1 if self.failing_mac_tests else 0
         if argv[0] == sys.executable and argv[1].endswith('upgrade-rehearsal.py'):
             return self.rehearse(argv[2:])
         if program == 'asc':

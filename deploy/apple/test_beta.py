@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -56,6 +57,7 @@ class World:
         self.unanswered = 0
         self.merges_meanwhile = 0
         self.script_stops_at = None
+        self.mac_tests_code = 0
         self.lost_locale = None
         self.checkouts = {}
 
@@ -87,6 +89,8 @@ class World:
             return self.app_store_connect(args)
         if program == "bash":
             return "", self.beta_script(cwd)
+        if program == sys.executable and args == ["tools/ci/pending_tests.py", "mac"]:
+            return "", self.mac_tests_code
         raise AssertionError("Unexpected program: {}".format(argv))
 
     def git(self, args, cwd):
@@ -305,6 +309,15 @@ class BetaTests(unittest.TestCase):
         self.publish()
         self.assertEqual([title for title, _ in self.world.main[-3:]], ["Another merge", "Another merge", "🔖 Release 0.3.0 (72)"])
         self.assertEqual(self.world.uploads[72], BOTH)
+
+    # spec: ci/mac-tests-before-publishing/a-mac-test-that-fails-stops-what-was-going-to-be-published
+    def test_a_test_of_the_apps_that_fails_publishes_no_beta(self):
+        self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
+        self.world.mac_tests_code = 1
+        main = list(self.world.main)
+        with self.assertRaisesRegex(beta.BetaError, "apps or of macOS"):
+            self.publish()
+        self.assertEqual((self.world.events, self.world.ran("bash"), self.world.main), ([], [], main))
 
     # spec: apple-beta/with-each-release/main-moves-meanwhile
     def test_after_three_failed_pushes_nothing_is_built(self):

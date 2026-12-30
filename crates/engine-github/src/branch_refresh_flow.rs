@@ -3,18 +3,18 @@
 //! before it merges, and a stacked one whose lower pull request merged, whose own commits are replayed
 //! onto the default branch. The update is recorded before it is pushed, the reading of GitHub that
 //! reports the pushed head carries the delivery and the authorization to merge to it, and what the new
-//! head left expired is reported: tests the merge queue runs itself, judgments that go back to the
-//! node. Whatever cannot be done leaves the pull request as it was and says which kind of obstacle it
+//! head left expired is reported: tests the merge queue runs itself, before the update is pushed when
+//! the user accepted it, and judgments that go back to the node. Whatever cannot be done leaves the pull request as it was and says which kind of obstacle it
 //! met, for the caller to try again or hand back.
 use crate::domain_github::execute_system;
 use alondra_engine_ports::github::Status;
 use crate::domain_store::StoreError;
 use alondra_core::clock;
-use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest, UpdateObstacle, WorktreeEnd};
+use alondra_domain_model::{BranchRefresh, BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest, UpdateObstacle, WorktreeEnd};
 use crate::domain_github::pr_url;
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::domain_api::RemoteBranches;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Outcome, Planned, Refresh, RefreshRequest};
+use alondra_engine_ports::branch_refresh::{BranchRefresher, Outcome, Owed, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::github::{MergeState, PrMerger};
 use alondra_engine_ports::spec_reading::{of_own_repository, uses_probata, worktree_of_pr};
 use alondra_engine_ports::spec_worktrees::{SpecWorktrees, repository};
@@ -103,10 +103,11 @@ fn left_as_pushed(state: &DomainState, pr: &PullRequest, default: &str) -> Optio
 }
 
 /// Brings `pr` up to date, or finishes the update it already has, and says what its ledger lacks at
-/// the head it ends at. `status` is what GitHub reported of it in this same round.
+/// the head it ends at, or in its worktree while the update has tests to run before it is pushed.
+/// `status` is what GitHub reported of it in this same round.
 pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
     let Some(_claim) = domain.ports().branch_update_claims().claim(&pr.id) else { return Ok(Outcome::Pending) };
-    if let Some(outcome) = finish_live(domain, github, pr, status).await? {
+    if let Some(outcome) = finish_live(domain, github, pr, status, true).await? {
         return Ok(outcome);
     }
     let state = domain.state();
@@ -116,7 +117,7 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
         Err(reason) if reason.rate_limited() => return Ok(Outcome::Pending),
         Err(reason) => return Ok(Outcome::Unavailable(UpdateObstacle::BaseUnread { error: reason.to_string() })),
     };
-    match restack(domain, github, pr, status, &default).await? {
+    match restack(domain, github, pr, status, &default, true).await? {
         Restack::NotStacked => {}
         Restack::Done(outcome) => return Ok(outcome),
         Restack::Conflicts(files) => return Ok(Outcome::Conflicts(files)),
@@ -124,11 +125,22 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
     if let Some(why) = left_as_pushed(&state, pr, &default) {
         return Ok(Outcome::AsPushed(why));
     }
-    match update(domain, github, pr, status, &default, vec![]).await? {
+    match update(domain, github, pr, status, &default, vec![], true).await? {
         Restack::NotStacked => Ok(Outcome::Unavailable(said("the branch is not stacked"))),
         Restack::Done(outcome) => Ok(outcome),
         Restack::Conflicts(files) => Ok(Outcome::Conflicts(files)),
     }
+}
+
+/// Pushes the update of `pr` that is checked out in its worktree, whatever its tests still lack.
+pub(crate) async fn push_unpushed(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Outcome> {
+    let Some(_claim) = domain.ports().branch_update_claims().claim(&pr.id) else { return Ok(Outcome::Pending) };
+    Ok(finish_live(domain, github, pr, status, false).await?.unwrap_or(Outcome::Pending))
+}
+
+/// The head of the update of `pr` that GitHub does not report yet, if there is one.
+pub(crate) fn unreported_head(state: &DomainState, pr: &PrId) -> Option<String> {
+    state.live_refresh(pr).filter(|refresh| refresh.state == BranchRefreshState::Planned).map(|refresh| refresh.to_head.clone())
 }
 
 fn said(error: impl Into<String>) -> UpdateObstacle {
@@ -144,25 +156,27 @@ pub(crate) enum Restack {
     Conflicts(Vec<String>),
 }
 
-/// Once a pull request below `pr` merged into `default`, replays only the commits of `pr` onto it.
-pub(crate) async fn restack_onto(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str) -> Result<Restack> {
+/// Once a pull request below `pr` merged into `default`, replays only the commits of `pr` onto it. An
+/// update whose tests run before it is pushed is left to them when `accepted`, and pushed otherwise.
+pub(crate) async fn restack_onto(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str, accepted: bool) -> Result<Restack> {
     let Some(_claim) = domain.ports().branch_update_claims().claim(&pr.id) else { return Ok(Restack::Done(Outcome::Pending)) };
-    restack(domain, github, pr, status, default).await
-}
-
-async fn restack(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str) -> Result<Restack> {
-    if let Some(outcome) = finish_live(domain, github, pr, status).await? {
+    if let Some(outcome) = finish_live(domain, github, pr, status, accepted).await? {
         return Ok(Restack::Done(outcome));
     }
+    restack(domain, github, pr, status, default, false).await
+}
+
+async fn restack(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, default: &str, tests_first: bool) -> Result<Restack> {
     let below = domain.state().merged_below(pr, default);
     if below.is_empty() {
         return Ok(Restack::NotStacked);
     }
-    update(domain, github, pr, status, default, below).await
+    update(domain, github, pr, status, default, below, tests_first).await
 }
 
-/// The outcome of an update recorded and not yet settled, if there is one.
-async fn finish_live(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status) -> Result<Option<Outcome>> {
+/// The outcome of an update recorded and not yet settled, if there is one. One that was never pushed
+/// goes on from the worktree it is checked out in, also after a restart, and is dropped otherwise.
+async fn finish_live(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, status: &Status, tests_first: bool) -> Result<Option<Outcome>> {
     let state = domain.state();
     let Some(refresh) = state.live_refresh(&pr.id).cloned() else { return Ok(None) };
     match refresh.state {
@@ -175,6 +189,11 @@ async fn finish_live(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequ
             Ok(Some(Outcome::Pending))
         }
         BranchRefreshState::Planned => {
+            if status.state == PrState::Open && status.head == refresh.from_head
+                && let Some(at) = checked_out_at(domain, pr, &refresh.to_head).await
+            {
+                return finish_checked_out(domain, github, pr, &status.head_ref, &refresh, at, tests_first).await.map(Some);
+            }
             recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
             Ok(None)
         }
@@ -199,7 +218,57 @@ async fn pushed(domain: &dyn Runtime, pr: &PullRequest, head_ref: &str, head: &s
     }
 }
 
-async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, status: &Status, base: &str, merged_below: Vec<String>) -> Result<Restack> {
+/// Where the update of `pr` checked out at `head` and never pushed is: its worktree, made again when
+/// Alondra released it, or its repository once that is gone. `None` when the worktree is at another
+/// commit: the update was never checked out, or its node went on from it.
+async fn checked_out_at(domain: &dyn Runtime, pr: &PullRequest, head: &str) -> Option<ReadAt> {
+    let port = domain.ports().spec_worktrees()?;
+    let mut folder = folder_of(domain, pr).await;
+    if folder.is_none() {
+        let _ = make_folder_again(domain, pr).await;
+        folder = folder_of(domain, pr).await;
+    }
+    let Some(folder) = folder else {
+        let root = repository(domain.ports(), &domain.state(), &pr.task_id)?;
+        return of_own_repository(&*port, &root, pr).then_some(ReadAt::Repository(root));
+    };
+    let (at, wanted) = (folder.clone(), head.to_owned());
+    let there = clock::spawn_blocking(move || port.head_commit(&at).is_ok_and(|now| now == wanted)).await.unwrap_or(false);
+    there.then_some(ReadAt::Worktree(folder))
+}
+
+/// Pushes `refresh`, unless `tests_first` and its worktree lacks tests to run or results to share. When
+/// the push fails, the worktree goes back to the head of the pull request.
+async fn finish_checked_out<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, head_ref: &str, refresh: &BranchRefresh, at: ReadAt, tests_first: bool) -> Result<Outcome> {
+    let Some(refresher) = domain.ports().branch_refresher() else { return Ok(Outcome::Pending) };
+    let (root, in_worktree) = match at {
+        ReadAt::Worktree(folder) => (folder, true),
+        ReadAt::Repository(root) => (root, false),
+    };
+    if tests_first && in_worktree && let Some(owed) = tests_left(&refresher, &root, &refresh.to_head).await {
+        return Ok(Outcome::Unpushed { head: refresh.to_head.clone(), owed });
+    }
+    let (head_ref, from, to) = (head_ref.to_owned(), refresh.from_head.clone(), refresh.to_head.clone());
+    let push = move || {
+        let pushed = refresher.push(&root, &head_ref, &from, &to);
+        if pushed.is_err() && in_worktree && let Err(why) = refresher.follow(&root, &to, &from) {
+            log!("the worktree at {to}, which was not pushed, stays there: {why}");
+        }
+        pushed
+    };
+    let pushed = clock::timeout(LIMIT, clock::spawn_blocking(push)).await.ok().and_then(Result::ok);
+    after_the_push(domain, github, pr, &refresh.to_head, pushed).await
+}
+
+/// What the ledger lacks at `head`, checked out in `worktree`, when some of it is a test to run or a
+/// result to share. What cannot be read is told once the update is pushed.
+async fn tests_left(refresher: &Arc<dyn BranchRefresher>, worktree: &Path, head: &str) -> Option<Owed> {
+    let (reader, worktree, head) = (refresher.clone(), worktree.to_owned(), head.to_owned());
+    let read = clock::timeout(LIMIT, clock::spawn_blocking(move || reader.expired(&worktree, &head))).await;
+    read.ok()?.ok()?.ok().filter(|owed| !owed.tests.is_empty() || !owed.unshared.is_empty())
+}
+
+async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, status: &Status, base: &str, merged_below: Vec<String>, tests_first: bool) -> Result<Restack> {
     let unavailable = |why: UpdateObstacle| Ok(Restack::Done(Outcome::Unavailable(why)));
     let (Some(refresher), Some(port)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees()) else {
         return Ok(Restack::Done(Outcome::AsPushed("Alondra has no way to update branches".into())));
@@ -227,7 +296,7 @@ async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &Pul
         Ok(refresh) => refresh,
         Err(ended) => return Ok(ended),
     };
-    publish_recorded(domain, github, pr, &refresher, request, refresh).await.map(Restack::Done)
+    publish_recorded(domain, github, pr, &refresher, request, refresh, tests_first).await.map(Restack::Done)
 }
 
 /// The update to push for `request`, or what `pr` came to when there is none.
@@ -265,13 +334,18 @@ pub(crate) fn updated_to(state: &DomainState, pr: &PullRequest) -> bool {
     state.branch_refreshes.get(&pr.id).is_some_and(|refresh| refresh.state == BranchRefreshState::Settled && refresh.to_head == pr.head)
 }
 
-/// The head Alondra's own update replaced with `head` in the branch of `pr`, when it made it.
+/// The commit other than `head` where Alondra's own update may have left the worktree of `pr`: the one
+/// it replaced with `head`, or the one it checked out and never pushed.
 fn replaced_by(state: &DomainState, pr: &PrId, head: &str) -> Option<String> {
-    state.branch_refreshes.get(pr).filter(|refresh| refresh.to_head == head).map(|refresh| refresh.from_head.clone())
+    let refresh = state.branch_refreshes.get(pr)?;
+    if refresh.to_head == head {
+        return Some(refresh.from_head.clone());
+    }
+    matches!(refresh.state, BranchRefreshState::Planned | BranchRefreshState::Dropped).then(|| refresh.to_head.clone())
 }
 
-/// The worktree of the task of `pr` that has its branch or its commit, or the commit Alondra's update
-/// replaced with it, or else the task's own of the same repository. `None` while Alondra has the one it
+/// The worktree of the task of `pr` that has its branch or its commit, or the one `replaced_by` names,
+/// or else the task's own of the same repository. `None` while Alondra has the one it
 /// had released.
 pub(crate) async fn folder_of(domain: &dyn Runtime, pr: &PullRequest) -> Option<PathBuf> {
     let (port, state, pr) = (domain.ports().spec_worktrees()?, domain.state(), pr.clone());
@@ -335,25 +409,44 @@ pub(crate) async fn left_by_the_update(domain: &dyn Runtime, pr: &PullRequest, s
 }
 
 /// Records the update `from` the head `pr` is at `to` `refresh.new_head`, pushes it and, once GitHub
-/// reports the pushed head, settles it.
-async fn publish_recorded<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, refresher: &Arc<dyn BranchRefresher>, request: RefreshRequest, refresh: Refresh) -> Result<Outcome> {
+/// reports the pushed head, settles it. With `tests_first` it is checked out before it is pushed, and
+/// waits there for the tests it left expired.
+async fn publish_recorded<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, refresher: &Arc<dyn BranchRefresher>, request: RefreshRequest, refresh: Refresh, tests_first: bool) -> Result<Outcome> {
     if !recorded(execute_system(domain, Command::RecordBranchRefresh { pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head.clone() }))? {
         return Ok(Outcome::Unavailable(said("the update could not be recorded")));
     }
+    if tests_first && domain.ports().suite_runs().is_some() {
+        let mover = refresher.clone();
+        let moving = (request.clone(), refresh.clone());
+        match clock::timeout(LIMIT, clock::spawn_blocking(move || mover.check_out(&moving.0, &moving.1))).await {
+            Ok(Ok(Ok(()))) => {
+                let update = BranchRefresh { pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head, state: BranchRefreshState::Planned };
+                return finish_checked_out(domain, github, pr, &request.head_ref, &update, ReadAt::Worktree(request.worktree), true).await;
+            }
+            Ok(Ok(Err(reason))) => log!("the update of {} is pushed without running its tests first: {reason}", pr.id),
+            Ok(Err(_)) | Err(_) => return Ok(Outcome::Pending),
+        }
+    }
     let publisher = refresher.clone();
     let publishing = (request, refresh.clone());
-    let published = clock::timeout(LIMIT, clock::spawn_blocking(move || publisher.publish(&publishing.0, &publishing.1))).await;
+    let published = clock::timeout(LIMIT, clock::spawn_blocking(move || publisher.publish(&publishing.0, &publishing.1))).await.ok().and_then(Result::ok);
+    after_the_push(domain, github, pr, &refresh.new_head, published).await
+}
+
+/// What the push of the recorded update of `pr` to `head` came to: refused, it is dropped; `None` when
+/// it did not end in time, and it may still be pushed.
+async fn after_the_push<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, head: &str, pushed: Option<std::result::Result<(), String>>) -> Result<Outcome> {
     github.branch_pushed(pr);
-    match published {
-        Ok(Ok(Ok(()))) => {}
-        Ok(Ok(Err(reason))) => {
+    match pushed {
+        Some(Ok(())) => {}
+        Some(Err(reason)) => {
             recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
             return Ok(Outcome::Unavailable(said(reason)));
         }
-        Ok(Err(_)) | Err(_) => return Ok(Outcome::Pending),
+        None => return Ok(Outcome::Pending),
     }
     match github.status(pr).await {
-        Ok(now) if now.head == refresh.new_head && now.state == PrState::Open => {
+        Ok(now) if now.head == head && now.state == PrState::Open => {
             observe_status(domain, &pr.id, &now)?;
             settle(domain, &pr.id).await
         }

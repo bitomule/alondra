@@ -1,7 +1,8 @@
 // implements: branch-update
 //! Brings a task's branch up to date with its base with git's own merge machinery when every file
 //! in conflict is derived. The update is built in git's objects with a private index; no reference
-//! moves and no file of the worktree changes until it is pushed with a lease on the head read.
+//! moves and no file of the worktree changes until it is pushed with a lease on the head read, or
+//! checked out to run its tests before that.
 use crate::git_run::{failure, git_within, run_git};
 use crate::probata_reading::at_commit;
 use alondra_domain_model::specs::engine::Format;
@@ -41,26 +42,39 @@ impl BranchRefresher for GitBranchRefresher {
         if restacked {
             // The worktree stays where it was until it follows: its commits were published, so they do
             // not count as work no remote has. Kept before the push, so that a stop in between loses nothing.
-            let kept = format!("refs/remotes/alondra-replaced/{}", request.head);
-            git(root, &["update-ref", &kept, &request.head])?;
+            keep(root, &request.head)?;
         } else {
             if let Some(reason) = own_work(root, request)? {
                 return Err(reason);
             }
         }
-        let lease = format!("--force-with-lease=refs/heads/{}:{}", request.head_ref, request.head);
-        let target = format!("{}:refs/heads/{}", refresh.new_head, request.head_ref);
-        let pushed = run_git(root, &["push", "--quiet", "--no-verify", &lease, REMOTE, &target], &[], NETWORK_LIMIT)?;
-        if !pushed.success {
-            return Err(match remote_head(root, &request.head_ref) {
-                Ok(Some(now)) if now != request.head => BRANCH_MOVED.to_owned(),
-                _ => failure("push", &pushed),
-            });
-        }
+        self.push(root, &request.head_ref, &request.head, &refresh.new_head)?;
         if restacked {
             return Ok(());
         }
         git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
+    }
+
+    fn check_out(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
+        let root = request.worktree.as_path();
+        if let Some(reason) = own_work(root, request)? {
+            return Err(reason);
+        }
+        keep(root, &refresh.new_head)?;
+        git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
+    }
+
+    fn push(&self, root: &Path, head_ref: &str, from: &str, to: &str) -> Result<(), String> {
+        let lease = format!("--force-with-lease=refs/heads/{head_ref}:{from}");
+        let target = format!("{to}:refs/heads/{head_ref}");
+        let pushed = run_git(root, &["push", "--quiet", "--no-verify", &lease, REMOTE, &target], &[], NETWORK_LIMIT)?;
+        if pushed.success {
+            return Ok(());
+        }
+        Err(match remote_head(root, head_ref) {
+            Ok(Some(now)) if now != from => BRANCH_MOVED.to_owned(),
+            _ => failure("push", &pushed),
+        })
     }
 
     fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String> {
@@ -436,6 +450,11 @@ impl Files for Settings {
     fn read(&self, path: &str) -> Option<Vec<u8>> {
         (path == SETTINGS_PATH).then(|| self.0.clone()).flatten()
     }
+}
+
+/// Keeps `commit` under a remote's name, so that a worktree left at it never reads as work no remote has.
+fn keep(root: &Path, commit: &str) -> Result<(), String> {
+    git(root, &["update-ref", &format!("refs/remotes/alondra-replaced/{commit}"), commit]).map(|_| ())
 }
 
 fn ancestor(root: &Path, ancestor: &str, of: &str) -> Result<bool, String> {

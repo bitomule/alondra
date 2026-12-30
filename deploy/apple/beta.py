@@ -314,6 +314,8 @@ def publish(notes=None):
             print(decision.reason, flush=True)
             if not script.is_file():
                 raise BetaError("the /beta script is not at {}".format(script))
+            if not stream(sys.executable, "tools/ci/pending_tests.py", "mac", cwd=checkout):
+                raise BetaError("a test of the apps or of macOS did not pass")
             notes = notes or notes_from(decision.titles)
             beta = raise_build_number(checkout, builds)
             (checkout / ".beta_notes").write_text(notes)

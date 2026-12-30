@@ -51,6 +51,7 @@ REPORTED = ('build', 'test')
 # the test that fails when the tests ran under another one.
 TEST_WRAPPER = '--run_under=//tools:test_tmpdir'
 WRAPPER_TEST = '//tools:test_wrapper_test'
+MAC_TESTS = 'tools/ci/pending_tests.py'
 # What a release ships, by the name it ships under: the binaries `bazelisk test //crates/...` built
 # and tested, in the same configuration, so the release never compiles them a second time.
 RELEASE_TARGETS = {
@@ -96,12 +97,15 @@ def run(*args, capture=False, env=None, check=True, errors=False):
                           stdout=subprocess.PIPE if capture else None, stderr=subprocess.PIPE if errors else None).stdout
 
 
+def bazel_environment():
+    return {name: value for name, value in os.environ.items() if name != TAP_TOKEN} | dict(CACHE.environment)
+
+
 def bazel(command, *args, capture=False):
     """Every Bazel call of a release, in the release configuration: compiled from scratch, never
     incrementally like the edit loop, so the tests and the shipped binaries share one build."""
-    environment = {name: value for name, value in os.environ.items() if name != TAP_TOKEN} | dict(CACHE.environment)
     reports = CACHE.reports if command in REPORTED else ()
-    return run('bazelisk', command, RELEASE_CONFIG, *CACHE.configs, *reports, *args, *CACHE.last, capture=capture, env=environment)
+    return run('bazelisk', command, RELEASE_CONFIG, *CACHE.configs, *reports, *args, *CACHE.last, capture=capture, env=bazel_environment())
 
 
 def changed_since():
@@ -143,10 +147,19 @@ def unvalidated_suites():
     return []
 
 
+def run_mac_tests():
+    """Linux never runs the tests of the apps nor those that need macOS: the Mac that publishes does."""
+    try:
+        run(sys.executable, MAC_TESTS, 'mac', *CACHE.configs, *CACHE.reports, *CACHE.last, env=bazel_environment())
+    except subprocess.CalledProcessError:
+        raise RuntimeError('A test of the apps or of macOS did not pass') from None
+
+
 def release_checks():
     for command in unvalidated_suites():
         run(*command)
     bazel('test', TEST_WRAPPER, '//deploy/brew/...', WRAPPER_TEST)
+    run_mac_tests()
 
 
 def local_guard():

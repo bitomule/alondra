@@ -141,6 +141,7 @@ class CiReleaseTests(Job):
         for argv in self.world.calls:
             self.assertFalse([value for value in TOKENS.values() if any(value in argument for argument in argv)], argv)
 
+    # spec: ci/mac-tests-before-publishing/a-mac-test-that-fails-stops-what-was-going-to-be-published
     # spec: ci/release-from-ci/nothing-leaves-before-the-rehearsal
     def test_a_release_that_fails_its_tests_or_its_rehearsal_leaves_nothing_behind(self):
         failing = local.WRAPPER_TEST
@@ -155,6 +156,7 @@ class CiReleaseTests(Job):
         same = self.world.rehearsed
         cases = {
             failing: {'failing_tests': {failing}},
+            'A test of the apps or of macOS did not pass': {'failing_mac_tests': True},
             'case sdk-upgrade': {'failing_case': 'sdk-upgrade'},
             'lacks fresh-sdk': {'rehearsed': without_fresh_sdk},
             'ran on other bytes than the prepared archive': {'rehearsed': of_other_bytes},
@@ -163,6 +165,7 @@ class CiReleaseTests(Job):
         for message, world in cases.items():
             with self.subTest(message):
                 self.world.failing_tests, self.world.failing_case, self.world.rehearsed = set(), None, same
+                self.world.failing_mac_tests = False
                 for name, value in world.items():
                     setattr(self.world, name, value)
                 self.refused(RuntimeError, message)
@@ -177,7 +180,12 @@ class CiReleaseTests(Job):
         held = lambda environment: {name for name in EVERY_SECRET if name in environment}
         tests = [environment for argv, environment in self.world.environments if argv[0] == 'bazelisk' and 'test' in argv]
         self.assertEqual(len(tests), 1)
-        [rehearsal] = [environment for argv, environment in self.world.environments if argv[0] == sys.executable]
+        script = lambda name: [environment for argv, environment in self.world.environments if argv[0] == sys.executable and argv[1].endswith(name)]
+        [mac_tests] = script('pending_tests.py')
+        [rehearsal] = script('upgrade-rehearsal.py')
+        self.assertEqual(held(mac_tests), set())
+        [mac_call] = [call for call in self.world.commands(sys.executable) if call[1].endswith('pending_tests.py')]
+        self.assertEqual(mac_call[-1], ci.NEVER_UPLOAD)
         self.assertEqual([held(environment) for environment in tests], [set()] * len(tests))
         self.assertEqual(held(rehearsal), {'GH_TOKEN'})
         self.assertEqual(rehearsal['GH_TOKEN'], 'tap-token')
@@ -243,13 +251,14 @@ class CiReleaseTests(Job):
         self.with_secrets()
         self.given |= CACHE_KEY
         self.job()
-        calls = [(argv, environment) for argv, environment in self.world.environments if argv[0] == 'bazelisk']
+        runs_bazel = lambda argv: argv[0] == 'bazelisk' or (argv[0] == sys.executable and argv[1].endswith('pending_tests.py'))
+        calls = [(argv, environment) for argv, environment in self.world.environments if runs_bazel(argv)]
         self.assertTrue(calls)
         for argv, environment in calls:
             self.assertFalse([argument for argument in argv if '_header' in argument or 'cache-key' in argument])
             self.assertNotIn('BUILDBUDDY_API_KEY', environment)
             self.assertNotIn('cache-key', environment.values())
-        others = [environment for argv, environment in self.world.environments if argv[0] != 'bazelisk']
+        others = [environment for argv, environment in self.world.environments if not runs_bazel(argv)]
         self.assertFalse([environment for environment in others if 'BUILDBUDDY_API_KEY_FILE' in environment])
 
     # spec: ci/release-from-ci/build-reads-the-cache
@@ -389,7 +398,7 @@ class CiReleaseTests(Job):
                 self.assertEqual([call for call in calls if call[0] in ('bash', 'xcrun', 'codesign', 'security')], [])
                 self.assertEqual([call for call in calls if call[0] == 'bazelisk' and set(call) & (set(local.RELEASE_TARGETS.values()) - {local.SPEC_VALIDATOR})], [])
                 self.assertEqual([label for call in calls if 'test' in call for label in call if label == local.WRAPPER_TEST], [local.WRAPPER_TEST])
-                [rehearsal] = [call for call in calls if call[0] == sys.executable]
+                [rehearsal] = [call for call in calls if call[0] == sys.executable and call[1].endswith('upgrade-rehearsal.py')]
                 rehearsed = pathlib.Path(rehearsal[rehearsal.index('--new') + 1])
                 self.assertEqual(rehearsed.read_bytes(), uploaded[ARCHIVE])
                 self.assertEqual({step for step, seconds in self.seconds().items() if seconds is not None}, {'checks', 'tests', 'rehearsal', *left})
@@ -554,7 +563,7 @@ class CiReleaseTests(Job):
         self.assertEqual(world.tap.requests, [('GET', f'the published release {programs.PREVIOUS}')])
         self.assert_only_reads()
         self.assertEqual(self.smoked, [ARCHIVE])
-        [rehearsal] = world.commands(sys.executable)
+        [rehearsal] = world.rehearsals()
         self.assertIn('--ad-hoc', rehearsal)
         self.assertEqual([label for call in world.calls if 'test' in call for label in call if label == local.WRAPPER_TEST], [local.WRAPPER_TEST])
         self.assertTrue((output / ARCHIVE).is_file())
@@ -576,7 +585,7 @@ class CiReleaseTests(Job):
         self.assertEqual(len(world.notarized), 1)
         self.assertEqual(world.tap.requests, [('GET', f'the published release {programs.PREVIOUS}')])
         self.assert_only_reads()
-        [rehearsal] = world.commands(sys.executable)
+        [rehearsal] = world.rehearsals()
         self.assertNotIn('--ad-hoc', rehearsal)
         self.assertTrue(json.loads((output / release.MANIFEST).read_text())['notarized'])
         seconds = json.loads((output / ci.TIMINGS).read_text())

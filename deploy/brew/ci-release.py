@@ -280,6 +280,7 @@ def release_job(ver, dry_run, output, timings, held):
         make_archives(ver, source, output, held, credentials, timings)
     with timings.step('tests'):
         run_release_tests()
+        local.run_mac_tests()
     with timings.step('rehearsal'):
         local.rehearse_upgrade(ver, output, signed=credentials is not None)
         local.verify_prepared(ver, source, output)

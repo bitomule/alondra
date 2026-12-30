@@ -2,7 +2,8 @@
 //! Bringing a task's branch up to date with its base when every file in conflict is derived: a
 //! record such as the spec ledger, which takes the base's version and is validated again where it
 //! no longer holds. Building the update changes no reference; publishing pushes it with a lease on
-//! the head that was read, and the task's clean worktree moves to it.
+//! the head that was read, and the task's clean worktree moves to it. An update whose tests run before
+//! it is pushed is checked out first and pushed later.
 use crate::node_reports::LiveChanges;
 use crate::probata_reading::ProbataUnread;
 use alondra_domain_model::{BranchUpdate, DomainState, PrId, TaskId, UpdateObstacle};
@@ -33,7 +34,8 @@ pub struct RefreshRequest {
     /// The worktree is on the branch of the pull request, so one that is clean at a commit `head`
     /// holds, or at `replaced`, has nothing of its own and is moved to the update.
     pub catches_up: bool,
-    /// The commit Alondra replaced with `head`, when it did.
+    /// The commit Alondra replaced with `head`, or the one it checked out to update `head` and never
+    /// pushed.
     pub replaced: Option<String>,
 }
 
@@ -73,6 +75,16 @@ pub trait BranchRefresher: Send + Sync {
     /// Pushes `refresh` to the remote branch only while it is still at `request.head`, then moves
     /// the worktree to it. On an error the remote and the worktree are as they were.
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String>;
+    /// Moves the worktree to `refresh` and pushes nothing. On an error the worktree is as it was, and
+    /// the update can only be published.
+    fn check_out(&self, _request: &RefreshRequest, _refresh: &Refresh) -> Result<(), String> {
+        Err("updates are only checked out as they are pushed".into())
+    }
+    /// Pushes `to`, a commit the repository of `root` holds, to the remote `head_ref` only while that is
+    /// still at `from`; no worktree moves.
+    fn push(&self, _root: &Path, _head_ref: &str, _from: &str, _to: &str) -> Result<(), String> {
+        Err("updates are only pushed by publishing them".into())
+    }
     /// The commit `head_ref` is at on the remote of `worktree`, as git says, or `None` without it.
     fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String>;
     /// The main checkout on this Mac of `repository` (`owner/repo`): of a worktree `task` has or had,
@@ -104,6 +116,9 @@ pub enum Outcome {
     Conflicts(Vec<String>),
     /// The update may be pushed, and GitHub does not report its head yet.
     Pending,
+    /// The update is checked out at `head` in the task's worktree and not pushed: `owed` holds tests to
+    /// run there, or results to share, before it is.
+    Unpushed { head: String, owed: Owed },
     /// The branch holds the base at `head`, which is the head the node pushed or the one Alondra's
     /// update made, and `owed` is what the ledger lacks there.
     Settled { head: String, updated: bool, owed: Owed },

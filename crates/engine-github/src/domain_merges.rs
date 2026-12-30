@@ -12,7 +12,7 @@ use alondra_domain_model::Millis;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{Restack, bring_up_to_date, up_to_date, hand_back_expired, hand_back_tests, folder_of, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, repository_to_read, restack_onto, updated_to};
+use crate::branch_refresh_flow::{Restack, bring_up_to_date, up_to_date, hand_back_expired, hand_back_tests, folder_of, left_by_the_update, make_folder_again, observe_status, push_unpushed, read_new_head, recorded, repository_to_read, restack_onto, unreported_head, updated_to};
 use crate::merge_queue::{Runs, Touched, touched};
 use crate::update_tries::{Seen, UpdateTries};
 use alondra_engine_ports::branch_refresh::{FailedUpdate, Outcome, Owed};
@@ -22,7 +22,7 @@ use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_domain_model::{MergeNote, 
-    AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
+    AuthorizationId, BranchRefreshState, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
     MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Revision, Scope, Task, clip,
 };
 use anyhow::Result;
@@ -274,6 +274,8 @@ pub struct Merger {
     tested: BTreeSet<(PrId, String)>,
     /// The runs of the tests of a head that ended without a result, in a row.
     without_result: BTreeMap<(PrId, String), u32>,
+    /// What the node is told of the tests that did not pass at a head that is not pushed yet.
+    failed: BTreeMap<(PrId, String), String>,
     /// How often the results of a head were found missing on the remote, and why sharing failed.
     unshared: BTreeMap<(PrId, String), (u32, Option<String>)>,
     /// The components each PR changes, by the head it was read at.
@@ -296,7 +298,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(), updates: UpdateTries::default(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), without_result: BTreeMap::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), brought: BTreeMap::new(), merges: BTreeMap::new(), replayed_at: BTreeMap::new() }
+            said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), without_result: BTreeMap::new(), failed: BTreeMap::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), brought: BTreeMap::new(), merges: BTreeMap::new(), replayed_at: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -305,6 +307,7 @@ impl Merger {
         let mut waiting = self.replay_undecided(domain, github, &due).await?;
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
+        waiting |= push_left(domain, github, &open).await?;
         let mut ahead: Vec<(PrId, String, Touched)> = vec![];
         for item in due {
             let now = clock::instant();
@@ -542,10 +545,10 @@ impl Merger {
     /// Replays a pull request whose lower one merged before its base moves; `None` when there was
     /// nothing to replay or it could not be done.
     async fn replayed(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: &Status, default: &str) -> Result<Option<Step>> {
-        if self.updates.wait(&item.pr.id, &seen(github, item, status)) {
+        if self.runs.running_at(&item.pr.id).is_some() || self.updates.wait(&item.pr.id, &seen(github, item, status)) {
             return Ok(None);
         }
-        let outcome = restack_onto(domain, github, &item.pr, status, default).await?;
+        let outcome = restack_onto(domain, github, &item.pr, status, default, true).await?;
         if matches!(outcome, Restack::Done(Outcome::Settled { .. } | Outcome::Unreadable { .. }) | Restack::Conflicts(_))
             && status.base != default
             && matches!(self.move_base(domain, github, item, key, default).await?, None)
@@ -553,7 +556,7 @@ impl Merger {
             return Ok(Some(Step::Wait));
         }
         match outcome {
-            Restack::NotStacked => Ok(None),
+            Restack::NotStacked | Restack::Done(Outcome::Unpushed { .. }) => Ok(None),
             Restack::Done(Outcome::AsPushed(reason) | Outcome::OwnWork(reason)) => {
                 log!("{} is not replayed onto {default}: {reason}", item.pr.id);
                 Ok(None)
@@ -625,7 +628,7 @@ impl Merger {
                 continue;
             }
             let item = Due { presentation, targets: vec![], head: head.clone(), method: MergeMethod::Squash, authorization: None, pr: pr.clone() };
-            let outcome = restack_onto(domain, github, &pr, &status, &default).await?;
+            let outcome = restack_onto(domain, github, &pr, &status, &default, false).await?;
             if matches!(outcome, Restack::Done(Outcome::Pending)) {
                 waiting = true;
                 continue;
@@ -920,7 +923,8 @@ impl Merger {
     /// is brought up to date before it merges when it clashes with what the default branch gained, or when
     /// the merge would leave something to validate, so the ledger certifies what enters the base;
     /// otherwise it merges as it is. What the ledger lacks then is settled here: Alondra runs
-    /// the tests in the background, and what someone has to judge goes back to the node. What keeps it
+    /// the tests in the background, before it pushes the update they are for, and what someone has to
+    /// judge goes back to the node. What keeps it
     /// from being brought up to date never lets it through: it is tried again or goes back.
     async fn brought_up_to_date(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> Result<Refreshed> {
         let pr = &item.pr;
@@ -980,12 +984,23 @@ impl Merger {
                 None => return Ok(Refreshed::AsPushed("Probata does not read the specs of its project".into())),
             },
         };
+        let outcome = match outcome {
+            Outcome::Unpushed { head, owed } => {
+                if let Some(job) = self.next_job(&pr.id, &head, &owed)
+                    && let Some(step) = self.start_job(domain, item, &status.base, head, job).await?
+                {
+                    return Ok(Refreshed::Ended(step));
+                }
+                push_unpushed(domain, github, pr, status).await?
+            }
+            outcome => outcome,
+        };
         let (base, how) = (&status.base, domain.state().branch_update.summary(&status.base));
         if !matches!(outcome, Outcome::Unavailable(_) | Outcome::Pending) {
             self.updated(domain, &pr.id);
         }
         let reason = match outcome {
-            Outcome::Pending => return Ok(Refreshed::Ended(Step::Wait)),
+            Outcome::Pending | Outcome::Unpushed { .. } => return Ok(Refreshed::Ended(Step::Wait)),
             Outcome::Unreadable { head, what } => {
                 self.clear_action(domain, pr);
                 hand_back_expired(domain, &pr.id, &head, &what)?;
@@ -1035,6 +1050,10 @@ impl Merger {
     /// run by Alondra, results the remote lacks are shared again, and the rest goes back to the node.
     async fn owed_at(&mut self, domain: &dyn Runtime, item: &Due, status: &Status, head: String, updated: bool, owed: Owed) -> Result<Option<Step>> {
         let pr = &item.pr;
+        let key = (pr.id.clone(), head.clone());
+        if let Some(what) = self.failed.remove(&key) {
+            return self.tests_failed(domain, pr, head, what);
+        }
         if owed.is_empty() {
             if updated {
                 log!("{} was brought up to date with {} at {head} and nothing is left to validate there", pr.id, status.base);
@@ -1042,24 +1061,15 @@ impl Merger {
             }
             return Ok(None);
         }
-        let key = (pr.id.clone(), head.clone());
+        if let Some(job) = self.next_job(&pr.id, &head, &owed) {
+            return self.start_job(domain, item, &status.base, head, job).await;
+        }
         if !owed.tests.is_empty() {
-            if self.tested.contains(&key) {
-                self.clear_action(domain, pr);
-                let what = format!("The tests {} still hold no result after running them on its branch, brought up to date with {}.", owed.tests.join(", "), status.base);
-                hand_back_tests(domain, &pr.id, &head, &what)?;
-                return Ok(Some(Step::Settled));
-            }
-            log!("running the tests {} lacks at {head}: {}", pr.id, owed.tests.join(", "));
-            return self.start_job(domain, item, &status.base, head, |runner, request| runner.run(request)).await;
+            let what = format!("The tests {} still hold no result after running them on its branch, brought up to date with {}.", owed.tests.join(", "), status.base);
+            return self.tests_failed(domain, pr, head, what);
         }
         if !owed.unshared.is_empty() {
-            let (tries, why) = self.unshared.entry(key).or_default();
-            *tries += 1;
-            if *tries < SHARE_TRIES {
-                return self.start_job(domain, item, &status.base, head, |runner, request| runner.share(request)).await;
-            }
-            let why = why.clone().unwrap_or_else(|| "the remote's ledger does not hold them".into());
+            let why = self.unshared.get(&key).and_then(|(_, why)| why.clone()).unwrap_or_else(|| "the remote's ledger does not hold them".into());
             self.clear_action(domain, pr);
             let what = format!("The results of {} did not reach origin after {SHARE_TRIES} tries: {why}.", owed.unshared.join(", "));
             hand_back_expired(domain, &pr.id, &head, &what)?;
@@ -1070,10 +1080,49 @@ impl Merger {
         Ok(Some(Step::Settled))
     }
 
+    /// What is left to do at `head` before the node has to: running the tests it lacks once, then sharing
+    /// the results the remote lacks up to `SHARE_TRIES` times, the run included.
+    fn next_job(&mut self, pr: &PrId, head: &str, owed: &Owed) -> Option<SuiteJob> {
+        let key = (pr.clone(), head.to_owned());
+        if self.failed.contains_key(&key) {
+            return None;
+        }
+        if !owed.tests.is_empty() {
+            if self.tested.contains(&key) {
+                return None;
+            }
+            log!("running the tests {pr} lacks at {head}: {}", owed.tests.join(", "));
+            let run: SuiteJob = |runner, request| runner.run(request);
+            return Some(run);
+        }
+        if owed.unshared.is_empty() {
+            return None;
+        }
+        let (tries, _) = self.unshared.entry(key).or_default();
+        *tries += 1;
+        if *tries >= SHARE_TRIES {
+            return None;
+        }
+        let share: SuiteJob = |runner, request| runner.share(request);
+        Some(share)
+    }
+
+    /// The tests of `pr` at `head` did not pass or could not run, as `what` says: it goes back to its
+    /// node, once `head` is pushed.
+    fn tests_failed(&mut self, domain: &dyn Runtime, pr: &PullRequest, head: String, what: String) -> Result<Option<Step>> {
+        if unreported_head(&domain.state(), &pr.id).as_ref() == Some(&head) {
+            self.failed.insert((pr.id.clone(), head), what);
+            return Ok(None);
+        }
+        self.clear_action(domain, pr);
+        hand_back_tests(domain, &pr.id, &head, &what)?;
+        Ok(Some(Step::Settled))
+    }
+
     /// Runs `job` in the task's own worktree in the background, made again when Alondra released it
     /// and kept until the job ends; without one the pull request goes back to its node. `None` when
-    /// Alondra has no way to run tests.
-    async fn start_job(&mut self, domain: &dyn Runtime, item: &Due, base: &str, head: String, job: fn(&dyn SuiteRuns, &RunRequest) -> Ran) -> Result<Option<Step>> {
+    /// Alondra has no way to run tests, or none in a worktree whose update is not pushed yet.
+    async fn start_job(&mut self, domain: &dyn Runtime, item: &Due, base: &str, head: String, job: SuiteJob) -> Result<Option<Step>> {
         let pr = &item.pr;
         let Some(runner) = domain.ports().suite_runs() else {
             log!("{} lacks results at {head}, and Alondra has no way to run them", pr.id);
@@ -1082,25 +1131,25 @@ impl Merger {
         let in_worktree = domain.ports().branch_update_claims().job(&pr.id);
         let made = make_folder_again(domain, pr).await;
         let Some(worktree) = folder_of(domain, pr).await else {
-            self.clear_action(domain, pr);
             let why = made.err().map(|error| format!(" ({error})")).unwrap_or_default();
-            hand_back_tests(domain, &pr.id, &head, &format!("Alondra could not run the tests left after its branch was brought up to date with {base}: the task has no worktree{why}."))?;
-            return Ok(Some(Step::Settled));
+            return self.tests_failed(domain, pr, head, format!("Alondra could not run the tests left after its branch was brought up to date with {base}: the task has no worktree{why}."));
         };
         self.runs.start(&pr.id, runner, RunRequest { worktree, head }, in_worktree, job);
         Ok(Some(Step::Wait))
     }
 
-    /// The job of a PR: it waits while it runs. A test that failed or ran out of time goes back to the
-    /// node at once; a run that left no result says nothing of the code, so its tests run again, up to
-    /// `RUN_TRIES` in all. Otherwise the PR is looked at again.
+    /// The job of a PR, at its head or at the update of it that is not pushed yet: it waits while it
+    /// runs. A test that failed or ran out of time goes back to the node at once; a run that left no
+    /// result says nothing of the code, so its tests run again, up to `RUN_TRIES` in all. Otherwise the
+    /// PR is looked at again.
     async fn job_running(&mut self, domain: &dyn Runtime, item: &Due, status: &Status) -> Result<Option<Step>> {
         let pr = &item.pr;
-        if self.runs.running_at(&pr.id).is_some_and(|head| head == item.head) {
+        let unreported = unreported_head(&domain.state(), &pr.id);
+        if self.runs.running_at(&pr.id).is_some_and(|head| head == item.head || unreported.as_deref() == Some(head)) {
             return Ok(Some(Step::Wait));
         }
         let Some((head, ran)) = self.runs.ended(&pr.id).await else { return Ok(None) };
-        if status.head != head {
+        if status.head != head && unreported.as_ref() != Some(&head) {
             log!("the job of {} ran at {head}, and the PR is at {} now", pr.id, status.head);
             return Ok(Some(Step::Settled));
         }
@@ -1134,9 +1183,7 @@ impl Merger {
             return Ok(None);
         }
         self.without_result.remove(&(pr.id.clone(), head.clone()));
-        self.clear_action(domain, pr);
-        hand_back_tests(domain, &pr.id, &head, &what)?;
-        Ok(Some(Step::Settled))
+        self.tests_failed(domain, pr, head, what)
     }
 
     /// `gh pr merge` failed: what GitHub says of the PR now decides, never what gh wrote.
@@ -1303,6 +1350,7 @@ impl Merger {
         self.runs.forget(pr);
         self.tested.retain(|(id, _)| id != pr);
         self.without_result.retain(|(id, _), _| id != pr);
+        self.failed.retain(|(id, _), _| id != pr);
         self.unshared.retain(|(id, _), _| id != pr);
         self.touched.retain(|(id, _), _| id != pr);
         self.brought.remove(pr);
@@ -1318,7 +1366,7 @@ impl Merger {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.said.keys()).chain(self.held.keys()).chain(self.transient.keys()).chain(self.updates.pr_ids()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
             .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.tested.iter().map(|(id, _)| id))
-            .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.merges.keys()).chain(self.without_result.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
+            .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.merges.keys()).chain(self.without_result.keys().map(|(id, _)| id)).chain(self.failed.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
         for pr in known.difference(due) {
             self.forget(domain, pr);
         }
@@ -1332,8 +1380,26 @@ impl Merger {
 
     pub fn tracked(&self) -> usize {
         self.waited.len() + self.pressed.len() + self.transient.len() + self.updates.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
-            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len() + self.tested.len() + self.without_result.len() + self.unshared.len() + self.merges.len()
+            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len() + self.tested.len() + self.without_result.len() + self.failed.len() + self.unshared.len() + self.merges.len()
     }
+}
+
+/// Pushes each update whose pull request stopped being due while its tests ran, as when the user asks
+/// for changes: its node goes on from the worktree where it is checked out. `true` while one waits.
+async fn push_left(domain: &dyn Runtime, github: &impl PrMerger, due: &BTreeSet<PrId>) -> Result<bool> {
+    let state = domain.state();
+    let mut waiting = false;
+    for refresh in state.branch_refreshes.values().filter(|refresh| refresh.state == BranchRefreshState::Planned && !due.contains(&refresh.pr_id)) {
+        let Some(pr) = state.pull_requests.get(&refresh.pr_id).filter(|pr| pr.state == PrState::Open && state.tasks.get(&pr.task_id).is_some_and(|task| !task.over())) else { continue };
+        let started = read_start();
+        let Ok(status) = github.status(pr).await else {
+            waiting = true;
+            continue;
+        };
+        let Some((pr, _)) = identify(domain, pr, &pr.repository, started, Ok((status.identity.as_ref(), &status.head)))? else { continue };
+        waiting |= push_unpushed(domain, github, &pr, &status).await? == Outcome::Pending;
+    }
+    Ok(waiting)
 }
 
 fn repository_of(pr: &PullRequest) -> String {
@@ -1513,6 +1579,9 @@ const RUN_TRIES: u32 = 3;
 fn after_tries(tries: u32) -> String {
     if tries > 1 { format!(" after {tries} tries,") } else { String::new() }
 }
+
+/// What a job of the queue does in a task's worktree.
+type SuiteJob = fn(&dyn SuiteRuns, &RunRequest) -> Ran;
 
 /// What the node is told of a test that did not pass, from what its runner said.
 fn not_passed(test: &FailedTest, base: &str, tries: u32) -> String {

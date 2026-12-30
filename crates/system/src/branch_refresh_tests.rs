@@ -503,6 +503,65 @@ fn a_push_the_remote_refuses_leaves_the_branch_and_the_worktree_as_they_were() {
     assert!(fixture.worktree_clean());
 }
 
+// spec: merge-queue/expired-suites/passes-are-shared-before-the-push
+#[test]
+fn an_update_checked_out_before_it_is_pushed_moves_the_worktree_and_not_the_remote() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    fixture.on_main(&[("README.md", Some("Billing and refunds\n"))]);
+    let request = fixture.request(BranchUpdate::Rebase);
+    let planned = GitBranchRefresher.plan(&request);
+    let new = ready(&planned).new_head.clone();
+
+    GitBranchRefresher.check_out(&request, ready(&planned)).unwrap();
+
+    assert_eq!((fixture.remote_head("task"), fixture.worktree_head()), (old.clone(), new.clone()));
+    assert_eq!(run(&fixture.task, &["symbolic-ref", "--short", "HEAD"]), "task");
+    assert!(fixture.worktree_clean());
+    assert_eq!(run(&fixture.task, &["rev-list", "--count", "HEAD", "--not", "--remotes"]), "0", "nothing reads as unpushed work");
+    let left = RefreshRequest { catches_up: true, replaced: Some(new.clone()), ..request.clone() };
+    assert!(matches!(GitBranchRefresher.plan(&left), Planned::Ready(_)), "an update left there is not the node's own work");
+
+    GitBranchRefresher.push(&fixture.task, "task", &old, &new).unwrap();
+
+    fixture.untouched(&new);
+}
+
+// spec: merge-queue/expired-suites/moved-branch-is-not-overwritten
+#[test]
+fn an_update_checked_out_is_not_pushed_over_a_branch_that_moved_and_its_worktree_can_go_back() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    fixture.on_main(&[("README.md", Some("Billing and refunds\n"))]);
+    let request = fixture.request(BranchUpdate::Rebase);
+    let planned = GitBranchRefresher.plan(&request);
+    let new = ready(&planned).new_head.clone();
+    GitBranchRefresher.check_out(&request, ready(&planned)).unwrap();
+    let meanwhile = fixture.remote_head("main");
+    run(&fixture.remote, &["update-ref", "refs/heads/task", &meanwhile]);
+
+    assert_eq!(GitBranchRefresher.push(&fixture.task, "task", &old, &new), Err("the branch moved on the remote".to_owned()));
+    GitBranchRefresher.follow(&fixture.task, &new, &old).unwrap();
+
+    assert_eq!((fixture.remote_head("task"), fixture.worktree_head()), (meanwhile, old));
+    assert!(fixture.worktree_clean());
+}
+
+#[test]
+fn an_update_is_not_checked_out_over_work_of_the_node() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    fixture.on_main(&[("NOTES.md", Some("Later\n"))]);
+    let request = fixture.request(BranchUpdate::Rebase);
+    let planned = GitBranchRefresher.plan(&request);
+    change(&fixture.task, &[("README.md", Some("Billing, in progress\n"))]);
+
+    assert_eq!(GitBranchRefresher.check_out(&request, ready(&planned)), Err("the worktree has uncommitted changes".to_owned()));
+
+    fixture.untouched(&old);
+    assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
+}
+
 // spec: branch-update/derived-files/moved-branch-is-never-overwritten
 #[test]
 fn a_remote_branch_that_moved_meanwhile_is_never_overwritten() {

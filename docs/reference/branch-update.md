@@ -20,7 +20,7 @@ A pull request waiting for your review stays as the node pushed it, even when it
 ## How an update is remembered
 <!-- section: branch-update.refresh-record-overview explains: branch-update.refresh-record -->
 
-Before pushing, Alondra records the update of the pull request (from the head it holds to the head it will push). When GitHub reports the new head, the delivery, your acceptance and the authorization to merge move to it instead of being taken away; a head nobody announced still takes them away. The record is planned, pushed, then settled or dropped, one per pull request, and survives a restart: after one, Alondra reads GitHub and either carries on from the pushed head or drops what was never pushed.
+Before pushing, Alondra records the update of the pull request (from the head it holds to the head it will push). When GitHub reports the new head, the delivery, your acceptance and the authorization to merge move to it instead of being taken away; a head nobody announced still takes them away. The record is planned, pushed, then settled or dropped, one per pull request, and survives a restart: after one, Alondra reads GitHub and either carries on from the pushed head, goes on with an update whose tests were running in the task's worktree, or drops what was never pushed.
 
 ## What counts as changed after validation
 <!-- section: approved-specs.changes-from-the-base-overview explains: approved-specs.changes-from-the-base -->
