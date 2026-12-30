@@ -902,10 +902,10 @@ transitions = ["ThroughSdk -> Closed"]
 ```toml state-machine
 id = "M-LIFE-10"
 code = ["crates/domain-model/src/model.rs::WrapUp", "crates/domain-model/src/model.rs::NodeEnd", "crates/domain-model/src/checks.rs::node_closing"]
-truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merged_ends", "sqlite:node_last_words", "sqlite:task_stalls"]
+truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merged_ends", "sqlite:task_undone_points", "sqlite:node_last_words", "sqlite:task_stalls"]
 ```
 
-- **Kind**: implicit. **Defined in**: `Task.wrap_up` (`asked_at`, `cleaned_at`, `node: Option<NodeEnd>`, `post_merge_work`, `close_cancelled`, `cleanup_turn: Option<CleanupTurn>`) + `node_closing()` (`crates/domain-model/src/checks.rs::node_closing`: terminal, `wrap_up.node` or confirmed cleanup) + `in_cleanup`, `wraps_up`.
+- **Kind**: implicit. **Defined in**: `Task.wrap_up` (`asked_at`, `cleaned_at`, `node: Option<NodeEnd>`, `post_merge_work`, `left_undone`, `close_cancelled`, `cleanup_turn: Option<CleanupTurn>`) + `node_closing()` (`crates/domain-model/src/checks.rs::node_closing`: terminal, `wrap_up.node` or confirmed cleanup) + `in_cleanup`, `wraps_up`.
 - Governs rule 8 of the doc (nothing asks, nobody resumes it). `RecordNodeEnd` drains everything at once if the task ends (`crates/domain-rules/src/rules.rs::apply`), or releases the execution if not.
 - **End by merged work** (`work_merged`, table `task_merged_ends`; `rules/merged_work.rs`): a task not in a turn whose last
   open PR is merged or closed, one at least merged, records the lifecycle's `WorkMerged` and ends `Completing`. Only
@@ -917,6 +917,14 @@ truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merge
   is closed like a cancelled one's (`Due::Cancelled`): never asked to clean up. A second observation finds the task
   ending and does nothing; `Reopen` resets the field with the wrap-up. `RecordNodeEnd` with `KeptByUser`/`UsersOwn`
   no longer marks worktrees: the closer releases them first, and `Cleanup` is not drained while a record is open.
+- **Points left undone** (`left_undone`, table `task_undone_points`; `rules/merged_work.rs`): a node of an accepted and
+  merged task names in `cleanup_done` (`not_done`) every point of the approved plan it will not do. That confirms nothing:
+  it raises a blocking `MergedUnproven` card with the points and reasons, so the task reads `NeedsYou`. While
+  it is open the end of a turn owes nothing (`owed_step`, `rest_after_cleanup_request`): the node is not woken. «close_undone»
+  records the points in `left_undone`, which `checklist_owed` no longer counts, and confirms the cleanup; «go_on» tells
+  the node. Closing a paused task from its card records its points too. The card is withdrawn once the points owed are no
+  longer those, the delivery stops being settled or a final result is presented. `Reopen` resets the field with the
+  wrap-up, and so does a delivery that stops being settled.
 - **Cleanup turn** (`CleanupTurn ∈ {Began, Rested}`, table `task_cleanup_turns`): what the node did with the request
   to clean up when it never called `cleanup_done`. `wrap_up_step` clears it when it asks and when the delivery stops
   being settled; a turn that begins while the request is open sets `Began` (`crates/domain-model/src/lifecycle.rs::turn_began`), and the end

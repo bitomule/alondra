@@ -1309,7 +1309,7 @@ async fn checked_producer_command<H: DomainHost>(
     {
         return Err(refusal);
     }
-    if let (Principal::Agent { .. }, Command::ConfirmCleanup { task_id, discard }) = (&principal, &envelope.command)
+    if let (Principal::Agent { .. }, Command::ConfirmCleanup { task_id, discard, .. }) = (&principal, &envelope.command)
         && let state = host.domain().state()
         && let Some(task) = state.tasks.get(task_id)
     {
@@ -2084,7 +2084,7 @@ mod tests {
         assert_eq!(adapted.command, Command::AbsorbTask { task_id: "task-1".into(), into_task: "task-2".into() });
         assert!(is_resource_mutation_path("POST", "/tasks/task-1/absorption"));
         let adapted = resource_envelope_from_path("POST", "/tasks/task-1/cleanup", meta.clone()).unwrap();
-        assert_eq!(adapted.command, Command::ConfirmCleanup { task_id: "task-1".into(), discard: Vec::new() });
+        assert_eq!(adapted.command, Command::ConfirmCleanup { task_id: "task-1".into(), discard: Vec::new(), not_done: vec![] });
         let mut declare = meta.clone();
         declare["reason"] = json!("release.sh");
         let adapted = resource_envelope_from_path("PUT", "/tasks/task-1/post-merge-work", declare).unwrap();

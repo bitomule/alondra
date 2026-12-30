@@ -19,6 +19,24 @@ A task with points of its approved plan without evidence asks the user once: clo
 resume it with the merged notice. A task with no pull request never ends this way, even if its
 branch has no commits of its own.
 
+## A merged task with a point of its plan undone
+<!-- section: task-close.undone-points-overview explains: task-close.undone-points, decision:a-point-left-undone-is-the-users-decision -->
+
+A plan can hold a point for after the merge, such as repeating a measurement two weeks later. When
+the delivery is accepted and merged and the agent will not do that point in the task, it says so as
+it finishes its cleanup, with the reason of each point. It has to name every point without
+evidence, and none that is already proved.
+
+The user gets one card with the text of each point and its reason. **Close without doing it** ends
+the task with its accepted delivery and records the point as not done: the screen of the task says how
+much of its plan was done, for example 7 of 8, and why the point was left. **Go on with the task** sends the agent
+back to it with what the user wrote. The card leaves by itself if the point is proved, and the agent
+can ask again later. Reopening the task makes the point pending again.
+
+The card about a paused task whose work is merged records its points as not done in the same way
+when the user closes the task. A plan presented after the acceptance is still not reviewed; the
+answer tells the agent this way out.
+
 ## Commits cited as evidence after a branch update
 <!-- section: task-close.rebased-evidence-overview explains: task-close.rebased-evidence -->
 

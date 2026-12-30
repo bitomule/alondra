@@ -52,7 +52,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
             title: "Publicar la versión".into(), cancelled: false, stop: alondra_domain_model::close_problem::CloseStop::Working, detail: String::new(),
         }.to_body()),
         K::MergedUnproven => (SystemCard::MergedUnproven, alondra_domain_model::close_problem::MergedUnproven {
-            title: "Publicar la versión".into(), pull_requests: vec!["example/repo#12".into()], points: vec!["2".into(), "3".into()],
+            title: "Publicar la versión".into(), pull_requests: vec!["example/repo#12".into()], points: vec!["2".into(), "3".into()], undone: vec![], discard: vec![],
         }.to_body()),
         K::DiscardWorktrees => (SystemCard::DiscardWorktrees, alondra_domain_model::discard_worktrees::DiscardWorktrees { tasks: vec![
             alondra_domain_model::discard_worktrees::CancelledWorktree { task_id: "t-1".into(), title: "Publicar la versión".into(), files: 1, paths: vec!["src/main.rs".into()], holds: vec![] },

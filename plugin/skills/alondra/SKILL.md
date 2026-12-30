@@ -398,6 +398,12 @@ to the point, with its labels in the user's language.
   happens. After the merge, finish the remaining work and present a new final result with every
   point and its evidence, including the points already proved. Then end `post_merge_work` without
   `reason`; `cleanup_done` and task completion are refused while any point still lacks proof.
+  <!-- implements: task-close/undone-points -->
+  A point that will not be done in this task (a measurement scheduled for weeks later, one that no
+  longer applies) is never marked as done, not even with a note that says so. Call `cleanup_done`
+  with `not_done`: every point still without evidence, each with its `reason` in the user's language
+  (why, and what covers it if something does). The user gets one card and decides whether the task
+  closes without it or goes on: end your turn. A revised plan is not reviewed after the acceptance.
 - When that work, after your PR merged, has to wait for other work to land (another task's fix
   on the default branch), call `post_merge_work` with its `reason` (what you will do then) and
   `waits_for` naming what you wait for: an Alondra task id (`t-…`) or a pull request an Alondra

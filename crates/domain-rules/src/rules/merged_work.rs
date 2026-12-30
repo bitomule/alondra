@@ -3,7 +3,7 @@
 //! the daemon's start are the only events that ask; a task whose agent is in a turn, one that owes
 //! work after the merge and one the user still owes an answer to a message stay.
 use super::*;
-use alondra_domain_model::close_problem::{MERGED_CLOSE, MERGED_RESUME, MERGED_UNPROVEN_PREFIX, MergedUnproven};
+use alondra_domain_model::close_problem::{MERGED_CLOSE, MERGED_RESUME, MERGED_UNPROVEN_PREFIX, MergedUnproven, UNDONE_CLOSE, UNDONE_GO_ON, UndonePoint, undone_card};
 
 /// The pull requests whose merge ends `task`, as `owner/repo#7`; `None` while it does not end.
 fn merged_work(domain: &DomainState, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<Option<Vec<String>>> {
@@ -33,7 +33,7 @@ pub(crate) fn review_merged_work(domain: &mut DomainState, task: &TaskId, effect
     if domain.interactions.contains_key(&id) {
         return Ok(());
     }
-    let card = MergedUnproven { title: t.title.clone(), pull_requests, points };
+    let card = MergedUnproven { title: t.title.clone(), pull_requests, points, undone: vec![], discard: vec![] };
     raise_merged_unproven(domain, id, task, &card, effects, created)
 }
 
@@ -42,7 +42,8 @@ pub(crate) fn review_merged_work(domain: &mut DomainState, task: &TaskId, effect
 /// and the user is asked again once the task is parked like that again.
 pub(crate) fn keep_merged_question_current(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
     let mut newest: BTreeMap<TaskId, (u64, InteractionId)> = BTreeMap::new();
-    for i in domain.interactions.values().filter(|i| i.system_card == Some(SystemCard::MergedUnproven)) {
+    keep_undone_questions_current(domain);
+    for i in domain.interactions.values().filter(|i| i.system_card == Some(SystemCard::MergedUnproven) && undone_card(i).is_none()) {
         let Scope::Task { task_id } = &i.scope else { continue };
         if newest.get(task_id).is_none_or(|(order, _)| *order < i.order) {
             newest.insert(task_id.clone(), (i.order, i.id.clone()));
@@ -75,7 +76,7 @@ pub(crate) fn keep_merged_question_current(domain: &mut DomainState, effects: &m
             continue;
         }
         let id = InteractionId(format!("{MERGED_UNPROVEN_PREFIX}{task}-{}", domain.revision + 1));
-        let card = MergedUnproven { title: t.title.clone(), pull_requests, points };
+        let card = MergedUnproven { title: t.title.clone(), pull_requests, points, undone: vec![], discard: vec![] };
         raise_merged_unproven(domain, id, &task, &card, effects, created)?;
     }
     Ok(())
@@ -85,14 +86,14 @@ fn raise_merged_unproven(domain: &mut DomainState, id: InteractionId, task: &Tas
     let (need, why) = card.text(alondra_core::text::Lang::En);
     let mut spec = CardSpec::new(CardKind::Problem, need).why(why);
     spec.system = Some(SystemCard::MergedUnproven);
-    spec.recommended = Some(MERGED_RESUME.into());
+    spec.recommended = card.undone.is_empty().then(|| MERGED_RESUME.into());
     domain.insert_interaction(
         &Actor::System,
         &id,
         &Scope::Task { task_id: task.clone() },
         &Recipient::User,
         &card.to_body(),
-        false,
+        !card.undone.is_empty(),
         &[],
         InteractionPayload::Question { options: card.options(), answer: None },
         &spec,
@@ -101,6 +102,93 @@ fn raise_merged_unproven(domain: &mut DomainState, id: InteractionId, task: &Tas
     created.push(id.0.clone());
     effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: id });
     Ok(())
+}
+
+/// A final result that stands proves every point, so it takes back the question about them.
+pub(crate) fn withdraw_undone_question(domain: &mut DomainState, task: &TaskId) {
+    if let Some((card, _)) = domain.open_undone_card(task) {
+        domain.retire(&card);
+    }
+}
+
+/// The question about undone points stands only while the task waits to close with exactly those
+/// points owed and nobody asked it for anything else.
+fn keep_undone_questions_current(domain: &mut DomainState) {
+    let stale: Vec<InteractionId> = domain.interactions.values()
+        .filter(|i| !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. }))
+        .filter_map(|i| {
+            let card = undone_card(i)?;
+            let Scope::Task { task_id } = &i.scope else { return None };
+            let stands = domain.tasks.get(task_id).is_some_and(|t| {
+                domain.in_cleanup(t) && domain.finished(t) && !domain.cleanup_confirmed(t)
+                    && domain.checklist_owed(t).iter().map(|item| &item.id).eq(card.points.iter())
+            });
+            (!stands).then(|| i.id.clone())
+        })
+        .collect();
+    if stale.is_empty() {
+        return;
+    }
+    for card in &stale {
+        domain.retire(card);
+    }
+    domain.derive_states();
+}
+
+/// Whether `not_done` accounts for every point of the approved plan `task` still owes, and for no
+/// other, each with its reason.
+pub(crate) fn undone_points_account(domain: &DomainState, task: &TaskId, not_done: &[PointNotDone]) -> Result<()> {
+    let Some(plan) = domain.checklists.get(task) else {
+        return refuse("checklist_without_plan", "not_done", "this task has no approved plan: leave not_done out");
+    };
+    let owed = domain.checklist_owed(domain.task(task)?);
+    let mut named = BTreeSet::new();
+    for PointNotDone { item, reason } in not_done {
+        if !plan.items.iter().any(|point| point.id == *item) {
+            return refuse("checklist_unknown_item", "not_done", &format!("point {item} is not in the approved plan of this task"));
+        }
+        if !named.insert(item.as_str()) {
+            return refuse("checklist_unknown_item", "not_done", &format!("point {item} is named twice: name each point once"));
+        }
+        if !owed.iter().any(|point| point.id == *item) {
+            return refuse("checklist_already_done", "not_done", &format!("point {item} is not pending: the delivery the user accepted already proves it. Leave it out"));
+        }
+        if reason.trim().is_empty() || reason.chars().count() > EVIDENCE_MAX_TEXT {
+            return refuse("invalid_input", "not_done", &format!("point {item} needs the reason it will not be done, in the user's language and at most {EVIDENCE_MAX_TEXT} characters"));
+        }
+    }
+    let missing: Vec<String> = owed.iter().filter(|point| !named.contains(point.id.as_str()))
+        .map(|point| format!("{} “{}”", point.id, point.text)).collect();
+    if !missing.is_empty() {
+        return refuse("checklist_incomplete", "not_done", &format!(
+            "the approved plan also needs evidence for {}. Name it in not_done too with its reason, or prove it with present_result first", missing.join(", ")));
+    }
+    Ok(())
+}
+
+/// The agent of `task` will not do the points in `not_done`: the user decides on one card whether
+/// the task closes without them. The points were already checked against what the task owes.
+pub(crate) fn ask_to_leave_undone(domain: &mut DomainState, task: &TaskId, not_done: &[PointNotDone], discard: &[String], effects: &mut Vec<DomainEffect>, created: &mut Vec<String>) -> Result<()> {
+    let t = domain.task(task)?;
+    let undone: Vec<UndonePoint> = domain.checklist_owed(t).into_iter().filter_map(|point| {
+        let named = not_done.iter().find(|named| named.item == point.id)?;
+        Some(UndonePoint { item: point.id.clone(), text: point.text.clone(), reason: named.reason.trim().to_owned() })
+    }).collect();
+    let card = MergedUnproven {
+        title: t.title.clone(),
+        pull_requests: domain.task_prs(t).filter(|pr| pr.state == PrState::Merged).map(|pr| format!("{}#{}", pr.repository, pr.number)).collect(),
+        points: undone.iter().map(|point| point.item.clone()).collect(),
+        undone,
+        discard: discard.to_vec(),
+    };
+    if let Some((open, asked)) = domain.open_undone_card(task) {
+        if asked == card {
+            return refuse("ask_already_open", "not_done", "the user already has this question on a card: end your turn and wait for the answer");
+        }
+        domain.retire(&open);
+    }
+    let id = InteractionId(format!("{MERGED_UNPROVEN_PREFIX}{task}-{}", domain.revision + 1));
+    raise_merged_unproven(domain, id, task, &card, effects, created)
 }
 
 /// Every task the daemon's start finds already in that state.
@@ -137,7 +225,7 @@ fn end_by_merged_work(domain: &mut DomainState, task: &TaskId, pull_requests: Ve
 }
 
 /// The user's answer on the card about the unproven points of a merged task.
-pub(crate) fn settle_merged_unproven(domain: &mut DomainState, card: &InteractionId, option: &str, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+pub(crate) fn settle_merged_unproven(domain: &mut DomainState, card: &InteractionId, option: &str, written: Option<&str>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let Some(i) = domain.interactions.get(card).filter(|i| i.system_card == Some(SystemCard::MergedUnproven) && i.author == Author::System) else { return Ok(()) };
     let Scope::Task { task_id } = i.scope.clone() else { return Ok(()) };
     let Some(asked) = MergedUnproven::from_body(&i.body) else { return Ok(()) };
@@ -145,7 +233,22 @@ pub(crate) fn settle_merged_unproven(domain: &mut DomainState, card: &Interactio
         return Ok(());
     }
     match option {
-        MERGED_CLOSE => end_by_merged_work(domain, &task_id, asked.pull_requests, lifecycles),
+        MERGED_CLOSE => {
+            end_by_merged_work(domain, &task_id, asked.pull_requests, lifecycles)?;
+            leave_undone(domain, &task_id, asked.points.into_iter().map(|item| PointNotDone { item, reason: String::new() }).collect());
+            Ok(())
+        }
+        UNDONE_CLOSE => {
+            leave_undone(domain, &task_id, asked.undone.into_iter().map(|point| PointNotDone { item: point.item, reason: point.reason }).collect());
+            confirm_cleanup(domain, &task_id, &asked.discard, lifecycles)
+        }
+        UNDONE_GO_ON => {
+            let notice = undone_wanted_notice(&asked.undone, written);
+            match domain.tasks[&task_id].agent_id {
+                Some(_) => notify(domain, &task_id, None, &notice, effects),
+                None => domain.tell_task(&task_id, notice, lifecycles),
+            }
+        }
         MERGED_RESUME => {
             if let Some(pause) = domain.held_pause(&task_id) {
                 let record = domain.end_of_pause(&task_id, &pause, lifecycles)?;
@@ -159,4 +262,16 @@ pub(crate) fn settle_merged_unproven(domain: &mut DomainState, card: &Interactio
         }
         _ => Ok(()),
     }
+}
+
+fn leave_undone(domain: &mut DomainState, task: &TaskId, points: Vec<PointNotDone>) {
+    domain.tasks.get_mut(task).expect("checked before").wrap_up.left_undone = points;
+}
+
+fn undone_wanted_notice(undone: &[UndonePoint], written: Option<&str>) -> String {
+    let points = undone.iter().map(|point| format!("{} “{}”", point.item, point.text)).collect::<Vec<_>>().join(", ");
+    let words = written.map(str::trim).filter(|text| !text.is_empty()).map(|text| format!(" The user wrote: “{text}”.")).unwrap_or_default();
+    format!("The user does not close your task without these points of its approved plan: {points}.{words} Go on with them. \
+Once they are done, call present_result with every point and its evidence. If one still cannot be done, call cleanup_done \
+with it in not_done and its reason.")
 }

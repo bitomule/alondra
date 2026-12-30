@@ -1156,6 +1156,48 @@ async fn closing_the_task_from_the_unproven_card_finishes_it_and_releases_its_wo
     assert_removed(&world, &world.own).await;
 }
 
+// spec: task-close/undone-points/the-agent-names-the-undone-point-and-the-user-gets-one-card
+// spec: task-close/undone-points/the-user-s-answer-closes-the-task-or-sends-it-back-to-work
+// spec: task-close/undone-points/the-undone-point-survives-a-restart
+#[tokio::test]
+async fn a_merged_task_closes_with_a_point_undone_once_the_user_says_so() {
+    let mut world = World::undelivered();
+    let plan = "- [ ] Prepare the release\n- [ ] Repeat the count two weeks later\n";
+    world.send(Actor::System, Command::HoldHook {
+        interaction_id: "plan".into(), task_id: "t".into(), agent_id: SESSION.into(), hold: Hold::Plan, body: plan.into(), options: Hold::Plan.options(),
+        card: CardSpec::new(CardKind::Review, "Review the release plan").content(ContentKind::Plan, plan),
+    });
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+    world.register_pr("pr", "example/repo", 7, HEAD);
+    world.send(agent(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Repeat the count".into()), waits_for: vec![] });
+    let pr = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() }];
+    world.send(agent(), Command::PresentResult {
+        checklist: vec![alondra_domain_model::ChecklistMark { item: "1".into(), evidence: vec![alondra_domain_model::Evidence {
+            kind: alondra_domain_model::EvidenceKind::Commit, value: HEAD.into(), detail: None }] }],
+        attachments: vec![], task_id: "t".into(), interaction_id: "final".into(), body: "Done".into(), targets: pr.clone(),
+        is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &pr, true),
+    });
+    world.send(user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: pr });
+    world.merge("pr", HEAD);
+    let undone = vec![alondra_domain_model::PointNotDone { item: "2".into(), reason: "It is scheduled for 15 January".into() }];
+    world.send(agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![], not_done: undone.clone() });
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::NeedsYou);
+    assert!(world.own.exists(), "nothing is removed while the user decides");
+    let card = world.rig.domain.state().unwrap().interactions.values()
+        .find(|card| card.system_card == Some(SystemCard::MergedUnproven)).expect("the card about the undone point").id.clone();
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, inputs: Default::default(),
+        option_id: alondra_domain_model::close_problem::UNDONE_CLOSE.into() });
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::Done);
+    assert_removed(&world, &world.own).await;
+    world.reopen_domain();
+    assert_eq!(world.rig.task().wrap_up.left_undone, undone);
+    let state = world.rig.domain.state().unwrap();
+    let marks = &state.checklist_marks[&InteractionId::from("final")];
+    assert_eq!(marks.iter().map(|mark| mark.item.as_str()).collect::<Vec<_>>(), ["1"], "the point is not among the proved ones");
+}
+
 // spec: task-close/merged-work/merge-observed-twice
 #[tokio::test]
 async fn a_merge_observed_twice_releases_the_worktrees_once() {
@@ -2203,7 +2245,7 @@ async fn a_close_that_waits_for_a_change_of_session_that_is_aborted_closes_the_t
     use crate::sdk_owner::fixtures::{NoClaudeSessions, Slice, TASK};
     let slice = Slice::new();
     let agent = closing_while_its_session_changes(&slice).await;
-    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     let timing = Timing::new(None);
     let now = alondra_core::now_millis();
     pass(&*slice.domain, &NoClaudeSessions, &timing, now).await.unwrap();

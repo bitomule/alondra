@@ -170,7 +170,7 @@ fn a_task_that_declared_work_after_the_merge_keeps_waiting() {
 }
 
 /// `paused`, whose approved plan has points 2 and 3 with no evidence.
-fn unproven() -> DomainState {
+pub(super) fn unproven() -> DomainState {
     let mut s = running();
     let body = "# Release\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Publish it\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);

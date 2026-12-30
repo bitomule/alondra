@@ -361,8 +361,10 @@ pub enum Step {
     /// The node of `task` reads the oldest message the user wrote to it that it has not read, in
     /// the turn it has running: the input that message became must still be waiting.
     ReadMessage { task: String },
-    /// The node of `task` says it cleaned up after its task, as `cleanup_done` does.
-    CleanupDone { task: String },
+    /// The node of `task` says it cleaned up after its task, as `cleanup_done` does, and which
+    /// points of its approved plan it will not do. With `refused`, the daemon must turn it down with
+    /// that code.
+    CleanupDone { task: String, #[serde(default)] not_done: Vec<alondra_domain_model::PointNotDone>, #[serde(default)] refused: Option<String> },
     /// The node of `task` declares the work it runs after its pull request merges, as
     /// `post_merge_work` does with `reason`; without it, the node says that work ended.
     PostMergeWork { task: String, #[serde(default)] reason: Option<String> },

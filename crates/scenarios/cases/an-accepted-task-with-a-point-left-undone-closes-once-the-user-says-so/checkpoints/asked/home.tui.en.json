@@ -1,0 +1,291 @@
+{
+  "client": "tui",
+  "cursor": "<cursor>",
+  "data_epoch": "<data_epoch>",
+  "key": "home",
+  "protocol": 1,
+  "sections": [
+    {
+      "collapsed": false,
+      "count": 1,
+      "id": "waiting",
+      "items": [
+        {
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
+          "context": [
+            {
+              "icon": "task",
+              "link": {
+                "key": "task:t1",
+                "kind": "view"
+              },
+              "state": {
+                "text": "Needs you",
+                "tone": "warning"
+              },
+              "text": "Count the words of each summary"
+            }
+          ],
+          "detail": "reference",
+          "eyebrow": {
+            "text": "Problem",
+            "tone": "critical"
+          },
+          "icon": "warning",
+          "id": "problem-merged-unproven-t1-38",
+          "kind": "problem",
+          "link": {
+            "key": "card:problem-merged-unproven-t1-38",
+            "kind": "view"
+          },
+          "meta": "Count the words of each summary",
+          "need": "Its work is merged, but one point is not done",
+          "state": {
+            "text": "Blocks Count the words of each summary",
+            "tone": "warning"
+          },
+          "subtitle": "Its agent will not do point 2 of its approved plan. If you close the task, that stays recorded as not done.",
+          "timestamps": [
+            {
+              "at": "2026-11-15T09:02:13.000+00:00",
+              "format": "relative",
+              "role": "created"
+            }
+          ],
+          "title": "Its work is merged, but one point is not done",
+          "type": "card",
+          "why": "Its agent will not do point 2 of its approved plan. If you close the task, that stays recorded as not done."
+        }
+      ],
+      "title": "Waiting for You"
+    },
+    {
+      "collapsed": false,
+      "id": "detail",
+      "items": [
+        {
+          "actions": [
+            {
+              "attachments": false,
+              "description": "The task ends as delivered and the point is recorded as not done",
+              "enabled": true,
+              "id": "ans:problem-merged-unproven-t1-38@<revision>",
+              "input": {
+                "kind": "none"
+              },
+              "key": "1",
+              "label": "Close without doing it",
+              "option_id": "close_undone",
+              "presentation": "button",
+              "resolves_card": true,
+              "role": "advance",
+              "stamp": "Answered",
+              "style": "primary"
+            },
+            {
+              "attachments": false,
+              "description": "The task goes on and its agent is told that you want it done",
+              "enabled": true,
+              "id": "ans:problem-merged-unproven-t1-38@<revision>",
+              "input": {
+                "kind": "none"
+              },
+              "key": "2",
+              "label": "Go on with the task",
+              "option_id": "go_on",
+              "presentation": "button",
+              "resolves_card": true,
+              "role": "neutral",
+              "stamp": "Answered",
+              "style": "secondary"
+            }
+          ],
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
+          "context": [
+            {
+              "icon": "task",
+              "link": {
+                "key": "task:t1",
+                "kind": "view"
+              },
+              "state": {
+                "text": "Needs you",
+                "tone": "warning"
+              },
+              "text": "Count the words of each summary"
+            }
+          ],
+          "detail": "included",
+          "eyebrow": {
+            "text": "Problem",
+            "tone": "critical"
+          },
+          "icon": "warning",
+          "id": "problem-merged-unproven-t1-38",
+          "kind": "problem",
+          "link": {
+            "key": "card:problem-merged-unproven-t1-38",
+            "kind": "view"
+          },
+          "meta": "Count the words of each summary",
+          "need": "Its work is merged, but one point is not done",
+          "reply": {
+            "attachments": true,
+            "enabled": true,
+            "id": "reply:problem-merged-unproven-t1-38@<revision>",
+            "input": {
+              "kind": "text",
+              "multiline": true,
+              "placeholder": "Reply to Count the words of each summary…",
+              "required": true
+            },
+            "key": "r",
+            "label": "Reply",
+            "presentation": "button",
+            "resolves_card": true,
+            "role": "neutral",
+            "stamp": "You answered",
+            "style": "secondary"
+          },
+          "state": {
+            "text": "Blocks Count the words of each summary",
+            "tone": "warning"
+          },
+          "subtitle": "Its agent will not do point 2 of its approved plan. If you close the task, that stays recorded as not done.",
+          "timestamps": [
+            {
+              "at": "2026-11-15T09:02:13.000+00:00",
+              "format": "relative",
+              "role": "created"
+            }
+          ],
+          "title": "Its work is merged, but one point is not done",
+          "type": "card",
+          "why": "Its agent will not do point 2 of its approved plan. If you close the task, that stays recorded as not done."
+        }
+      ]
+    }
+  ],
+  "service": {
+    "capabilities": [
+      "account_presentation",
+      "model_selection",
+      "probata_map",
+      "provider_accounts",
+      "spec_editor",
+      "spec_fields",
+      "spec_map"
+    ],
+    "version": "<version>",
+    "views_protocol": {
+      "max": 1,
+      "min": 1
+    }
+  },
+  "status": {
+    "badge": 1,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 1
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [
+      {
+        "detail": "You can go on: Claude has room",
+        "id": "usage",
+        "label": "Claude",
+        "level": "calm",
+        "parts": [
+          {
+            "detail": "90% of the week left",
+            "group": "Claude",
+            "label": "Default",
+            "level": "calm",
+            "lines": [
+              "90% of the week left"
+            ],
+            "text": "with room",
+            "value": 0.9
+          }
+        ],
+        "text": "with room",
+        "value": 0.8
+      },
+      {
+        "id": "memory",
+        "label": "RAM",
+        "level": "calm",
+        "text": "25%",
+        "value": 0.25
+      },
+      {
+        "id": "cpu",
+        "label": "CPU",
+        "level": "calm",
+        "text": "5%",
+        "value": 0.05
+      },
+      {
+        "id": "disk",
+        "label": "Disk",
+        "level": "calm",
+        "text": "550 GB free",
+        "value": 0.5
+      }
+    ],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    },
+    "summary": "1 question · 0 tasks working",
+    "summary_parts": [
+      {
+        "count": 1,
+        "id": "questions",
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "count": 0,
+        "id": "working",
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "version": "<version>"
+  },
+  "version": "<version>",
+  "view": "home"
+}

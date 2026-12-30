@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CardSpec, QuestionOption, clip};
+use crate::{Author, CardSpec, DomainState, Interaction, InteractionId, InteractionPayload, QuestionOption, Scope, SystemCard, TaskId, clip};
 use alondra_core::text::Lang;
 use alondra_core::text::{t, tf};
 
@@ -21,6 +21,11 @@ pub const MERGED_CLOSE: &str = "close";
 pub const MERGED_CLOSE_LABEL: &str = "Close the task";
 pub const MERGED_RESUME: &str = "resume";
 pub const MERGED_RESUME_LABEL: &str = "Resume the task";
+pub const UNDONE_CLOSE: &str = "close_undone";
+const UNDONE_CLOSE_ONE: &str = "Close without doing it";
+const UNDONE_CLOSE_SEVERAL: &str = "Close without doing them";
+pub const UNDONE_GO_ON: &str = "go_on";
+const UNDONE_GO_ON_LABEL: &str = "Go on with the task";
 const TITLE_SHOWN: usize = 40;
 
 /// Alondra's card for a task whose work merged while points of its approved plan have no evidence.
@@ -29,6 +34,21 @@ pub struct MergedUnproven {
     pub title: String,
     pub pull_requests: Vec<String>,
     pub points: Vec<String>,
+    /// The points as the task's agent named them when it said it will not do them; empty on the card
+    /// Alondra raises by itself for a paused task.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undone: Vec<UndonePoint>,
+    /// The worktrees the agent gives up once the user closes the task.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discard: Vec<String>,
+}
+
+/// A point of the approved plan the task's agent will not do.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct UndonePoint {
+    pub item: String,
+    pub text: String,
+    pub reason: String,
 }
 
 impl MergedUnproven {
@@ -42,6 +62,10 @@ impl MergedUnproven {
 
     pub fn options(&self) -> Vec<QuestionOption> {
         let option = |id: &str, label: &str| QuestionOption { id: id.into(), label: label.into(), description: None };
+        if !self.undone.is_empty() {
+            let close = if self.undone.len() == 1 { UNDONE_CLOSE_ONE } else { UNDONE_CLOSE_SEVERAL };
+            return vec![option(UNDONE_CLOSE, close), option(UNDONE_GO_ON, UNDONE_GO_ON_LABEL)];
+        }
         vec![option(MERGED_CLOSE, MERGED_CLOSE_LABEL), option(MERGED_RESUME, MERGED_RESUME_LABEL)]
     }
 
@@ -59,30 +83,70 @@ impl MergedUnproven {
 
     /// The card's title for the user, who reads the task under it.
     pub fn headline(&self, lang: Lang) -> String {
+        match self.undone.len() {
+            0 => {}
+            1 => return t!(lang, "Its work is merged, but one point is not done", "Su trabajo está fusionado, pero queda un punto sin hacer").into(),
+            count => return tf!(lang, "Its work is merged, but {count} points are not done", "Su trabajo está fusionado, pero quedan {count} puntos sin hacer", count = count),
+        }
         t!(lang, "Its work is merged: close it or resume it?", "Su trabajo está fusionado: ¿la cierras o la retomas?").into()
     }
 
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
+        if !self.undone.is_empty() {
+            let title = clip(&self.title, TITLE_SHOWN);
+            let need = tf!(lang, "Close “{title}” with work undone, or go on", "Cierra «{title}» con algo sin hacer, o sigue", title = title);
+            let why = tf!(lang, "Its agent will not do {points} of its approved plan. If you close the task, that stays recorded as not done.",
+                "Su agente no va a hacer {points} de su plan aprobado. Si cierras la tarea, queda registrado como no hecho.", points = self.points_text(lang));
+            return (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX));
+        }
         let need = Self::named(&clip(&self.title, TITLE_SHOWN), lang);
         let why = tf!(lang, "Its pull requests are merged, but {points} of its approved plan still lack evidence.",
             "Sus PR están fusionadas, pero faltan pruebas de {points} de su plan aprobado.", points = self.points_text(lang));
         (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX))
     }
 
-    /// The card's detail: where its work merged.
+    /// The card's detail: each point its agent will not do with its reason, and where its work merged.
     pub fn detail(&self, lang: Lang) -> String {
-        tf!(lang, "Merged in {prs}.", "Fusionado en {prs}.", prs = self.pull_requests.join(", "))
+        let mut parts: Vec<String> = self.undone.iter().map(|point| tf!(lang,
+            "**Point {item}.** {text}\n\n**Why it is not done:** {reason}", "**Punto {item}.** {text}\n\n**Por qué queda sin hacer:** {reason}",
+            item = point.item, text = point.text, reason = point.reason)).collect();
+        if !self.pull_requests.is_empty() {
+            parts.push(tf!(lang, "Merged in {prs}.", "Fusionado en {prs}.", prs = self.pull_requests.join(", ")));
+        }
+        parts.join("\n\n")
+    }
+}
+
+/// The card `i` is, when a task's agent asked on it to close with points undone.
+pub fn undone_card(i: &Interaction) -> Option<MergedUnproven> {
+    (i.system_card == Some(SystemCard::MergedUnproven) && i.author == Author::System)
+        .then(|| MergedUnproven::from_body(&i.body)).flatten().filter(|card| !card.undone.is_empty())
+}
+
+impl DomainState {
+    /// The open card on which the user decides whether `task` closes with points undone.
+    pub fn open_undone_card(&self, task: &TaskId) -> Option<(InteractionId, MergedUnproven)> {
+        self.interactions.values()
+            .filter(|i| !i.withdrawn && matches!(&i.scope, Scope::Task { task_id } if task_id == task))
+            .filter(|i| matches!(i.payload, InteractionPayload::Question { answer: None, .. }))
+            .find_map(|i| Some((i.id.clone(), undone_card(i)?)))
     }
 }
 
 /// The words of the options of `MergedUnproven` in `lang`.
-pub fn merged_option_text(id: &str, lang: Lang) -> Option<(&'static str, &'static str)> {
+pub fn merged_option_text(id: &str, label: &str, lang: Lang) -> Option<(&'static str, &'static str)> {
     Some(match id {
         MERGED_CLOSE => (t!(lang, "Close the task", "Cerrar la tarea"),
             t!(lang, "The task ends as delivered and its worktrees are removed", "La tarea se da por entregada y se borran sus worktrees")),
         MERGED_RESUME => (t!(lang, "Resume the task", "Retomar la tarea"),
             t!(lang, "The task resumes and its agent is told the pull request is merged", "La tarea se retoma y su agente recibe el aviso de que la PR está fusionada")),
+        UNDONE_CLOSE if label == UNDONE_CLOSE_SEVERAL => (t!(lang, "Close without doing them", "Cerrar sin hacerlos"),
+            t!(lang, "The task ends as delivered and the points are recorded as not done", "La tarea se da por entregada y los puntos quedan registrados como no hechos")),
+        UNDONE_CLOSE => (t!(lang, "Close without doing it", "Cerrar sin hacerlo"),
+            t!(lang, "The task ends as delivered and the point is recorded as not done", "La tarea se da por entregada y el punto queda registrado como no hecho")),
+        UNDONE_GO_ON => (t!(lang, "Go on with the task", "Seguir con la tarea"),
+            t!(lang, "The task goes on and its agent is told that you want it done", "La tarea sigue y su agente recibe el aviso de que lo quieres hecho")),
         _ => return None,
     })
 }

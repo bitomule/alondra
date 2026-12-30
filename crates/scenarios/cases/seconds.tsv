@@ -39,6 +39,7 @@ an-accepted-pull-request-whose-merge-would-leave-a-part-unjudged-is-updated-and-
 an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
 an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
 an-accepted-task-whose-folder-was-released-goes-on-when-told-what-it-owes	4.61
+an-accepted-task-with-a-point-left-undone-closes-once-the-user-says-so	3.00
 an-account-signed-in-again-before-a-restart-is-not-announced-as-missing	1.50
 an-answer-to-a-replaced-card-names-the-new-one-and-changes-nothing	2.00
 an-answered-task-goes-on-at-once-and-the-other-gives-its-slot-back	1.20

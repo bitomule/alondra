@@ -1,0 +1,154 @@
+# spec: task-close/undone-points/the-agent-names-the-undone-point-and-the-user-gets-one-card
+# spec: task-close/undone-points/the-user-s-answer-closes-the-task-or-sends-it-back-to-work
+# spec: task-close/undone-points/a-closed-task-shows-its-undone-point-as-not-done
+# spec: task-close/undone-points/the-undone-point-survives-a-restart
+name = "a task whose delivery was accepted and merged with a point of its plan that will not be done in it asks the user on one card, which a restart keeps; once the user closes the task it is done and shows the point as not done, with its reason"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Count the words of each summary"
+task = "t1"
+title = "Count the words of each summary"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "plan"
+plan = "# Count the words of each summary\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Count the words before and after\n- [ ] Repeat the count two weeks after the release"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-10"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "count-words"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "post_merge_work"
+task = "t1"
+reason = "Repeat the count"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "Each summary says how many words it has."
+links = ["https://github.com/demo/app/pull/7"]
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "cleanup_done"
+task = "t1"
+refused = "checklist_incomplete"
+
+[[step]]
+do = "cleanup_done"
+task = "t1"
+not_done = [{ item = "2", reason = "It is scheduled for 15 January" }]
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "asked"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "needs_you"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Close without doing it"
+
+[[step.expect]]
+check = "node_told"
+text = "Go on with the work you said runs after the merge"
+times = 0
+
+[[step]]
+do = "answer"
+card = "problem-merged-unproven-t1"
+option = "close_undone"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "closed"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "done"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Not done: Repeat the count two weeks after the release. Reason: It is scheduled for 15 January."
