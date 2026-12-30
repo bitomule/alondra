@@ -29,6 +29,8 @@ struct State {
     committed: BTreeMap<PathBuf, Committed>,
     /// The top of each linked worktree the double made, by its record in the repository.
     places: BTreeMap<PathBuf, PathBuf>,
+    /// When each linked worktree was made, by its key.
+    made: BTreeMap<PathBuf, alondra_core::model::Millis>,
     /// How many times git was asked for the worktrees of each repository.
     listings: BTreeMap<PathBuf, usize>,
     /// What git waits for before it next lists the worktrees of each repository.
@@ -435,7 +437,13 @@ pub fn make_worktree(repo: &Path, dir: &Path) -> Result<(), String> {
     commit(dir);
     state().tips.remove(&key(dir));
     state().places.insert(key(dir), canonical(dir));
+    state().made.insert(key(dir), alondra_core::now_millis());
     Ok(())
+}
+
+/// The linked worktree at `top` was made at `at`.
+pub fn made_at(top: &Path, at: alondra_core::model::Millis) {
+    state().made.insert(key(top), at);
 }
 
 /// The worktrees tests start from, as `crates/system`'s helpers of the same names make them with git.
@@ -625,9 +633,14 @@ fn ready(root: &WorktreesRoot) -> Result<PathBuf, String> {
 }
 
 /// A worktree Alondra made: `.claude/worktrees/<name>` of its repository, or a task's folder in a
-/// worktrees folder, beside the record of its repository.
+/// worktrees folder, beside the record of its repository. Beside the record of another repository
+/// it is not.
 fn alondras(top: &Path) -> bool {
-    top.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees") || parent.join(RECORD).is_file())
+    let of_its_repository = |parent: &Path| {
+        let record = std::fs::read(parent.join(RECORD)).ok().and_then(|record| serde_json::from_slice::<Repository>(&record).ok());
+        record.is_some_and(|record| repository_of(top).is_none_or(|repository| canonical(&repository) == canonical(&record.repository)))
+    };
+    top.parent().is_some_and(|parent| parent.ends_with(".claude/worktrees") || of_its_repository(parent))
 }
 
 impl Port for Worktrees {
@@ -785,6 +798,13 @@ impl Port for Worktrees {
             let link = std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink());
             Ok(linked_top(dir).filter(|top| alondras(top) || (link && alondras(dir))).map(|top| self.uncommitted(&top).len()))
         })
+    }
+
+    fn made_at(&self, dir: &Path) -> Option<alondra_core::model::Millis> {
+        if std::fs::symlink_metadata(dir).ok()?.file_type().is_symlink() || !dir.join(".git").is_file() {
+            return None;
+        }
+        self.state().made.get(&key(dir)).copied()
     }
 
     fn unsaved<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>> {
@@ -1252,6 +1272,9 @@ mod tests {
         let double = Worktrees::default();
         crate::contract::worktrees(&double, &repository);
         crate::contract::relocation(&double, &repository);
+        crate::contract::made_elsewhere(&double, &repository, &crate::contract::Agents {
+            make_worktree: &|repo, dir| make_worktree(repo, dir).unwrap(), branch_exists: &branch_exists,
+        });
         crate::contract::final_checks(&double, &repository, &slow, &alondra_domain_rules::Rules);
         crate::contract::saved_work(&double, &crate::contract::Saving {
             task_worktree: &testing::task_worktree, local_commit: &|top| { local_commit(top); }, push: &push, branch_exists: &branch_exists,

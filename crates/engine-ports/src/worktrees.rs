@@ -316,6 +316,9 @@ pub trait Worktrees: Send + Sync {
     }
     fn unreachable_link(&self, dir: &Path) -> Option<String>;
     fn uncommitted_files_of_alondras_worktree<'a>(&'a self, dir: &'a Path) -> Git<'a, Result<Option<usize>, String>>;
+    /// When git made the linked worktree at `dir`, as the disk keeps it. `None` for a main checkout, a
+    /// link, a folder that is no worktree and a disk that does not keep it.
+    fn made_at(&self, dir: &Path) -> Option<alondra_core::model::Millis>;
     /// What the worktree at `top` holds that no remote has.
     fn unsaved<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>>;
     /// The worktrees git lists for the repository whose checkout is `repository`.
