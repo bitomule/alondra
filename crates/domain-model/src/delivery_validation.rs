@@ -822,7 +822,7 @@ impl DomainState {
             DeliveryCheck::Listed { .. } => {
                 let (commit, items) = check.to_validate().expect("listed");
                 let number = task.validation.rounds.last().map_or(1, |round| round.number + 1);
-                let own_decisions = task.validation.rounds.iter().rev().find(|round| round.pr == pr).and_then(|round| round.own_decisions.clone());
+                let own_decisions = task.validation.rounds.iter().rev().find(|round| round.pr.is_none() || round.pr == pr).and_then(|round| round.own_decisions.clone());
                 task.validation.push_round(ValidationRound {
                     number, head: commit.clone(), implemented: commit, pr,
                     items: task.validation.listed(&items),
