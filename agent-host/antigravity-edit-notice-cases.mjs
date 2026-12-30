@@ -59,6 +59,7 @@ async function runHook(env, stdin) {
 
 // spec: edit-notice/providers/antigravity-next-step
 // spec: edit-notice/providers/antigravity-hooks-kept
+// spec: clash-notice/notice/the-notice-reaches-the-agent-of-each-provider
 test('an account folder of Alondra gets the hook once, beside the others, and it adds the notice before the next step', { timeout: 30000 }, async (t) => {
   const daemon = await noticeDaemon(t);
   const folder = mkdtempSync(join(ROOT, 'agy-account-'));

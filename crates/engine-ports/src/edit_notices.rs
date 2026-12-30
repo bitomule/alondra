@@ -1,5 +1,6 @@
 // implements: edit-notice
 //! The notice of the rules of what an agent changed, and what is kept to say it once.
+use crate::clashes::Clashed;
 use anyhow::Result;
 use serde::Deserialize;
 use serde_json::Value;
@@ -54,7 +55,12 @@ pub trait NoticeLog: Send + Sync {
     fn known(&self, session: &str, agent: &str) -> Result<Vec<String>>;
     /// Records `components` as told to `agent`, and answers the ones no earlier call recorded.
     fn claim(&self, session: &Session, agent: &str, components: &[String]) -> Result<Vec<String>>;
+    /// Forgets the parts and the clashes `agent` was told.
     fn forget(&self, session: &str, agent: &str) -> Result<()>;
+    /// The clashes `agent` was told and still remembers.
+    fn clashes_known(&self, session: &str, agent: &str) -> Result<Vec<Clashed>>;
+    /// Records `clashes` as told to `agent`, and answers the ones no earlier call recorded.
+    fn claim_clashes(&self, session: &Session, agent: &str, clashes: &[Clashed]) -> Result<Vec<Clashed>>;
     fn checkout(&self, session: &str, root: &str) -> Result<Option<String>>;
     fn save_checkout(&self, session: &str, root: &str, state: &str) -> Result<()>;
 }

@@ -1,11 +1,12 @@
 // implements: edit-notice
-//! What a host says of the files its agent changes, answered with the notice of their specs, and
-//! the detail an agent asks of a file or a rule.
+//! What a host says of the files its agent changes, answered with the notices of their specs and
+//! of their clashes, and the detail an agent asks of a file or a rule.
 use crate::domain_bootstrap::DomainDaemon;
 use crate::locks::Poisonable as _;
 use crate::principal::Principal;
 use alondra_domain_model::{AgentId, DomainError, TaskId};
 use alondra_engine_ports::Runtime;
+use alondra_engine_ports::clashes::Clashed;
 use alondra_engine_ports::edit_notices::{Asked, DetailQuery, NoticeLog, Session};
 use anyhow::Result;
 use axum::Json;
@@ -34,6 +35,12 @@ impl NoticeLog for Log {
     fn forget(&self, session: &str, agent: &str) -> Result<()> {
         self.0.store().lock_or_exit(STORE).forget_edit_notices(session, agent)
     }
+    fn clashes_known(&self, session: &str, agent: &str) -> Result<Vec<Clashed>> {
+        self.0.store().lock_or_exit(STORE).clash_notices_known(session, agent)
+    }
+    fn claim_clashes(&self, session: &Session, agent: &str, clashes: &[Clashed]) -> Result<Vec<Clashed>> {
+        self.0.store().lock_or_exit(STORE).claim_clash_notices(&session.task, &session.session, agent, clashes, now())
+    }
     fn checkout(&self, session: &str, root: &str) -> Result<Option<String>> {
         self.0.store().lock_or_exit(STORE).edit_notice_checkout(session, root)
     }
@@ -50,14 +57,28 @@ fn session_of(domain: &dyn Runtime, bearer: &str) -> Result<Option<Session>, Dom
     Ok(task.map(|task| Session { session: session_id, task }))
 }
 
-/// The notice for what a host says; the line of a notice that could not be made goes to the log.
+/// The notices for what a host says, of the rules first and then of the clashes, both read at once
+/// so that neither waits for the other; the line of one that could not be made goes to the log.
 pub(crate) fn told(domain: Arc<dyn Runtime>, bearer: &str, asked: Asked) -> Result<Value, DomainError> {
-    let (Some(session), Some(notices)) = (session_of(&*domain, bearer)?, domain.ports().edit_notices()) else { return Ok(json!({"notice": null})) };
-    let answer = notices.notice(&session, asked, Arc::new(Log(domain.clone())));
-    if let Some(problem) = &answer.problem {
-        eprintln!("{problem}");
+    let Some(session) = session_of(&*domain, bearer)? else { return Ok(json!({"notice": null})) };
+    let log: Arc<dyn NoticeLog> = Arc::new(Log(domain.clone()));
+    let answers = std::thread::scope(|scope| {
+        let clashes = domain.ports().clash_notices()
+            .map(|port| {
+            let (state, session, asked, log) = (domain.state(), &session, asked.clone(), log.clone());
+            scope.spawn(move || port.notice(state, session, asked, log))
+        });
+        let rules = domain.ports().edit_notices().map(|port| port.notice(&session, asked.clone(), log.clone()));
+        [rules, clashes.map(|thread| thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))]
+    });
+    let mut notices = Vec::new();
+    for answer in answers.into_iter().flatten() {
+        if let Some(problem) = &answer.problem {
+            eprintln!("{problem}");
+        }
+        notices.extend(answer.notice);
     }
-    Ok(json!({"notice": answer.notice}))
+    Ok(json!({"notice": (!notices.is_empty()).then(|| notices.join("\n\n"))}))
 }
 
 /// The detail of a file or a rule, read in the worktrees of the node's task.
