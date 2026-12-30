@@ -31,6 +31,18 @@ starts again, so it does not hold the next start for hours. A
 Mac told a phone is gone asks again after an hour: Live Activities turned back on register the same
 phone with the same binding.
 
+## Where the counts stopped
+
+The relay answers each report with what became of it, and the Mac writes one line per send in its
+log: the phone, the counts, the flags and that answer. `held` means no phone registered the
+pairing; `no_activity`, that there is nothing to update and nothing could start; `no_update_token`,
+that the phone shows an activity whose token it never registered, so no update can reach it;
+`waiting`, that the push goes out after the wait since the last one; `sent`, that it went to Apple.
+`last push` is what Apple answered to the last one since the relay started. Apple taking a push
+does not prove that the phone drew it. Tokens never reach a log: the 8 digits are a fingerprint of
+the update token, and they change when the phone registers another one. A relay from before this
+answer leaves "the relay did not tell".
+
 ## The key
 
 Each pairing has a key used for nothing else, made by the phone and kept in

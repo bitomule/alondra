@@ -21,6 +21,7 @@ use alondra_e2e::Envelope;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -177,6 +178,8 @@ pub struct Phone {
     /// opens its file, the relay stopped in between and nobody knows whether it went out.
     #[serde(default)]
     pub start_unanswered: bool,
+    #[serde(skip)]
+    pub answered: Option<Answered>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -199,6 +202,16 @@ pub enum Send {
     End,
 }
 
+impl Send {
+    fn name(&self) -> &'static str {
+        match self {
+            Send::Start => "start",
+            Send::Update { .. } => "update",
+            Send::End => "end",
+        }
+    }
+}
+
 /// The pushes due for a phone, with everything needed to send them.
 #[derive(Debug)]
 pub struct Outgoing {
@@ -207,7 +220,8 @@ pub struct Outgoing {
 }
 
 /// What APNs answered to one push.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Delivered,
     /// Apple will never take this token again.
@@ -227,6 +241,57 @@ impl Outcome {
             Err(_) => Outcome::Failed,
         }
     }
+}
+
+/// Where a phone's Live Activity stands once a report is in, for the log of the Mac that sent it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Standing {
+    /// No phone registered the pairing: the report waits for it.
+    Held,
+    /// Nothing to update, and no start was possible.
+    NoActivity,
+    /// The phone has not registered the token of the activity it shows, so nothing reaches it.
+    NoUpdateToken,
+    /// The push goes out once the wait after the last one ends or the budget refills.
+    Waiting,
+    /// Every report so far went out to APNs.
+    Sent,
+}
+
+/// The last push APNs answered, kept only while the relay runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Answered {
+    push: &'static str,
+    result: Outcome,
+    at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct LastPush {
+    pub push: &'static str,
+    pub result: Outcome,
+    pub seconds_ago: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Fate {
+    pub state: Standing,
+    /// Tells one update token from another without giving either away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_push: Option<LastPush>,
+}
+
+impl Fate {
+    pub fn held() -> Self {
+        Fate { state: Standing::Held, token: None, last_push: None }
+    }
+}
+
+fn fingerprint(token: &str) -> String {
+    Sha256::digest(token)[..4].iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// What became of a Mac's report.
@@ -318,6 +383,24 @@ impl Phone {
     /// A phone no pairing reaches is kept only while its activity still has an end to receive.
     fn worth_keeping(&self) -> bool {
         !self.pairings.is_empty() || self.live.as_ref().is_some_and(|live| live.update_token.is_some())
+    }
+
+    fn fate(&self, now_ms: u64) -> Fate {
+        let state = match &self.live {
+            Some(live) if live.update_token.is_none() => Standing::NoUpdateToken,
+            _ if self.unsent => Standing::Waiting,
+            Some(_) => Standing::Sent,
+            None => Standing::NoActivity,
+        };
+        Fate {
+            state,
+            token: self.live.as_ref().and_then(|live| live.update_token.as_deref()).map(fingerprint),
+            last_push: self.answered.map(|answered| LastPush {
+                push: answered.push,
+                result: answered.result,
+                seconds_ago: now_ms.saturating_sub(answered.at_ms) / 1000,
+            }),
+        }
     }
 
     fn can_only_end(&self) -> bool {
@@ -497,6 +580,7 @@ impl Store {
                 urgent_pending: false,
                 unsent: false,
                 start_unanswered: false,
+                answered: None,
             });
             phone.environment = registration.environment;
             phone.frequent_updates = registration.frequent_updates;
@@ -636,8 +720,12 @@ impl Store {
     /// Takes in what APNs answered. A dead update token while a Mac is still active leaves the
     /// phone owing a push, so a new Live Activity may start.
     pub fn settle(&self, phone_id: &str, answers: &[(Send, String, Outcome)]) -> Result<()> {
+        let now = self.now_ms();
         self.change(|state| {
             let Some(phone) = state.phones.get_mut(phone_id) else { return Ok(()) };
+            if let Some((push, _, result)) = answers.last() {
+                phone.answered = Some(Answered { push: push.name(), result: *result, at_ms: now });
+            }
             for (push, token, outcome) in answers {
                 if *push == Send::Start {
                     phone.start_unanswered = false;
@@ -675,6 +763,11 @@ impl Store {
             }
             Ok(())
         })
+    }
+
+    pub fn fate(&self, phone_id: &str) -> Fate {
+        let now = self.now_ms();
+        off_worker::lock(&self.state).phones.get(phone_id).map_or_else(Fate::held, |phone| phone.fate(now))
     }
 
     /// Marks a grouped push for the phone; false when one is already waiting.
@@ -838,6 +931,7 @@ mod tests {
             urgent_pending: false,
             unsent: false,
             start_unanswered: false,
+            answered: None,
         }
     }
 

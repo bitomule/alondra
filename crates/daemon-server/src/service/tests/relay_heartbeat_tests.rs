@@ -82,7 +82,7 @@ async fn the_live_activity_report_goes_signed_to_its_route_sealed_for_the_phone_
                         let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
                         bodies.lock().unwrap().push(serde_json::from_slice::<Value>(&bytes).unwrap());
                         let status = StatusCode::from_u16(answer.load(Ordering::SeqCst)).unwrap();
-                        (status, axum::Json(json!({"error": "activity_registration_gone"}))).into_response()
+                        (status, axum::Json(json!({"error": "activity_registration_gone", "live_activity": {"state": "no_update_token"}}))).into_response()
                     }
                     _ => StatusCode::NOT_FOUND.into_response(),
                 }
@@ -101,10 +101,11 @@ async fn the_live_activity_report_goes_signed_to_its_route_sealed_for_the_phone_
     let payload = json!({"inbox": 3, "waiting": 1, "working": 2, "mac_name": "Mac mini", "measured_at_ms": 1, "seq": 2});
     let flags = crate::activity_push::Flags { active: true, may_start: true, urgent: false };
     let mut epoch = None;
-    let (status, _) = service.send_device_activity(phone, binding, &payload, flags, &mut epoch).await.unwrap();
+    let (status, _, fate) = service.send_device_activity(phone, binding, &payload, flags, &mut epoch).await.unwrap();
     assert_eq!(crate::activity_push::sent(status, ""), crate::activity_push::Sent::Accepted);
+    assert_eq!(fate.unwrap().to_string(), "no_update_token, update token none, no push answered yet");
     answer.store(410, Ordering::SeqCst);
-    let (status, code) = service.send_device_activity(phone, binding, &payload, flags, &mut epoch).await.unwrap();
+    let (status, code, _) = service.send_device_activity(phone, binding, &payload, flags, &mut epoch).await.unwrap();
     assert_eq!(crate::activity_push::sent(status, &code), crate::activity_push::Sent::Gone);
 
     let sent = bodies.lock().unwrap()[0].clone();
