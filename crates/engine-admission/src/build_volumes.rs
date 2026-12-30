@@ -167,25 +167,74 @@ pub(crate) fn disk_bar(low: &[LowVolume], lang: Lang) -> Option<Gauge> {
     })
 }
 
-/// What was read of the disks since the latest sample of the Mac, so each folder and path is read
-/// once between two samples, and which volumes were low, which need margin to count as fine again.
-#[derive(Default)]
+/// Where a path leads.
+#[derive(Clone, Debug)]
+enum Spot {
+    /// The mount point of the volume it is on.
+    On(PathBuf),
+    /// The mount point of its volume, which is not mounted.
+    Unmounted(PathBuf),
+    /// Nowhere a build can write, or not readable.
+    Unknown,
+}
+
+/// One reading of the disks: each folder and path once, and the space of each volume once however
+/// many paths are on it. A new one is taken after each sample of the Mac, apart, while the gate and
+/// the screens go on with the latest; what it does not have yet is read when asked for. Which
+/// volumes were low passes to the next reading: they need margin to count as fine again.
+#[derive(Clone, Default)]
 pub(crate) struct Readings {
+    /// Which reading it is, so what was read for one never lands in a later one.
+    number: u64,
     own: Option<Option<PathBuf>>,
-    volumes: BTreeMap<PathBuf, Option<Volume>>,
     links: BTreeMap<PathBuf, Vec<PathBuf>>,
+    spots: BTreeMap<PathBuf, Spot>,
+    /// By where it is mounted: its space, none when it cannot be read.
+    volumes: BTreeMap<PathBuf, Option<Space>>,
     low: BTreeSet<PathBuf>,
 }
 
 impl Readings {
-    /// A new sample: everything is read again when next asked.
-    pub fn forget(&mut self) {
-        self.own = None;
-        self.volumes.clear();
-        self.links.clear();
+    /// The next reading, with nothing read yet.
+    pub fn next(&self) -> Self {
+        Self { number: self.number + 1, low: self.low.clone(), ..Self::default() }
     }
 
-    /// The low volumes among those `places` lead to, the one with least free first.
+    /// Takes in what `read`, a copy of this reading, learned since; nothing when this is another.
+    pub fn learn(&mut self, read: Self) {
+        if read.number != self.number {
+            return;
+        }
+        for (mount, space) in read.volumes {
+            if !self.volumes.contains_key(&mount) {
+                self.measured(mount, space);
+            }
+        }
+        self.own = self.own.take().or(read.own);
+        self.links.extend(read.links);
+        self.spots.extend(read.spots);
+    }
+
+    /// `path` and the space of its volume are read again when next asked for.
+    pub fn forget(&mut self, path: &Path) {
+        if let Some(Spot::On(mount)) = self.spots.remove(path) {
+            self.volumes.remove(&mount);
+        }
+    }
+
+    fn measured(&mut self, mount: PathBuf, space: Option<Space>) {
+        if let Some(space) = space {
+            if space.low(self.low.contains(&mount)) {
+                self.low.insert(mount.clone());
+            } else {
+                self.low.remove(&mount);
+            }
+        }
+        self.volumes.insert(mount, space);
+    }
+
+    /// The low volumes among those `places` lead to, the one with least free first. The Mac's own
+    /// is never measured here: its samples do.
     pub fn low(&mut self, disk: &dyn Disk, places: &Places) -> Vec<LowVolume> {
         let mut paths = vec![];
         for folder in &places.searched {
@@ -193,25 +242,32 @@ impl Readings {
             paths.extend(self.links.entry(folder.clone()).or_insert_with(|| disk.links(folder)).iter().cloned());
         }
         paths.extend(places.plain.iter().cloned());
-        let own = self.own.get_or_insert_with(|| disk.volume(Path::new(BOOT_DATA)).or_else(|| disk.volume(Path::new("/"))).map(|volume| volume.mount)).clone();
+        let own = self.own.get_or_insert_with(|| disk.mount(Path::new(BOOT_DATA)).or_else(|| disk.mount(Path::new("/")))).clone();
         let mut found: Vec<LowVolume> = vec![];
         for via in paths {
-            if let Some(mount) = disk.unmounted(&via) {
-                if !found.iter().any(|low| low.mount == mount) {
-                    found.push(LowVolume { name: Volume { mount: mount.clone(), space: Space { free: 0, purgeable: 0, total: 0 } }.name(), mount, via, space: Space { free: 0, purgeable: 0, total: 0 } });
+            let spot = self.spots.entry(via.clone()).or_insert_with(|| match disk.unmounted(&via) {
+                Some(mount) => Spot::Unmounted(mount),
+                None => disk.mount(&via).map_or(Spot::Unknown, Spot::On),
+            }).clone();
+            let (mount, space) = match spot {
+                Spot::Unknown => continue,
+                Spot::Unmounted(mount) => (mount, Space { free: 0, purgeable: 0, total: 0 }),
+                Spot::On(mount) => {
+                    if own.as_ref() == Some(&mount) {
+                        continue;
+                    }
+                    if !self.volumes.contains_key(&mount) {
+                        self.measured(mount.clone(), disk.space(&mount));
+                    }
+                    match self.volumes.get(&mount) {
+                        Some(Some(space)) if self.low.contains(&mount) => (mount, *space),
+                        _ => continue,
+                    }
                 }
-                continue;
+            };
+            if !found.iter().any(|low| low.mount == mount) {
+                found.push(LowVolume { name: Volume { mount: mount.clone(), space }.name(), mount, via, space });
             }
-            let Some(volume) = self.volumes.entry(via.clone()).or_insert_with(|| disk.volume(&via)).clone() else { continue };
-            if own.as_ref() == Some(&volume.mount) || found.iter().any(|low| low.mount == volume.mount) {
-                continue;
-            }
-            if !volume.space.low(self.low.contains(&volume.mount)) {
-                self.low.remove(&volume.mount);
-                continue;
-            }
-            self.low.insert(volume.mount.clone());
-            found.push(LowVolume { name: volume.name(), mount: volume.mount, via, space: volume.space });
         }
         found.sort_by(|a, b| a.space.shown_free().cmp(&b.space.shown_free()).then_with(|| a.mount.cmp(&b.mount)));
         found

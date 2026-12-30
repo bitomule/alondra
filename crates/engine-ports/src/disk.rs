@@ -119,9 +119,10 @@ impl Volume {
 pub trait Disk: Send + Sync {
     /// The space of the volume `path` is on.
     fn space(&self, path: &Path) -> Option<Space>;
-    /// The volume `path` is on, following links, or of its nearest folder that exists when it does
-    /// not; none when it cannot be read or cannot take a build: read-only or on the network.
-    fn volume(&self, path: &Path) -> Option<Volume>;
+    /// Where the volume `path` is on is mounted, following links, or that of its nearest folder that
+    /// exists when it does not; none when it cannot be read or cannot take a build: read-only or on
+    /// the network. It measures no space, which macOS can take seconds to answer.
+    fn mount(&self, path: &Path) -> Option<PathBuf>;
     /// The links of `folder` that lead to a folder: at its root and one level inside its hidden
     /// folders other than `.git`.
     fn links(&self, folder: &Path) -> Vec<PathBuf>;

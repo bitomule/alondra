@@ -5,7 +5,6 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use alondra_engine_ports::disk::Volume;
 use std::path::PathBuf;
 pub use alondra_engine_ports::disk::{io_no_space, low_lines, recovered_lines, Lines, Room, Space, BOOT_DATA, LOW_DISK_BYTES};
 
@@ -53,13 +52,10 @@ pub fn space(path: &Path) -> Option<Space> {
 /// How many entries of one folder are looked at for links.
 const ENTRIES_READ: usize = 1024;
 
-pub fn volume(path: &Path) -> Option<Volume> {
+pub fn mount(path: &Path) -> Option<PathBuf> {
     let existing = path.ancestors().find(|folder| folder.exists())?;
     let mounted = platform::mounted(existing)?;
-    if !takes_builds(mounted.read_only, mounted.local) {
-        return None;
-    }
-    Some(Volume { mount: mounted.at, space: space(existing)? })
+    takes_builds(mounted.read_only, mounted.local).then_some(mounted.at)
 }
 
 /// How a volume is mounted.

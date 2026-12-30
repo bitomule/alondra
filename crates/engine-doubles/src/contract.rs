@@ -28,8 +28,9 @@ pub fn disk(disk: &dyn Disk) {
     assert_eq!(disk.space(&scratch.join("missing")), None, "a missing path has no space");
     let space = disk.space(&scratch).expect("a real folder is on a volume");
     assert!(space.total > 0 && space.free <= space.total && space.usable() >= space.free, "{space:?}");
-    let volume = disk.volume(&scratch).expect("a real folder is on a volume that takes builds");
-    assert_eq!(disk.volume(&scratch.join("missing/file")).map(|missing| missing.mount), Some(volume.mount));
+    let mount = disk.mount(&scratch).expect("a real folder is on a volume that takes builds");
+    assert!(disk.space(&mount).is_some(), "a volume is measured where it is mounted");
+    assert_eq!(disk.mount(&scratch.join("missing/file")), Some(mount));
 }
 
 /// A sample of the Mac holds gauges that fit together: memory within what it has, the own disk's
