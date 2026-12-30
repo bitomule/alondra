@@ -145,7 +145,11 @@ pub(super) fn item_for_pr<'a>(context: &'a RenderContext<'_>, pr_id: &PrId) -> O
     }
 }
 pub(super) fn item_for_revision<'a>(context: &'a RenderContext<'_>, revision_id: &DocumentRevisionId) -> Option<std::borrow::Cow<'a, InboxItem>> {
-    first_queued(context, context.index.cards_of_document_revision(revision_id), |i| reviewed_revision(i) == Some(revision_id))
+    let cards = context.index.cards_of_document_revision(revision_id);
+    let about = |i: &Interaction| reviewed_revision(i) == Some(revision_id);
+    // An answered review stays in the queue's order, ahead of the one that asks again.
+    first_queued(context, cards, |i| about(i) && context.index.waiting_card(&i.id).is_some())
+        .or_else(|| first_queued(context, cards, about))
 }
 
 pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {

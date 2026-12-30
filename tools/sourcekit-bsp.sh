@@ -1,4 +1,5 @@
 #!/bin/bash
+# implements: pinned-tools
 # SourceKit-LSP starts this through .bsp/skbsp.json, so it reads the apps' Bazel flags instead of
 # building the root Package.swift with SwiftPM into a 1.9 GB .build. The server binary is built
 # once per version into a cache every worktree shares; stdout belongs to the protocol.
@@ -11,6 +12,8 @@ target=@sourcekit_bazel_bsp//Sources:sourcekit-bazel-bsp
 if [ ! -x "$binary" ]; then
     bazelisk build "$target" >&2
     built=$(bazelisk cquery --output=files "$target" 2>/dev/null)
+    # --symlink_prefix leaves no bazel-out at the root.
+    case "$built" in bazel-out/*) built=".bazel-links/$built" ;; esac
     mkdir -p "$(dirname "$binary")"
     cp "$built" "$binary.$$"
     chmod 755 "$binary.$$"
