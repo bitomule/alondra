@@ -149,7 +149,8 @@ impl DoneCard {
             let names: Vec<String> = tasks.iter().map(|task| quoted(lang, &task.title)).collect();
             let prs = pr_numbers(tasks.iter().copied());
             let prs = if prs.is_empty() { String::new() } else { format!(" ({})", list(lang, &prs)) };
-            (!names.is_empty()).then(|| format!("{}: {}{prs}.", if names.len() == 1 { one } else { many }, list(lang, &names)))
+            let head = if names.len() == 1 { one } else { many };
+            (!names.is_empty()).then(|| format!("{head}: {}{prs}.", list(lang, &names)))
         };
         let groups: Vec<String> = [
             group(true, t!(lang, "Cancelled", "Cancelada"), t!(lang, "Cancelled", "Canceladas")),
