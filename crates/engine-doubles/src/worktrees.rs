@@ -31,6 +31,8 @@ struct State {
     places: BTreeMap<PathBuf, PathBuf>,
     /// How many times git was asked for the worktrees of each repository.
     listings: BTreeMap<PathBuf, usize>,
+    /// What git waits for before it next lists the worktrees of each repository.
+    held_listings: BTreeMap<PathBuf, tokio::sync::oneshot::Receiver<()>>,
     /// What happens while git next checks what a checkout holds, by its top.
     during_check: BTreeMap<PathBuf, Box<dyn FnOnce() + Send>>,
     commits: BTreeMap<PathBuf, BTreeSet<String>>,
@@ -311,6 +313,14 @@ fn storage_of(root: &WorktreesRoot, repository: &Path) -> Result<PathBuf, String
 /// How many times git was asked for the worktrees of the repository at `repo`.
 pub fn listings(repo: &Path) -> usize {
     state().listings.get(&canonical(repo)).copied().unwrap_or_default()
+}
+
+/// Git, next asked for the worktrees of the repository at `repo`, answers only once the sender it
+/// returns is used or dropped, as a git a loaded Mac runs late.
+pub fn hold_next_listing(repo: &Path) -> tokio::sync::oneshot::Sender<()> {
+    let (answer, held) = tokio::sync::oneshot::channel();
+    state().held_listings.insert(canonical(repo), held);
+    answer
 }
 
 /// Commits every file of the checkout at `top` as it is now; the commit's id.
@@ -788,6 +798,10 @@ impl Port for Worktrees {
             let given = canonical(repository);
             let main = if given.join(".git").is_file() { repository_of(&given).unwrap_or(given) } else { given };
             *self.state().listings.entry(main.clone()).or_default() += 1;
+            let held = self.state().held_listings.remove(&main);
+            if let Some(held) = held {
+                let _ = held.await;
+            }
             let mut listed = vec![Listed { path: main.clone(), branch: self.state().checked_out.get(&main).cloned().or_else(|| Some("main".into())), main: true, locked: false }];
             for record in std::fs::read_dir(main.join(".git/worktrees")).into_iter().flatten().flatten() {
                 let Some(path) = self.state().places.get(&canonical(&record.path())).cloned() else { continue };
