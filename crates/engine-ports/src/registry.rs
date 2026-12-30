@@ -60,6 +60,10 @@ impl Registry {
         self.port::<dyn SessionWorktrees>().expect("the root gives the registry the providers' session worktrees")
     }
 
+    pub fn clash_notices(&self) -> Option<Arc<dyn crate::clashes::ClashNotices>> {
+        self.port::<dyn crate::clashes::ClashNotices>()
+    }
+
     /// The spec files of task worktrees; absent where nothing reads them.
     pub fn edit_notices(&self) -> Option<Arc<dyn crate::edit_notices::EditNotices>> {
         self.port::<dyn crate::edit_notices::EditNotices>()
