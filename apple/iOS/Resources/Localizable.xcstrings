@@ -456,6 +456,7 @@
     "Turn on Local Network for Alondra in System Settings › Privacy & Security. It reconnects as soon as you do.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Activa Red local para Alondra en Ajustes del Sistema › Privacidad y seguridad. Se reconectará en cuanto lo hagas."}}}},
     "Saved %@ · connecting…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Guardado %@ · conectando…"}}}},
     "Saved %@ · updating…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Guardado %@ · actualizando…"}}}},
+    "Saved %@ · %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Guardado %1$@ · %2$@"}}}},
     "saved data · %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "datos guardados · %@"}}}},
     "no internet": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "sin internet"}}}},
     "the server isn’t answering": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "el servidor no responde"}}}},

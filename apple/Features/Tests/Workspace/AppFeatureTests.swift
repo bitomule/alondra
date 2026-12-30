@@ -466,6 +466,32 @@ final class AppFeatureTests: XCTestCase {
         return store
     }
 
+    // spec: phone-connection/launch/the-app-opens-with-its-saved-screens
+    @MainActor
+    func testAnAppThatOpensOnASavedQueueMarksItUntilTheMacConfirmsIt() async throws {
+        let store = TestStore(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date.now = Self.lostAt
+            $0.viewsClient.load = { _, _ in throw ViewsClientError.missingView }
+        }
+        store.exhaustivity = .off
+        var saved = try Fixtures.home(queue: [Fixtures.questionID], version: "v1")
+        let confirmed = saved
+        saved.savedAt = Self.confirmedAt
+        await store.send(.connectionChanged(.connecting))
+        await store.send(.triage(.screen(.loaded(saved))))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+        XCTAssertNil(store.state.triage.iconBadge, "a saved queue does not replace the number a push set")
+        await store.send(.connectionChanged(.unreachable(.noInternet)))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.triage(.screen(.loaded(confirmed))))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v1"]))))
+        XCTAssertNil(store.state.savedSince)
+        XCTAssertEqual(store.state.triage.iconBadge, 1)
+    }
+
     // spec: phone-connection/saved-data/mark-goes-when-current
     @MainActor
     func testACardAlreadySettledLeavesBeforeTheSavedMarkDoes() async throws {

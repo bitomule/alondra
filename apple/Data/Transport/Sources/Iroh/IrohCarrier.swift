@@ -1,5 +1,6 @@
 // implements: app-resend
 // implements: phone-connection
+// implements: phone-connection/launch
 // implements: phone-connection/measurements
 import AlondraContract
 import CryptoKit
@@ -21,12 +22,21 @@ public actor IrohCarrier: EnvelopeCarrier {
         case recovered(ConnectionRoute?)
         /// The app left the foreground and holds no connection any more. Nothing failed.
         case released
+
+        /// The connection goes to the Mac without the relay.
+        public var isDirect: Bool {
+            switch self {
+            case .connected(.direct, _), .connectedOnDemand(.direct, _), .routeChanged(.direct), .recovered(.direct): true
+            default: false
+            }
+        }
     }
 
     private let dialer: any IrohDialer
     private let macID: String
     private let deviceID: String
     private let signing: P256.Signing.PrivateKey
+    private let known: @Sendable () -> IrohMacAddress?
     private let address: @Sendable () async -> IrohMacAddress?
     private let prepare: @Sendable (IrohMacAddress) async throws -> Void
     private let connectWait: Duration
@@ -67,8 +77,10 @@ public actor IrohCarrier: EnvelopeCarrier {
 
     /// `silenceLimit` is how long the Mac keeps a connection it hears nothing on (QUIC's idle timeout).
     /// `prepare` runs before dialing an address that goes through the relay: the iroh relay
-    /// admits only endpoints the Alondra relay knows.
+    /// admits only endpoints the Alondra relay knows. `known` is where the Mac answered before, by a
+    /// relay that already admitted this device: it is dialed at once, without either.
     public init(dialer: any IrohDialer, macID: String, deviceID: String, signing: P256.Signing.PrivateKey,
+                known: @escaping @Sendable () -> IrohMacAddress? = { nil },
                 address: @escaping @Sendable () async -> IrohMacAddress?,
                 prepare: @escaping @Sendable (IrohMacAddress) async throws -> Void = { _ in },
                 connectWait: Duration = .seconds(5), dialTimeout: Duration = .seconds(10),
@@ -81,6 +93,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         self.macID = macID
         self.deviceID = deviceID
         self.signing = signing
+        self.known = known
         self.address = address
         self.prepare = prepare
         self.connectWait = connectWait
@@ -317,7 +330,9 @@ public actor IrohCarrier: EnvelopeCarrier {
 
     private func dialOnDemand(_ current: Int) async -> (any IrohLink)? {
         let asked = clock.now
-        let connected = await connectOnce(for: current)
+        var connected: (any IrohLink)?
+        if known() != nil { connected = await connectOnce(for: current, timeout: attemptTimeouts.first, lookingUp: false) }
+        if connected == nil, generation == current, !shut { connected = await connectOnce(for: current) }
         onDemandDial = nil
         guard generation == current, !shut else {
             await connected?.close()
@@ -415,7 +430,8 @@ public actor IrohCarrier: EnvelopeCarrier {
                 if failures >= rebindAfterFailures, failures % rebindAfterFailures == 0, endpointDialed {
                     renewEndpoint()
                 }
-                let connected = await connectOnce(for: current, timeout: attemptTimeouts.indices.contains(failures) ? attemptTimeouts[failures] : nil)
+                let connected = await connectOnce(for: current, timeout: attemptTimeouts.indices.contains(failures) ? attemptTimeouts[failures] : nil,
+                                                  lookingUp: !failures.isMultiple(of: 2))
                 guard running || inUse > 0, generation == current, !shut else {
                     if generation == current {
                         connectingNow = false
@@ -471,16 +487,12 @@ public actor IrohCarrier: EnvelopeCarrier {
     /// worked on mobile data answered in under two, so the first attempts give up early.
     /// One that is given up on, or replaced by a newer one, ends there with its endpoint, so it can
     /// never connect later beside the one that took its place.
-    private func connectOnce(for current: Int, timeout: Duration? = nil) async -> (any IrohLink)? {
+    private func connectOnce(for current: Int, timeout: Duration? = nil, lookingUp: Bool = true) async -> (any IrohLink)? {
         let timeout = min(timeout ?? dialTimeout, dialTimeout)
         let timed = UUID()
         enter(.findMac, timed)
         defer { enter(nil, timed) }
-        guard let mac = await address(), let macEndpoint = IrohIdentity.endpointBytes(mac.endpointID) else { return nil }
-        if mac.relay != nil, prepared != mac {
-            do { try await prepare(mac) } catch { return nil }
-            prepared = mac
-        }
+        guard let mac = await target(lookingUp: lookingUp, within: timeout), let macEndpoint = IrohIdentity.endpointBytes(mac.endpointID) else { return nil }
         let hello: Data
         do {
             hello = try IrohHello.message(macID: macID, deviceID: deviceID, deviceEndpoint: dialer.endpointID,
@@ -508,6 +520,23 @@ public actor IrohCarrier: EnvelopeCarrier {
         } catch {}
         await link.close()
         return nil
+    }
+
+    /// Every other attempt looks the Mac up again: what is known may be old, and at home the lookup
+    /// may never answer, so it only gets the time of one attempt.
+    private func target(lookingUp: Bool, within timeout: Duration) async -> IrohMacAddress? {
+        guard known() != nil else { return await lookedUp() }
+        guard lookingUp else { return known() }
+        let found = try? await Deadline.run(within: timeout) { await self.lookedUp() }
+        return found ?? known()
+    }
+
+    private func lookedUp() async -> IrohMacAddress? {
+        guard let mac = await address() else { return nil }
+        guard mac.relay != nil, prepared != mac else { return mac }
+        do { try await prepare(mac) } catch { return nil }
+        prepared = mac
+        return mac
     }
 
     private func beginAttempt() -> UUID {

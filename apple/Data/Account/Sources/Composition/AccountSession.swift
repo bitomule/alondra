@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection/launch
 import AlondraContract
 import AlondraNetworkReachability
 import AlondraTransport
@@ -36,11 +37,13 @@ public final class AccountSession {
         let irohDialer = irohDialer
         let localNetwork = localNetwork
         let accountTransport = accountTransport
+        let savedScreens = savedScreens
         return ApprovedSessionRegistry<Connection>(
             make: { [weak self] approved in
                 let connection = try await Connection(approved: approved, auth: auth, storageDirectory: storageDirectory,
                                                       measurements: measurements,
-                                                      localNetworkAllowed: { localNetwork.allowed }, irohDialer: irohDialer, accountTransport: accountTransport)
+                                                      localNetworkAllowed: { localNetwork.allowed }, irohDialer: irohDialer, accountTransport: accountTransport,
+                                                      savedScreens: savedScreens)
                 if await MainActor.run(body: { self?.isLive == true }) { await connection.goLive() }
                 return connection
             },
@@ -51,6 +54,8 @@ public final class AccountSession {
     }
     private let pairing: PairingClient
     private let accountTransport: (any HTTPTransport)?
+    /// Where this device keeps the last screens of each Mac; nil where it keeps none.
+    private let savedScreens: URL?
     @ObservationIgnored private let irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)?
     /// Whether the app is in the foreground, where every Mac keeps its live connection open.
     @ObservationIgnored private var isLive = false
@@ -86,6 +91,12 @@ public final class AccountSession {
     public private(set) var macs: [MacChoice] = []
     public private(set) var selectedMacID: UUID?
     public private(set) var services: Connection?
+    /// The account server said the session ended while the app was already open.
+    public private(set) var sessionExpired = false
+    /// Who just signed in, until the Macs of that account are restored.
+    @ObservationIgnored private var signedInAs: String?
+    /// Signing in or out: nothing else may bring the Macs of the account that leaves back.
+    @ObservationIgnored private var changesAccount = false
     @ObservationIgnored public lazy var store = Store(initialState: SignInFeature.State()) { SignInFeature() } withDependencies: {
         $0.cloudPairing = SignInClient(
             restore: { [self] in try await restore() }, login: { [self] in try await login() },
@@ -107,7 +118,7 @@ public final class AccountSession {
         }
         $0.cloudPairing.hasSavedConfiguration = { [self] in
             if try await auth.requiresRevocation() { return true }
-            return try await pairing.approvedPairing() != nil
+            return try await savedPairings().selected != nil
         }
     }
     public init(auth: AuthSession, displayName: String, storageDirectory: URL,
@@ -119,10 +130,12 @@ public final class AccountSession {
                 pairingTransport: (any HTTPTransport)? = nil,
                 localNetwork: LocalNetworkAccess = .standard,
                 browse: (@Sendable () -> AsyncStream<MacBrowser.Update>)? = nil,
-                irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)? = nil, startsLive: Bool = false) {
+                irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)? = nil, startsLive: Bool = false,
+                keepsLastScreens: Bool = false) {
         self.auth = auth
         self.accountTransport = pairingTransport
         isLive = startsLive
+        savedScreens = keepsLastScreens ? storageDirectory.appending(path: "saved-screens") : nil
         self.irohDialer = irohDialer
         self.pushBinding = pushBinding
         self.localNetwork = localNetwork
@@ -400,12 +413,16 @@ public final class AccountSession {
     public func goIdle() async {
         isLive = false
         for entry in registry.snapshot.entries { await entry.session.goIdle() }
+        await keepProvenRoutes()
     }
 
     private func keepProvenRoutes() async {
         for entry in registry.snapshot.entries {
             if let endpoint = entry.session.learnedIrohEndpoint, endpoint != entry.approved.irohEndpoint {
                 try? await pairing.updateIrohEndpoint(entry.id, endpoint: endpoint)
+            }
+            if let route = entry.session.learnedIrohRoute, route != IrohRoute() {
+                try? await pairing.updateIrohRoute(entry.id, route: route)
             }
             let proven = await entry.session.provenEndpoints()
             guard !proven.isEmpty else { continue }
@@ -422,7 +439,7 @@ public final class AccountSession {
         }
     }
     public func prepareNotificationSession() async throws {
-        if services == nil { _ = try await restore() }
+        if services == nil, !changesAccount { _ = try await restore() }
     }
     private func restore() async throws -> Bool {
         if services != nil { return true }
@@ -434,26 +451,41 @@ public final class AccountSession {
         defer { if restoreTaskID == id { restoreTask = nil; restoreTaskID = nil } }
         return try await task.value
     }
-    /// Macs paired on the local network come back without an account. With some of those saved,
-    /// a failed account check never drops the account's Macs: they come back on what was saved,
-    /// their own requests say whether the session expired, and the check runs again until it
-    /// answers. A sign-out that never finished is never swallowed.
+    /// Every Mac opens on what this device saved, and the account is checked behind. Only what this
+    /// device already knows stops it: a sign-out that never finished, which is never swallowed, and,
+    /// with no Mac paired on the local network, that nobody is signed in.
     private func restoreApprovedPairing() async throws -> Bool {
         let current = generation
-        let collection = try await pairing.approvedPairings()
-        let hasLocal = collection.pairings.contains { !$0.hasRelay }
-        let subject: String?
-        do { subject = try await relaySubject(collection) }
-        catch RestoreError.revocationRequired { throw RestoreError.revocationRequired }
-        catch where hasLocal && !(error is CancellationError) {
-            subject = Self.savedOwner(collection)
-            verifyAccountLater(generation: current)
+        let signedIn = signedInAs
+        signedInAs = nil
+        if let signedIn { try await pairing.removeRelayPairings(exceptOf: signedIn) }
+        let collection = try await savedPairings()
+        let hasLocal = collection.pairings.contains { !$0.hasRelay }, hasRelay = collection.pairings.contains(where: \.hasRelay)
+        if hasRelay || collection.pairings.isEmpty {
+            do { try await checkSavedSession(needed: hasRelay) }
+            catch RestoreError.revocationRequired { throw RestoreError.revocationRequired }
+            catch where hasLocal && !(error is CancellationError) {}
         }
         guard !collection.pairings.isEmpty else { return false }
         try Task.checkCancellation()
         guard current == generation else { throw CancellationError() }
-        try await reconcile(collection, subject: subject, preferred: collection.selectedID, generation: current)
+        try await reconcile(collection, subject: signedIn ?? Self.savedOwner(collection), preferred: collection.selectedID, generation: current)
+        if hasRelay { checkAccountBehind(generation: current) }
         return true
+    }
+
+    /// A Mac that left without its clean-up finishing leaves nothing behind.
+    private func savedPairings() async throws -> ApprovedPairingCollection {
+        let collection = try await pairing.approvedPairings()
+        if collection.pairings.isEmpty { await forgetSavedScreens(exceptOf: []) }
+        return collection
+    }
+
+    private func checkSavedSession(needed: Bool) async throws {
+        do { if try await auth.hasSession() || !needed { return } }
+        catch AuthError.pendingRevocation, AuthError.rotationUncertain { throw RestoreError.revocationRequired }
+        catch AuthError.noSession {}
+        throw RestoreError.reauthenticationRequired
     }
 
     /// The account the saved relay pairings belong to, the selected one first.
@@ -461,32 +493,31 @@ public final class AccountSession {
         collection.selected?.ownerSub ?? collection.pairings.lazy.compactMap(\.ownerSub).first
     }
 
-    /// Asks the account again on each network change, return to the front or push until it answers. The same account keeps everything as it is;
-    /// another one replaces the account's Macs; a real refusal leaves them showing that the
-    /// session expired, which is where the person signs in again.
-    private func verifyAccountLater(generation started: Int) {
+    /// Asks the account now, and again on each network change, return to the front or push until it
+    /// answers. The same account keeps everything as it is; another one takes the first one's Macs
+    /// off this device; an ended session says so, which is where the person signs in again.
+    private func checkAccountBehind(generation started: Int) {
         accountCheck?.cancel()
         let (wakes, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         accountWake = wake
+        wake.yield()
         let moves = NetworkReachability.shared.moves()
         accountCheck = Task { [weak self] in
             let forwarding = Task { for await _ in moves { wake.yield() } }
             defer { forwarding.cancel() }
             for await _ in wakes {
                 guard let self, self.generation == started else { return }
-                let collection: ApprovedPairingCollection
-                do { collection = try await self.pairing.approvedPairings() } catch { continue }
                 do {
-                    let verified = try await self.relaySubject(collection)
+                    let subject = try await self.auth.verifiedSubject()
                     guard self.generation == started else { return }
-                    if verified != self.registry.ownerSubject {
-                        try? await self.reconcile(collection, subject: verified, preferred: collection.selectedID,
-                                                  generation: started)
-                    }
+                    if subject != self.registry.ownerSubject { try await self.replaceAccount(with: subject, generation: started) }
                     return
-                } catch RestoreError.reauthenticationRequired {
+                } catch AuthError.noSession {
+                    guard self.generation == started else { return }
+                    AccountDiagnostics.personSees(.sessionExpired, after: "AuthError.noSession")
+                    self.sessionExpired = true
                     return
-                } catch RestoreError.revocationRequired {
+                } catch AuthError.pendingRevocation, AuthError.rotationUncertain {
                     return
                 } catch {
                     continue
@@ -495,28 +526,44 @@ public final class AccountSession {
         }
     }
 
-    private func relaySubject(_ collection: ApprovedPairingCollection) async throws -> String? {
-        let relayPairings = collection.pairings.filter(\.hasRelay)
-        guard collection.pairings.isEmpty || !relayPairings.isEmpty else { return nil }
-        do { _ = try await auth.hasSession() }
-        catch AuthError.pendingRevocation, AuthError.rotationUncertain {
-            throw RestoreError.revocationRequired
+    private func replaceAccount(with subject: String, generation current: Int) async throws {
+        try await pairing.removeRelayPairings(exceptOf: subject)
+        let left = try await pairing.approvedPairings()
+        guard current == generation else { throw CancellationError() }
+        guard left.pairings.isEmpty else {
+            return try await reconcile(left, subject: subject, preferred: left.selectedID, generation: current)
         }
-        guard !relayPairings.isEmpty else { return nil }
-        let subject: String
-        do { subject = try await auth.verifiedSubject() }
-        catch AuthError.noSession { throw RestoreError.reauthenticationRequired }
-        let authorized = relayPairings.filter { $0.ownerSub == subject }
-        guard !authorized.isEmpty else {
-            throw RestoreError.reauthenticationRequired
-        }
-        for approved in authorized { try Self.validateRelay(approved.relayURL) }
-        return subject
+        try await registry.clear()
+        guard current == generation else { throw CancellationError() }
+        publishChoices()
+        await forgetSavedScreens(exceptOf: [])
+        store.send(.restored(store.generation, false))
     }
+
+    /// What the workspace of this Mac shows as its connection: nothing it saved is worth showing
+    /// while the account it is reached with has to sign in again.
+    public func shownConnection(_ connection: ConnectionState, for services: Connection) -> ConnectionState {
+        needsSignIn(for: services) ? .unreachable(.sessionExpired) : connection
+    }
+
+    /// Whether this Mac is reached with an account whose session ended: its screens are not shown.
+    public func needsSignIn(for services: Connection) -> Bool {
+        sessionExpired && services.macID != nil && !services.isDirectOnly
+    }
+
+    /// Nothing of a Mac this device is no longer paired with stays on it.
+    private func forgetSavedScreens(exceptOf pairings: [ApprovedServicePairing]) async {
+        guard let savedScreens else { return }
+        let kept = Set(pairings.compactMap { try? Connection.credentialRevision(of: $0) })
+        try? await Task { @concurrent in try SavedScreens.keepOnly(kept, in: savedScreens) }.value
+    }
+
     private func login() async throws {
+        changesAccount = true
+        defer { changesAccount = false }
         try await deactivate()
         try await auth.login()
-        _ = try await auth.verifiedSubject()
+        signedInAs = try await auth.verifiedSubject()
     }
     /// Signing in from Settings keeps the Macs paired on this network: the account only adds the
     /// relay, and linking a Mac through it replaces that Mac's local pairing.
@@ -650,6 +697,7 @@ public final class AccountSession {
         try await registry.reconcile(authorized, verifiedSubject: subject, preferred: preferred)
         guard current == generation, !Task.isCancelled else { throw CancellationError() }
         publishChoices()
+        await forgetSavedScreens(exceptOf: authorized)
         learnRoutes(generation: current)
     }
 
@@ -677,6 +725,8 @@ public final class AccountSession {
         attempt = nil
         attempts.clear()
         services = nil
+        sessionExpired = false
+        signedInAs = nil
         macs = []; selectedMacID = nil; choiceIDs = [:]; selection = nil
         discovery?.cancel(); discovery = nil; offeredServices = []
         keepingRoutes?.cancel(); keepingRoutes = nil
@@ -701,8 +751,11 @@ public final class AccountSession {
     private func logout() async throws {
         // Attempt every revocation even when notification/keychain cleanup fails.
         var failures: [String] = []
+        changesAccount = true
+        defer { changesAccount = false }
         await removePushBindings()
         do { try await deactivate() } catch { failures.append(error.localizedDescription) }
+        await forgetSavedScreens(exceptOf: (try? await pairing.approvedPairings())?.pairings.filter { !$0.hasRelay } ?? [])
         do {
             try await auth.logout()
             try await pairing.removeRelayPairings()

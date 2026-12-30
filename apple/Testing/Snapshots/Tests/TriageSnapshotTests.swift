@@ -146,6 +146,17 @@ final class TriageSnapshotTests: XCTestCase {
         for (key, line) in ["Saved %@ · connecting…": "Guardado 8:44 · conectando…", "Saved %@ · updating…": "Guardado 8:44 · actualizando…"] {
             XCTAssertEqual(String(format: strings.localizedString(forKey: key, value: nil, table: nil), time), line)
         }
+        XCTAssertEqual(String(format: strings.localizedString(forKey: "Saved %@ · %@", value: nil, table: nil), time,
+                              strings.localizedString(forKey: "no internet", value: nil, table: nil)), "Guardado 8:44 · sin internet")
+    }
+
+    // spec: phone-connection/launch/the-app-opens-with-its-saved-screens
+    func test_openedWithoutInternetOnTheSavedQueue() throws {
+        let store = try single(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            Harness(store: store, connection: .unreachable(.noInternet), savedSince: since)
+        }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue() throws {

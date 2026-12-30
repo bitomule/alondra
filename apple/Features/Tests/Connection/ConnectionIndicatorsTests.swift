@@ -34,7 +34,7 @@ final class ConnectionIndicatorsTests: XCTestCase {
                     XCTAssertTrue(shown.line == .connecting || shown.cover == .connecting, context)
                     XCTAssertFalse(shown.figuresLive, context)
                 case .down:
-                    XCTAssertTrue(shown.line == .savedData(state.problem!) || shown.cover == .lost(state.problem!), context)
+                    XCTAssertTrue(shown.line == .savedData(state.problem!, since: nil) || shown.cover == .lost(state.problem!), context)
                     XCTAssertFalse(shown.figuresLive, context)
                 }
                 XCTAssertFalse(shown.line != .summary && shown.cover != .none,
@@ -70,6 +70,14 @@ final class ConnectionIndicatorsTests: XCTestCase {
         XCTAssertEqual(ConnectionIndicators(.connected(.irohRelay), hasSavedData: false, savedSince: since).line, .summary)
     }
 
+    // spec: phone-connection/launch/the-app-opens-with-its-saved-screens
+    func testSavedDataKeepsItsTimeWhileNothingAnswers() {
+        let since = Date(timeIntervalSince1970: 100)
+        let shown = ConnectionIndicators(.unreachable(.noInternet), hasSavedData: true, savedSince: since)
+        XCTAssertEqual(shown.line, .savedData(.noInternet, since: since))
+        XCTAssertTrue(shown.showsSavedData)
+    }
+
     func testTheWindowSubtitleSaysTheSameAsTheHeader() {
         XCTAssertEqual(ConnectionIndicators(.connected(.thisMac), hasSavedData: true).subtitle(summary: "2 nodes working"),
                        "2 nodes working")
@@ -83,7 +91,7 @@ final class ConnectionIndicatorsTests: XCTestCase {
         let shown = ConnectionIndicators(.unreachable(.macNotAnswering), hasSavedData: true)
         XCTAssertEqual(shown, ConnectionIndicators(.unreachable(.macNotAnswering), hasSavedData: true))
         XCTAssertEqual(shown.light, .down)
-        XCTAssertEqual(shown.line, .savedData(.macNotAnswering))
+        XCTAssertEqual(shown.line, .savedData(.macNotAnswering, since: nil))
         XCTAssertEqual(shown.cover, .none)
     }
 }

@@ -375,7 +375,7 @@ impl CardType {
                     S::Stalled => alondra(&[R::Orchestrator], &[K::Decide], Decides, Task, ASKED),
                     S::Unheard => c(&[Node, Alondra], to_user, &[K::Decide], Decides, &[], Task, ASKED),
                     S::EndedUnanswered => alondra(to_user, &[K::Know], Reads, Question, &[Read, Withdrawn]),
-                    S::OpenPrDelivery => alondra(to_user, &[K::Review, K::Know], Decides, PullRequests, DELIVERED),
+                    S::OpenPrDelivery => Contract { requires: &[Title, Content], ..alondra(to_user, &[K::Review, K::Know], Decides, PullRequests, DELIVERED) },
                     S::RequestDone | S::RequestTasks => alondra(to_user, &[K::Know], Reads, Request, &[Read, Withdrawn, Replaced]),
                     S::Inbox => alondra(&[R::Orchestrator, R::User], &[K::Know, K::Problem], Either, Request, &[Answered, Read, Withdrawn, Replaced]),
                     S::RefusedCards => alondra(&[R::Orchestrator], &[K::Know], Reads, Task, &[Read, Withdrawn]),

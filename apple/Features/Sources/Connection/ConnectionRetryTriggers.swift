@@ -1,3 +1,4 @@
+// implements: phone-connection/launch
 import SwiftUI
 
 public extension View {
@@ -15,6 +16,7 @@ private struct ConnectionRetryTriggers: ViewModifier {
     let hints: @Sendable () -> AsyncStream<Void>
     let retry: @MainActor () -> Void
     @Environment(\.scenePhase) private var phase
+    @State private var returns = ForegroundReturns()
 
     func body(content: Content) -> some View {
         content
@@ -29,7 +31,7 @@ private struct ConnectionRetryTriggers: ViewModifier {
                 for await _ in hints() { retry() }
             }
             .onChange(of: phase) { old, new in
-                if new == .active && old != .active { retry() }
+                if returns.isBack(from: old, to: new) { retry() }
             }
     }
 }

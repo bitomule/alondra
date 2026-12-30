@@ -130,6 +130,8 @@ public struct ApprovedServicePairing: Codable, Sendable {
     public var routes: [DirectEndpoint]? = nil
     /// The Mac's iroh endpoint ID, from the pairing or the Mac's `/routes`.
     public var irohEndpoint: String? = nil
+    /// What reached that endpoint before, dialed at once when the app opens.
+    public var irohRoute: IrohRoute? = nil
 
     public init(relayURL: URL?, macID: String, deviceID: String, ownerSub: String?, macSigningKey: String,
                 macAgreementKey: String, signingPrivateKey: Data, agreementPrivateKey: Data, approvedAtMs: UInt64) {

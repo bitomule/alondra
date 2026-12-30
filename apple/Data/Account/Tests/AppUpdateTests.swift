@@ -48,6 +48,7 @@ private final class SavedPairings: ApprovedPairingStore {
 /// `userInfoStatus` (200 as owner-a, or a refusal as Keycloak gives right after a restart).
 private struct Issuer: AuthHTTPTransport {
     let userInfoStatus: Int
+    let checks: AccountChecks
     func send(_ request: URLRequest) async throws -> AuthHTTPResponse {
         let path = request.url!.path
         if path.hasSuffix("openid-configuration") {
@@ -60,11 +61,18 @@ private struct Issuer: AuthHTTPTransport {
                 "access_token": "access", "refresh_token": "refresh-from-build-4", "token_type": "Bearer", "expires_in": 300]))
         }
         if path.hasSuffix("/userinfo") {
+            checks.record()
             return AuthHTTPResponse(status: userInfoStatus, body: Data(#"{"sub":"owner-a"}"#.utf8))
         }
         Issue.record("Unexpected request to \(path)")
         return AuthHTTPResponse(status: 500, body: Data())
     }
+}
+
+private final class AccountChecks: Sendable {
+    private let made = Mutex(0)
+    var count: Int { made.withLock { $0 } }
+    func record() { made.withLock { $0 += 1 } }
 }
 
 private struct NoBrowser: AuthBrowser {
@@ -85,10 +93,10 @@ private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
 struct AppUpdateTests {
     /// First launch of the new build: new process, new AuthSession and AccountSession, the
     /// Keychain items the previous build left.
-    private func firstLaunch(userInfoStatus: Int, storage: URL? = nil) throws -> (AccountSession, KeychainBytes, SavedPairings) {
+    private func firstLaunch(userInfoStatus: Int, storage: URL? = nil, checks: AccountChecks = AccountChecks()) throws -> (AccountSession, KeychainBytes, SavedPairings) {
         let credential = KeychainBytes(Build4.credential)
         let pairings = try SavedPairings(Build4.pairings)
-        let auth = AuthSession(transport: Issuer(userInfoStatus: userInfoStatus), browser: NoBrowser(),
+        let auth = AuthSession(transport: Issuer(userInfoStatus: userInfoStatus, checks: checks), browser: NoBrowser(),
                                storage: credential, diagnostics: { _, _ in })
         let account = AccountSession(auth: auth, displayName: "iPhone",
                                      storageDirectory: try storage ?? TestFiles.directory(),
@@ -180,11 +188,15 @@ struct AppUpdateTests {
     }
 
     @Test func anUpdateWhileTheSignInServerRestartsStillKeepsTheSession() async throws {
-        let (account, credential, pairings) = try firstLaunch(userInfoStatus: 401)
+        let checks = AccountChecks()
+        let (account, credential, pairings) = try firstLaunch(userInfoStatus: 401, checks: checks)
         account.store.send(.appeared)
-        try await waitUntil { account.store.restoreProblem != nil }
+        try await waitUntil { account.store.phase == .approved && checks.count > 0 }
+        #expect(checks.count > 0)
 
-        #expect(account.store.restoreProblem == .accessNotConfirmed)
+        #expect(account.store.phase == .approved, "the app opens and the account is checked behind")
+        #expect(account.store.restoreProblem == nil)
+        #expect(!account.sessionExpired)
         #expect(!account.store.reauthenticationRequired)
         #expect(!account.store.logoutIncomplete)
         #expect(try credential.read() == RefreshCredential(token: "refresh-from-build-4"))

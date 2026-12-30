@@ -83,6 +83,9 @@ public struct ViewDocument: Codable, Equatable, Sendable {
     /// The first cards of the queue, each the whole view its `card:<id>` key answers; empty from a
     /// daemon that does not send them.
     public let firstCards: [ViewDocument]
+    /// When the Mac last confirmed this view, for one read from this device that it has not confirmed
+    /// since; nil for what the Mac sent. Never part of the wire.
+    public var savedAt: Date?
     enum CodingKeys: String, CodingKey {
         case protocolVersion = "protocol", view, key, client, version, cursor, dataEpoch = "data_epoch", title, summary, status, sections, empty, notices, service
         case firstCards = "first_cards", accountConfiguration = "account_configuration"

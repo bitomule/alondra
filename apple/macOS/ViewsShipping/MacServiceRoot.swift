@@ -152,7 +152,9 @@ private struct MacServiceWindow: View {
             if let store = context.store {
                 MacServiceWorkspace(store: store, accountContent: MacServiceSettingsScene(services: services, owner: account,
                                                                                          workspace: workspace, context: context.settings))
-                    .connectionLostOverlay(store.connection, hasSavedData: store.macPresentation.sidebarDocument != nil, retry: retry,
+                    .connectionLostOverlay(account?.shownConnection(store.connection, for: services) ?? store.connection,
+                                           hasSavedData: store.macPresentation.sidebarDocument != nil && account?.needsSignIn(for: services) != true,
+                                           retry: retry,
                                            signIn: account.map { account in { account.store.send(.reauthenticate) } },
                                            settings: { store.send(.settingsPresented(true)) },
                                            pairAgain: account.flatMap { account in
@@ -181,9 +183,6 @@ private struct MacServiceWindow: View {
                            hints: { NetworkReachability.shared.retryHints() }) {
             retry()
             account?.store.send(.retryNow)
-        }
-        .onChange(of: account?.store.restorationInFlight) { wasSigningIn, signingIn in
-            if wasSigningIn == true && signingIn == false { retry() }
         }
     }
 

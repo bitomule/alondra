@@ -34,7 +34,8 @@ enum ViewObservation {
                 for await event in events {
                     do {
                         guard let document = try await current(key.rawValue, after: event, in: session),
-                              document.version != shown.version || document.dataEpoch != shown.dataEpoch else { continue }
+                              document.version != shown.version || document.dataEpoch != shown.dataEpoch
+                                || document.savedAt != shown.savedAt else { continue }
                         shown = document
                         continuation.yield(.document(document))
                     } catch FeedError.missingView {

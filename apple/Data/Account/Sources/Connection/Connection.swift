@@ -1,5 +1,6 @@
 // implements: app-resend
 // implements: phone-connection
+// implements: phone-connection/launch
 import AlondraTransport
 import AlondraContract
 import AlondraNetworkReachability
@@ -26,7 +27,9 @@ public actor Connection {
     private let operations: any FeedOperations
     private let account: RelayAccount?
     private let macName: String?
-    private let irohEndpoint: IrohEndpointHolder?
+    private let irohRoute: IrohRouteHolder?
+    private let savedScreens: SavedScreens?
+    private var savedScreensTask: Task<Void, Never>?
     private var movesTask: Task<Void, Never>?
     private var carrierTask: Task<Void, Never>?
     private var accountCheckTask: Task<Void, Never>?
@@ -39,12 +42,12 @@ public actor Connection {
 
     /// A Mac paired on the local network talks only directly. One paired with an account is
     /// reached over its iroh endpoint (with `irohDialer`), and directly only once Local Network
-    /// access is allowed.
+    /// access is allowed. `savedScreens` is where a device that keeps its last screens has them.
     public init(approved: ApprovedServicePairing, auth: AuthSession, storageDirectory: URL? = nil,
                 measurements: ConnectionMeasurements? = nil,
                 localNetworkAllowed: @escaping @Sendable () -> Bool = { LocalNetworkAccess.standard.allowed },
                 irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)? = nil,
-                accountTransport: (any HTTPTransport)? = nil) async throws {
+                accountTransport: (any HTTPTransport)? = nil, savedScreens: URL? = nil) async throws {
         let signing = try P256.Signing.PrivateKey(rawRepresentation: approved.signingPrivateKey)
         let agreement = try P256.KeyAgreement.PrivateKey(rawRepresentation: approved.agreementPrivateKey)
         let macSigning = try approved.macSigningPublicKey()
@@ -53,10 +56,7 @@ public actor Connection {
         name.scheme = "alondra-direct"
         name.host = approved.macID
         guard let server = approved.relayURL ?? name.url else { throw PairingError.invalidIdentity }
-        let binding = try JSONEncoder().encode([approved.macID, approved.deviceID, approved.ownerSub ?? "",
-            signing.publicKey.rawRepresentation.base64EncodedString(), agreement.publicKey.rawRepresentation.base64EncodedString(),
-            approved.macSigningKey, approved.macAgreementKey, String(approved.approvedAtMs)])
-        let revision = SHA256.hash(data: binding).map { String(format: "%02x", $0) }.joined()
+        let revision = try Self.credentialRevision(of: approved)
         let scope = EnvelopeJournalScope(relay: server, macID: approved.macID,
             deviceID: approved.deviceID, credentialRevision: revision)
         let journal = try storageDirectory.map { try EnvelopeJournal(scope: scope, directory: $0.appending(path: "operations")) }
@@ -74,27 +74,33 @@ public actor Connection {
                 bearer: { try await auth.bearerToken() }, bearerRefusedForToken: { await auth.accessTokenRefused(ifMatches: $0) }, transport: accountTransport)
         }
         var iroh: RoutedSession.Iroh?
-        var irohEndpoint: IrohEndpointHolder?
+        var irohRoute: IrohRouteHolder?
         if let account, let irohDialer {
             let identity = IrohIdentity(pairingSigning: signing, macID: approved.macID)
-            let endpoint = IrohEndpointHolder(approved.irohEndpoint)
+            let route = IrohRouteHolder(endpoint: approved.irohEndpoint, route: approved.irohRoute)
+            if localNetworkAllowed() { route.allowLocalDials() }
             let carrier = IrohCarrier(dialer: irohDialer(identity), macID: approved.macID, deviceID: approved.deviceID,
-                signing: signing, address: {
-                    guard let address = await account.macAddress(known: endpoint.value) else { return nil }
-                    if endpoint.value == nil { endpoint.learn(address.endpointID) }
-                    return address
-                }, prepare: { _ in try await account.bindIrohNode(identity) })
+                signing: signing, known: { route.address }, address: {
+                    guard let found = await account.macAddress(known: route.endpoint) else { return nil }
+                    if route.endpoint == nil { route.learn(endpoint: found.endpointID) }
+                    return IrohMacAddress(endpointID: found.endpointID, relay: found.relay, directAddresses: route.route.addresses)
+                }, prepare: { mac in
+                    try await account.bindIrohNode(identity)
+                    route.admitted(by: mac.relay)
+                })
             iroh = RoutedSession.Iroh(session: DirectSession(macID: approved.macID, deviceID: approved.deviceID,
                 signing: signing, agreement: agreement, macSigning: macSigning, macAgreement: macAgreement,
                 iroh: carrier, journal: journal), carrier: carrier)
-            irohEndpoint = endpoint
+            irohRoute = route
         }
         let pairedWithAccount = approved.hasRelay
         let directAllowed: @Sendable () -> Bool = { !pairedWithAccount || localNetworkAllowed() }
         let routed = RoutedSession(iroh: iroh, direct: direct, router: router, account: account, directAllowed: directAllowed)
         self.init(operations: routed, server: server, deviceID: approved.deviceID, macName: approved.name,
-                  macID: approved.macID, intents: intents, measurements: measurements, irohEndpoint: irohEndpoint,
-                  isDirectOnly: !pairedWithAccount, account: account)
+                  macID: approved.macID, intents: intents, measurements: measurements, irohRoute: irohRoute,
+                  isDirectOnly: !pairedWithAccount, account: account,
+                  savedScreens: savedScreens?.appending(path: revision))
+        followRevocation()
         if let carrier = iroh?.carrier {
             await follow(carrier)
             // Open the live connection before the first request; the background closes it.
@@ -109,7 +115,17 @@ public actor Connection {
         let intents = await openIntents(in: storageDirectory, keyMaterial: material,
             scope: ActionIntentScope(service: session.base.absoluteString, device: "this-mac", credentialRevision: revision))
         return Connection(operations: session, server: session.base, deviceID: "mac", macName: nil,
-                          macID: nil, intents: intents, measurements: measurements, irohEndpoint: nil, isDirectOnly: false)
+                          macID: nil, intents: intents, measurements: measurements, irohRoute: nil, isDirectOnly: false)
+    }
+
+    /// Names this pairing's own files: another pairing with the same Mac never reads them.
+    static func credentialRevision(of approved: ApprovedServicePairing) throws -> String {
+        let signing = try P256.Signing.PrivateKey(rawRepresentation: approved.signingPrivateKey)
+        let agreement = try P256.KeyAgreement.PrivateKey(rawRepresentation: approved.agreementPrivateKey)
+        let binding = try JSONEncoder().encode([approved.macID, approved.deviceID, approved.ownerSub ?? "",
+            signing.publicKey.rawRepresentation.base64EncodedString(), agreement.publicKey.rawRepresentation.base64EncodedString(),
+            approved.macSigningKey, approved.macAgreementKey, String(approved.approvedAtMs)])
+        return SHA256.hash(data: binding).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Saved answers are this device's own business: whatever their store does, the Mac is still reached.
@@ -143,15 +159,20 @@ public actor Connection {
         guard let routed = operations as? RoutedSession else { return }
         try checkActive()
         let reply = try JSONDecoder().decode(DirectRoutesReply.self, from: try await api.send(.data(.get, path: ["routes"])))
-        if let endpoint = reply.irohEndpoint, let irohEndpoint, irohEndpoint.value != endpoint {
-            irohEndpoint.learn(endpoint)
-            await routed.networkChanged()
+        if let endpoint = reply.irohEndpoint, let irohRoute {
+            let moved = irohRoute.endpoint != endpoint
+            irohRoute.learn(endpoint: endpoint)
+            irohRoute.learn(addresses: reply.irohDirectAddresses)
+            if moved { await routed.networkChanged() }
         }
         await routed.offer(reply.endpoints, from: .mac)
     }
 
     /// The Mac's iroh endpoint ID, once known: the pairing keeps it.
-    public nonisolated var learnedIrohEndpoint: String? { irohEndpoint?.value }
+    public nonisolated var learnedIrohEndpoint: String? { irohRoute?.endpoint }
+
+    /// What reached that endpoint, once something did: the pairing keeps it.
+    public nonisolated var learnedIrohRoute: IrohRoute? { irohRoute?.route }
 
     /// The app came to the foreground: open the live connection to this Mac.
     public func goLive() async {
@@ -194,13 +215,13 @@ public actor Connection {
     }
 
     private init(operations: any FeedOperations, server: URL, deviceID: String, macName: String?, macID: String?,
-                 intents: OpenedActionIntents?, measurements: ConnectionMeasurements?, irohEndpoint: IrohEndpointHolder?,
-                 isDirectOnly: Bool, account: RelayAccount? = nil) {
+                 intents: OpenedActionIntents?, measurements: ConnectionMeasurements?, irohRoute: IrohRouteHolder?,
+                 isDirectOnly: Bool, account: RelayAccount? = nil, savedScreens: URL? = nil) {
         self.operations = operations
         self.account = account
         self.isDirectOnly = isDirectOnly
         self.macName = macName
-        self.irohEndpoint = irohEndpoint
+        self.irohRoute = irohRoute
         self.macID = macID
         let local = operations is LoopbackSession
         let monitor = ConnectionMonitor { error in
@@ -231,7 +252,11 @@ public actor Connection {
         let preferred = Locale.preferredLanguages.first?.split(separator: "-").first.map(String.init) ?? "en"
         let sender = ViewActionSender(transport: api, intents: intents?.store, setAside: intents?.setAside ?? SetAsideNotice())
         viewActionSender = sender
-        viewsFeed = FeedSession(transport: api, client: client, lang: preferred == "es" ? "es" : "en", openings: openings,
+        let lang = preferred == "es" ? "es" : "en"
+        let screens = savedScreens.map { SavedScreens(directory: $0, lang: lang) }
+        self.savedScreens = screens
+        viewsFeed = FeedSession(transport: api, client: client, lang: lang, openings: openings,
+            saved: screens, asksOfferFirst: true,
             reconcileActions: { epoch, isCurrent in
                 await sender.reconcilePending(dataEpoch: epoch, isCurrent: isCurrent)
                 if await isCurrent() { await sender.resumeDeliveries(dataEpoch: epoch) }
@@ -267,8 +292,10 @@ public actor Connection {
         let measured = measured
         let (events, observed) = AsyncStream<IrohCarrier.Event>.makeStream()
         await carrier.observe { observed.yield($0) }
+        let irohRoute = irohRoute
         carrierTask = Task {
             for await event in events {
+                if event.isDirect { irohRoute?.allowLocalDials() }
                 switch event {
                 case let .connected(route, after):
                     await viewsFeed.catchUp()
@@ -293,16 +320,29 @@ public actor Connection {
         }
     }
 
+    /// What the Mac sent goes from this device once it says it no longer accepts it.
+    private func followRevocation() {
+        guard let savedScreens else { return }
+        let monitor = monitor
+        savedScreensTask = Task {
+            for await _ in await monitor.refusals() { await savedScreens.erase() }
+        }
+    }
+
     public func deactivate() async {
         active = false
+        savedScreensTask?.cancel()
         movesTask?.cancel()
         carrierTask?.cancel()
         accountCheckTask?.cancel()
         await accountCheckTask?.value
         accountCheckTask = nil
+        let refused = await monitor.refused
         await monitor.stop()
         await viewActionSender.stop()
         await viewsFeed.stop()
+        // Closed before the task that follows its refusals got to it.
+        if refused { await savedScreens?.erase() } else { await savedScreens?.finish() }
         await operations.deactivate()
         measured.finish()
         await keepingMeasurements.value
