@@ -10,14 +10,16 @@
 //!   again, and the SDK hosts wait for it as they do across any exit on an error.
 use std::sync::{LockResult, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use crate::runtime_mutex::RuntimeMutex;
+use crate::runtime_mutex::{RuntimeMutex, RuntimeMutexGuard};
 
 /// EX_SOFTWARE: launchd's KeepAlive starts the job again.
 pub(crate) const AFTER_PANIC: i32 = 70;
 
 pub trait Poisonable {
     type Guard<'a> where Self: 'a;
+    #[track_caller]
     fn lock_or_recover(&self, what: &str) -> Self::Guard<'_>;
+    #[track_caller]
     fn lock_or_exit(&self, what: &str) -> Self::Guard<'_>;
 }
 
@@ -32,11 +34,13 @@ impl<T: ?Sized> Poisonable for Mutex<T> {
 }
 
 impl<T> Poisonable for RuntimeMutex<T> {
-    type Guard<'a> = MutexGuard<'a, T> where T: 'a;
-    fn lock_or_recover(&self, what: &str) -> MutexGuard<'_, T> {
+    type Guard<'a> = RuntimeMutexGuard<'a, T> where T: 'a;
+    #[track_caller]
+    fn lock_or_recover(&self, what: &str) -> RuntimeMutexGuard<'_, T> {
         self.lock().or_recover(what, || self.clear_poison())
     }
-    fn lock_or_exit(&self, what: &str) -> MutexGuard<'_, T> {
+    #[track_caller]
+    fn lock_or_exit(&self, what: &str) -> RuntimeMutexGuard<'_, T> {
         self.lock().or_exit(what)
     }
 }

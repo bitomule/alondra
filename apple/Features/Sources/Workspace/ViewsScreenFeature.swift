@@ -1,4 +1,5 @@
 // implements: spec-map-apps
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -53,6 +54,8 @@ public struct ViewsScreenFeature: Sendable {
 
     public enum Action {
         case appeared, disappeared, refresh
+        /// The first frame with the content is on screen.
+        case drawn
         case stale([String]), reset
         case loaded(ViewFetch), failed(String), missing
         case fetchContent(ContentRef), contentLoaded(String), contentFailed(String)
@@ -69,6 +72,7 @@ public struct ViewsScreenFeature: Sendable {
     }
 
     @Dependency(\.viewsClient) var viewsClient
+    @Dependency(\.screenOpenings) var openings
     @Dependency(\.continuousClock) var clock
     private enum CancelID: Hashable { case load, picker, specEdit(String) }
 
@@ -82,6 +86,9 @@ public struct ViewsScreenFeature: Sendable {
                 state.loading = true
                 state.error = nil
                 return load(state)
+            case .drawn:
+                openings.drawn(state.key)
+                return .none
             case .refresh:
                 state.loading = true
                 state.error = nil

@@ -4,6 +4,7 @@
 //! rule the user removes, leaving every other byte as it was.
 
 use alondra_engine_ports::Runtime;
+use alondra_engine_ports::journal::Journal;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::locks::Poisonable as _;
 use std::io::Write;
@@ -134,16 +135,36 @@ fn remember(domain: &dyn Runtime, cwd: Option<&str>, offered: &[String], task_id
 pub(crate) fn chosen_through_sdk(domain: &dyn Runtime, cwd: Option<&str>, rules: &[String], task_id: Option<&str>, interaction_id: &str) -> Result<()> {
     let Some(settings) = remember(domain, cwd, rules, task_id, interaction_id) else { return Ok(()) };
     add(&settings, &rules.iter().map(|rule| rules::settings_entry(rule)).collect::<Vec<_>>())?;
-    reconcile(domain);
+    let rows = domain.own_read().allowed_rules().unwrap_or_default();
+    let (_, changed) = checked(rows);
+    keep(&**domain.store().lock_or_exit("the domain store"), &changed);
     Ok(())
 }
 
 /// The rules Alondra added, each checked against its settings file: a pending rule the file has
 /// is active, one it still lacks after Claude Code's time to write it is missing, and an active
-/// rule the file no longer has was removed by hand.
+/// rule the file no longer has was removed by hand. A screen shows them, so what changed is stored
+/// only when no one writes; a later read finds it again.
 pub fn reconcile(domain: &dyn Runtime) -> Vec<AllowedRule> {
-    let store = domain.store().lock_or_exit("the domain store");
-    let mut rows = store.allowed_rules().unwrap_or_default();
+    let rows = domain.live_read().allowed_rules().unwrap_or_default();
+    let (rows, changed) = checked(rows);
+    if !changed.is_empty() && let Some(store) = domain.store().try_lock() {
+        keep(&**store, &changed);
+    }
+    rows
+}
+
+fn keep(store: &dyn Journal, changed: &[(i64, RuleState)]) {
+    for (id, state) in changed {
+        if let Err(error) = store.set_allowed_rule_state(*id, *state) {
+            log!("allow always: could not store that rule {id} is {state:?}: {error:#}");
+        }
+    }
+}
+
+/// The rules in the state their files say, and those whose state changed.
+fn checked(mut rows: Vec<AllowedRule>) -> (Vec<AllowedRule>, Vec<(i64, RuleState)>) {
+    let mut changed = Vec::new();
     let now = alondra_core::now_millis();
     let mut files: std::collections::BTreeMap<String, Option<Vec<String>>> = Default::default();
     for row in &mut rows {
@@ -159,11 +180,12 @@ pub fn reconcile(domain: &dyn Runtime) -> Vec<AllowedRule> {
             (RuleState::Active, false) => RuleState::Removed,
             (state, _) => state,
         };
-        if next != row.state && store.set_allowed_rule_state(row.id, next).is_ok() {
+        if next != row.state {
             row.state = next;
+            changed.push((row.id, next));
         }
     }
-    rows
+    (rows, changed)
 }
 
 /// Removes one rule Alondra added from its settings file. A rule the file no longer has counts as

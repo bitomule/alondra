@@ -1859,9 +1859,9 @@ impl DomainStore {
         let held = orchestrator_clock(&tx, i64::MAX)?;
         let cutoff = cutoff.min(held.saturating_sub(ORCHESTRATOR_MESSAGE_TTL_MS));
         let changed = tx.execute(
-            "UPDATE domain_outbox SET state='discarded' WHERE state IN('pending','retryable') AND message_id IN (
-                SELECT m.id FROM domain_messages m JOIN command_audit a ON a.revision=m.revision
-                WHERE m.recipient_kind='orchestrator' AND a.at<?1
+            "UPDATE domain_outbox SET state='discarded' WHERE state IN('pending','retryable') AND EXISTS (
+                SELECT 1 FROM domain_messages m JOIN command_audit a ON a.revision=m.revision
+                WHERE m.id=domain_outbox.message_id AND m.recipient_kind='orchestrator' AND a.at<?1
                 AND NOT EXISTS (SELECT 1 FROM domain_message_user_targets u WHERE u.message_id=m.id)
             )",
             [cutoff],

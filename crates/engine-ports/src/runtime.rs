@@ -39,8 +39,10 @@ pub trait Runtime: Any + Send + Sync + AsRuntime {
     /// The last committed state with its read index: both of the same revision.
     fn read(&self) -> Arc<ReadSnapshot>;
     /// A read of the committed journal that never waits for the writer: what is read through it is
-    /// one commit's state.
+    /// one commit's state. It is the screens' own: Alondra's work reads with [`own_read`](Self::own_read).
     fn live_read(&self) -> ReadTransaction<'_>;
+    /// The same for Alondra's own work, which never holds the read of the screens.
+    fn own_read(&self) -> ReadTransaction<'_>;
     /// The journal the runtime commits through, its launch queue among what it keeps.
     fn store(&self) -> &RuntimeMutex<Box<dyn Journal>>;
     /// Changes to the revision of every commit that changes the domain.
@@ -134,6 +136,9 @@ pub trait Runtime: Any + Send + Sync + AsRuntime {
     fn read_batch_outcomes(&self, bearer: &str, run: Option<&str>, list_runs: bool, after: &str, limit: usize) -> Result<serde_json::Value, DomainError>;
 
     fn metrics_inputs(&self, now: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs>;
+    /// `metrics_inputs` for a screen, which never waits for the writer: a task that ended while
+    /// others write is counted at a later read.
+    fn metrics_shown(&self, now: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs>;
 
     /// Prices what ended tasks spent and was not priced yet, with the prices of now.
     fn fix_estimates(&self) -> anyhow::Result<usize>;

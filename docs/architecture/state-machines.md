@@ -2833,6 +2833,11 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "SLOW"
+where = "crates/daemon-server/src/views/screen_times.rs"
+decides = "pace"
+triggers = "a screen that took this long leaves a line in the log with what it waited for; no state depends on it"
+[[timer]]
 name = "SERIES"
 where = "crates/engine-github/src/domain_verdicts.rs"
 decides = "pace"
@@ -5614,8 +5619,8 @@ machine = "M-SERVER-D1"
 name = "devices.json"
 writer = "crates/daemon-server/src/auth.rs"
 readers = ["crates/cli-report/src/report/private.rs", "crates/cli/src/service_pair.rs", "crates/alondrad/src/preflight.rs"]
-offline_writers = ["crates/cli/src/service_setup/recovery.rs"]
-offline_why = "service recovery rewrites it under the home lock while the daemon is stopped"
+offline_writers = ["crates/cli/src/service_setup/recovery.rs", "crates/daemon-server/src/service/scenario_phone.rs"]
+offline_why = "service recovery rewrites it under the home lock while the daemon is stopped; the scenarios' phone writes it in a home of its own before the daemon starts"
 machine = "M-SERVER-D1"
 [[file]]
 name = "direct-denied.json"
@@ -5638,6 +5643,10 @@ name = "domain-capabilities.json"
 writer = "crates/engine-kernel/src/domain_runtime/capabilities.rs"
 readers = ["crates/alondrad/src/preflight.rs", "crates/engine-sdk/src/domain_schedule_runner.rs"]
 machine = "M-ENGINE-20"
+[[file]]
+name = "iroh-relay.json"
+writer = "crates/daemon-server/src/iroh_terminals.rs"
+machine = "M-SERVER-D7"
 [[file]]
 name = "iroh-terminals.json"
 writer = "crates/daemon-server/src/iroh_terminals.rs"
@@ -5923,7 +5932,7 @@ start again until `domain.db` is edited by hand) · **Probability**: low · **Ov
   and, since #536, `reopen_requests_with_open_tasks` write `cleared = false`.
 - **Minimal sequence**: 1) a request is cleared while its last task is still ending; 2) the task ends with its pull
   request open; 3) the open-PR sweep runs `AdoptOpenPr`: in memory `closed = false`, `cleared = false`, the row stays;
-  4) the next full reload (routine, after each launch dequeue) reads it cleared and open and refuses it.
+  4) the next full reload (then routine, after each launch dequeue) reads it cleared and open and refuses it.
 - **Deterministic test and ablation**: the store test registers a PR, cancels the task, closes and clears its request,
   ends the node, adopts the PR and reopens the database. Ablation: drop the `DELETE` and the reload fails.
 
@@ -8145,7 +8154,7 @@ truth = ["derived"]
 ```toml state-machine
 id = "M-SERVER-D7"
 code = ["crates/daemon-server/src/iroh_terminals.rs::IrohTerminals", "crates/daemon-server/src/service/relay.rs::keep_device_iroh_nodes_bound"]
-truth = ["file:iroh-terminals.json"]
+truth = ["file:iroh-terminals.json", "file:iroh-relay.json"]
 ```
 
 - **Kind**: implicit. **Defined in**: `crates/daemon-server/src/iroh_terminals.rs::Hello`; `crates/daemon-server/src/service.rs::has_relay`; `crates/daemon-server/src/service/relay.rs::keep_iroh_endpoint_bound`.
@@ -8154,7 +8163,9 @@ truth = ["file:iroh-terminals.json"]
   bindings already made on the relay are in memory (`relay.devices_bound`, the whole hello sent per device for the
   current epoch), as is whether the relay's last bootstrap announced `iroh_node_proof` (`relay.iroh_node_proof`,
   false until a bootstrap says so). Pruned on read (`hellos(keep)`) to the still-approved devices. Every
-  iroh stream goes through `handle_direct`, which checks the approval again.
+  iroh stream goes through `handle_direct`, which checks the approval again. `iroh-relay.json` holds the URL of the iroh
+  relay the last bootstrap named: the next start uses it before the relay answers, and a bootstrap that names another
+  one, or none, replaces or deletes it.
 - **Transitions**: `record` rewrites a device's hello when its node changes or it brings its first `node_proof`; a
   later hello without one keeps the proof held. The proof goes to the relay only while it announces it reads it, so
   a change of node, of proof or of that announcement binds the device again in the same epoch.

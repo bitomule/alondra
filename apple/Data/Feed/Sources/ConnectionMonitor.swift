@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraTransport
 import Foundation
@@ -102,11 +103,12 @@ public struct MonitoredOperations: OperationAPI {
     let inner: any OperationAPI
     let monitor: ConnectionMonitor
     let route: @Sendable () async -> ConnectionRoute
-    let record: @Sendable (RequestObservation) async -> Void
+    /// Not async, so that no answer waits for its measurement to be kept.
+    let record: @Sendable (RequestObservation) -> Void
     let stopwatch: Stopwatch
 
     public init(_ inner: any OperationAPI, monitor: ConnectionMonitor, route: @escaping @Sendable () async -> ConnectionRoute,
-                record: @escaping @Sendable (RequestObservation) async -> Void = { _ in },
+                record: @escaping @Sendable (RequestObservation) -> Void = { _ in },
                 stopwatch: @escaping Stopwatch = MonitoredOperations.continuousStopwatch) {
         self.inner = inner
         self.monitor = monitor
@@ -174,10 +176,11 @@ public struct MonitoredOperations: OperationAPI {
             if unanswered(result) {
                 let observation = measured(nil, .unanswered)
                 await monitor.handle(.failed(.macNotAnswering, ticket: ticket))
-                await record(observation)
+                record(observation)
             } else if !silent(result) {
                 let observation = measured(nil, .ok)
                 let route = await route()
+                RequestTrace.current?.route = route
                 await monitor.handle(.answered(route))
                 var answered = observation
                 answered.route = route
@@ -186,14 +189,14 @@ public struct MonitoredOperations: OperationAPI {
                     answered.status = code
                     answered.reason = reason(result)
                 }
-                await record(answered)
+                record(answered)
             }
             return result
         } catch {
             let cancelled = error is CancellationError || Task.isCancelled
             let observation = measured(nil, cancelled ? .cancelled : .failed, error: RequestObservation.label(error))
             if !cancelled { await monitor.failed(error, ticket: ticket) }
-            await record(observation)
+            record(observation)
             throw error
         }
     }

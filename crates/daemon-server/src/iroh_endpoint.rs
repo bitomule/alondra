@@ -374,7 +374,9 @@ async fn hello(
         service.iroh_hello_proven(&hello.device_id, &hello.signature, endpoint.as_bytes()).map(|standing| (hello, standing))
     });
     let Some((hello, standing)) = proven else {
-        reply(&mut send, &json!({"error": "unauthorized"})).await;
+        if reply(&mut send, &json!({"error": "unauthorized"})).await {
+            admission.limits.delivered(&mut send).await;
+        }
         return Err(close::UNAUTHORIZED);
     };
     service.remember_iroh_hello(
@@ -391,11 +393,10 @@ async fn hello(
     Ok(Admitted { device_id: hello.device_id, standing, _slot: slot })
 }
 
-async fn reply(send: &mut SendStream, body: &serde_json::Value) {
-    if send.write_all(body.to_string().as_bytes()).await.is_ok() {
-        let _ = send.finish();
-        let _ = send.stopped().await;
-    }
+/// Hands the answer to the network, which sends it again until it arrives. Closing the connection
+/// drops what has not: only an answer that is followed by a close waits for its delivery.
+async fn reply(send: &mut SendStream, body: &serde_json::Value) -> bool {
+    send.write_all(body.to_string().as_bytes()).await.is_ok() && send.finish().is_ok()
 }
 
 /// Answers one envelope. An answer that tells the device it is no longer approved here is
@@ -491,8 +492,9 @@ fn refusal_with(code: &str, detail: Option<String>, extra: serde_json::Value) ->
     body.to_string().into_bytes()
 }
 
-/// Keeps the endpoint on the configured iroh relay, or on the one the Alondra relay announces.
-async fn follow_relay(endpoint: Endpoint, service: Arc<Service>, config: IrohConfig) {
+/// Keeps the endpoint on the configured iroh relay, or on the one the Alondra relay announces: at a
+/// start, the one it announced to the last run until it answers.
+pub(crate) async fn follow_relay(endpoint: Endpoint, service: Arc<Service>, config: IrohConfig) {
     let fixed = match config.fixed_relay() {
         Ok(fixed) => fixed,
         Err(error) => return log!("iroh relay not used: {error:#}"),
@@ -501,19 +503,19 @@ async fn follow_relay(endpoint: Endpoint, service: Arc<Service>, config: IrohCon
         return;
     }
     if let Some(url) = fixed {
-        return use_relay(&endpoint, &service, None, url).await;
+        return use_relay(&endpoint, &service, None, Some(url)).await;
     }
     let mut announced = service.iroh_relay_announced();
     let mut current: Option<RelayUrl> = None;
     loop {
         let next = announced.borrow_and_update().clone();
-        match next.as_deref().map(relay_url) {
-            Some(Ok(url)) if current.as_ref() != Some(&url) => {
-                use_relay(&endpoint, &service, current.take(), url.clone()).await;
-                current = Some(url);
+        match next.as_deref().map(relay_url).transpose() {
+            Ok(named) if named != current => {
+                use_relay(&endpoint, &service, current.take(), named.clone()).await;
+                current = named;
             }
-            Some(Err(error)) => log!("announced iroh relay not used: {error:#}"),
-            _ => {}
+            Ok(_) => {}
+            Err(error) => log!("announced iroh relay not used: {error:#}"),
         }
         if announced.changed().await.is_err() {
             return;
@@ -521,14 +523,17 @@ async fn follow_relay(endpoint: Endpoint, service: Arc<Service>, config: IrohCon
     }
 }
 
-async fn use_relay(endpoint: &Endpoint, service: &Service, previous: Option<RelayUrl>, url: RelayUrl) {
+async fn use_relay(endpoint: &Endpoint, service: &Service, previous: Option<RelayUrl>, named: Option<RelayUrl>) {
     if let Some(previous) = previous {
         endpoint.remove_relay(&previous).await;
     }
-    log!("iroh endpoint uses relay {url}");
-    update(|status| status.relay = Some(url.to_string()));
-    service.set_iroh_dial(|dial| dial.relay = Some(url.to_string()));
-    endpoint.insert_relay(url.clone(), Arc::new(RelayConfig::from(url))).await;
+    let shown = named.as_ref().map(ToString::to_string);
+    log!("iroh endpoint uses {}", shown.as_ref().map_or_else(|| "no relay".to_owned(), |url| format!("relay {url}")));
+    update(|status| status.relay = shown.clone());
+    service.set_iroh_dial(|dial| dial.relay = shown);
+    if let Some(url) = named {
+        endpoint.insert_relay(url.clone(), Arc::new(RelayConfig::from(url))).await;
+    }
 }
 
 /// Keeps the direct addresses devices are told to dial this endpoint at up to date.
