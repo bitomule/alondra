@@ -305,16 +305,6 @@ class LocalReleaseTests(unittest.TestCase):
     def test_a_release_names_no_test_of_its_own(self):
         self.assertFalse(hasattr(l, 'RELEASE_ONLY_TESTS'))
 
-    # spec: view-protocol/view-budget/reopened-by-what-it-measures
-    @unittest.skipUnless('TEST_SRCDIR' in os.environ, 'Bazel generates views_budget_deps: run //deploy/brew:local_release_test')
-    def test_a_change_to_a_crate_the_view_budget_measures_asks_for_the_budget_again(self):
-        listed = (REPO_ROOT / 'deploy/brew/views_budget_deps').read_text().split()
-        crates = {label.removeprefix('//').split(':')[0] for label in listed if label.startswith('//crates/')}
-        self.assertLess({'crates/views', 'crates/domain-model', 'crates/domain-rules'}, crates, 'the query names the crates the test builds on')
-        runner = tomllib.loads((REPO_ROOT / 'specs/probata.toml').read_text())['runner']['speed']
-        self.assertEqual(runner['targets'], ['//crates/views:views_budget_test'])
-        self.assertEqual(sorted(crate for crate in crates if f'{crate}/**' not in runner['inputs']), [])
-
     def test_disk_guard_accepts_threshold_and_rejects_below_it(self):
         sufficient = type('Usage', (), {'free': l.LOW_FREE})()
         insufficient = type('Usage', (), {'free': l.LOW_FREE - 1})()

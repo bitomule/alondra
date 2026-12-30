@@ -33,6 +33,9 @@ host refuses. Below, "the list" is what the first column gives and "the run" the
 - One full validation per delivery: iterate on the targets of the crates you change, then do
   the run (no component) once, right before delivering. Only a later code change reopens it;
   a prose or comment edit does not.
+- The run does not compile the apps nor measure the views. Before delivering a change to code, also
+  run `make mac-checks` once (with `run_command` for an agent Alondra runs), and again only if the code
+  changes after it; a change of documentation only does not need it.
 - Rebase only when it is needed: the delivery comes back for a conflict, or once right before that
   full validation. Never on every move of `main`. After a rebase, `bazelisk build` the crates you
   change first (it shows in seconds what new code on `main` broke), then validate once.
