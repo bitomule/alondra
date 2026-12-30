@@ -100,12 +100,6 @@
               "text": "Review the result",
               "truncated": false,
               "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Guardado en `<scenario>/home/files/results/t2/d2.md`",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
         },

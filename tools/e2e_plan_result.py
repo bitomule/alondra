@@ -168,7 +168,7 @@ def main():
         labels = [action["label"] for action in actions]
         assert labels[:1] == ["Aprobar"] and "Solo archivar" not in labels and "Aceptar" not in labels, labels
         view = json.dumps(phone.view(f"card:{card}"), ensure_ascii=False)
-        assert "Informe" in view and "Guardado en" in view and "Guardar la huella de cada foto" in view, view
+        assert "Informe" in view and "Guardado en" not in view and "Guardar la huella de cada foto" in view, view
         with open(os.path.join(args.captures, "card-plan-result-es.json"), "w") as file:
             file.write(view)
         print(f"ok: the card shows the plan with its report beside it, and offers {labels}", file=sys.stderr, flush=True)

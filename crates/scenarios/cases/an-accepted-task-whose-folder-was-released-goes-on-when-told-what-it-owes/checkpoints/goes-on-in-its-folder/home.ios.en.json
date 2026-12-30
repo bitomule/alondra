@@ -100,12 +100,6 @@
               "text": "Review the result",
               "truncated": false,
               "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Kept in `<scenario>/home/files/results/t1/d1.md`",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
         },

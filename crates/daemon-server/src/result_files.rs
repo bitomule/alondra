@@ -1,14 +1,14 @@
 // implements: delivery-card
 //! A report or plan a node delivers outlives its session: the session's folders, its temporary
 //! one included, go when the task closes, so the whole final result is kept in Alondra's files
-//! folder and its card says where.
+//! folder and its card records where.
 use alondra_domain_model::{Command, DeliveryTarget, DomainError};
 use std::path::{Path, PathBuf};
 
 const RESULTS: &str = "files/results";
 
 /// Keeps the whole final result of a delivery without a pull request (its report, the files it
-/// cites and its plan) and names the copy on its card. Returns the file it wrote, to remove if
+/// cites and its plan) and records the copy on its card. Returns the file it wrote, to remove if
 /// the delivery is refused.
 pub fn keep(home: &Path, command: &mut Command, implementers: Option<Vec<alondra_domain_model::OwnDecision>>) -> Result<Option<PathBuf>, DomainError> {
     let Command::PresentResult { task_id, interaction_id, body, targets, is_final: true, nothing_to_review: false, card, .. } = command else {
@@ -85,7 +85,7 @@ mod tests {
         assert!(kept.starts_with("Full report below."), "no title is injected into the content: {kept}");
         assert!(kept.contains("1. Index the library"), "the cited file's content survives: {kept}");
         assert!(kept.contains("- [ ] Index the library in the background"), "the plan survives: {kept}");
-        assert_eq!(kept_at(&command), Some(written.display().to_string()), "the card says where it is kept");
+        assert_eq!(kept_at(&command), Some(written.display().to_string()), "the card records where it is kept");
     }
 
     #[test]

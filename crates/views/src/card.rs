@@ -2763,7 +2763,6 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
     let content = shown.as_deref().filter(|content| !without_included_files(&content.body).trim().is_empty());
     if reviewed_revision(interaction).is_some() {
         out.extend(content.map(|content| markdown(short_commits(without_included_files(&content.body)))));
-        out.extend(kept_at(interaction, lang));
         return out;
     }
     if let Some(content) = spec_change_card(interaction, domain, lang).and_then(|card| card.content) {
@@ -2855,7 +2854,6 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         }
         if proposed_plan(interaction).is_some() {
             out.push(commentable_markdown(short_commits(body)));
-            out.extend(kept_at(interaction, lang));
             return out;
         }
         out.push(markdown(match content.kind {
@@ -2864,7 +2862,6 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
             _ => short_commits(body),
         }));
     }
-    out.extend(kept_at(interaction, lang));
     if domain.holds.get(&interaction.id) == Some(&Hold::Permission) {
         if let Some(line) = interaction.card.allow_for_task.as_ref().and_then(|offer| super::allow_for_task::refusal(offer, lang)) {
             out.push(markdown(line));
@@ -2966,12 +2963,6 @@ fn documents_section(item: &InboxItem, context: &RenderContext<'_>) -> Option<su
         Some(t!(context.lang, "Documents", "Documentos").into()),
         vec![Item::Facts(Facts { items })],
     ))
-}
-
-/// Where Alondra keeps the whole result, which outlives the node's session.
-fn kept_at(interaction: &Interaction, lang: Lang) -> Option<Item> {
-    let path = interaction.card.kept_at.as_deref()?;
-    Some(markdown(format!("{} `{path}`", t!(lang, "Kept in", "Guardado en"))))
 }
 
 fn live_pr<'a>(pr: &PullRequest, context: &'a RenderContext<'_>) -> Option<&'a super::LivePullRequest> {

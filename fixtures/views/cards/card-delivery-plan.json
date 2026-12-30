@@ -151,12 +151,6 @@
           "text": "# Index the whole library\n\n- [ ] Store each photo's feature print in Core Data, next to what users have today\n- [ ] Index changes in the background with the library's change history\n- [ ] Show indexing progress on the home screen",
           "truncated": false,
           "commentable": true
-        },
-        {
-          "type": "markdown",
-          "text": "Kept in `/Users/me/.alondra/files/results/t-1/result-1.md`",
-          "truncated": false,
-          "commentable": false
         }
       ]
     },

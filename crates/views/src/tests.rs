@@ -8200,7 +8200,7 @@ fn a_result_that_proposes_a_plan_is_a_plan_card_with_its_report_as_a_document() 
     assert_eq!(document_links(&view), ["document:result-1.report"]);
     let report = serde_json::to_string(&render(&state, &live, Client::Tui, Lang::Es, "document:result-1.report", "")).unwrap();
     assert!(report.contains("keeps a 360 px copy") && report.contains("Informe"), "{report}");
-    assert!(text.contains("Guardado en `/Users/me/.alondra/files/results/t-1/result-1.md`"), "{text}");
+    assert!(!text.contains("Guardado en"), "the card never names where its copy is kept: {text}");
 }
 
 #[test]
