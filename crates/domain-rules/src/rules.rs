@@ -731,16 +731,24 @@ pub(crate) fn notify(
     Ok(())
 }
 /// A node that waited on other Tasks goes on by itself once they are done: nobody has to
-/// tell it, and it is told once, by the command that ended the wait. `told` was already told
-/// what changed by the command itself.
+/// tell it, and it is told once, by the command that ended the wait, or by the one that gives it
+/// back its delivery when the wait ended while that delivery needed nothing of it: an accepted
+/// delivery waits for its merge in the same state as a task that waits for others. `told` was
+/// already told what changed by the command itself.
 pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainState, told: Option<&TaskId>, effects: &mut Vec<DomainEffect>) {
     let revision = domain.revision + 1;
     let mut restamped = vec![];
     let mut notified = vec![];
+    let mut to_tell_later = vec![];
     // Only a task that waited before the command can resume.
     for b in before.unsettled_tasks().filter(|b| b.state == TaskState::WaitingDependency) {
         let Some(t) = domain.tasks.get(&b.id) else { continue };
         if told == Some(&t.id) || (t.dependencies.is_empty() && untold_waits(t).next().is_none()) {
+            continue;
+        }
+        let waited = before.unmet_dependency_ids(b);
+        let waited_for_others = !waited.is_empty() || before.has_work_before_delivery(b) || before.works_after_merge(b);
+        if !waited_for_others && t.ended_task_waits.values().all(|ended| ended.told) {
             continue;
         }
         let landed = landed_dependencies(domain, t);
@@ -755,10 +763,19 @@ pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainStat
             _ if matches!(t.state, TaskState::Running | TaskState::NeedsYou) && t.final_presentation.as_ref()
                 .is_none_or(|p| domain.interactions.get(p).is_some_and(|p| domain.handed_back(p).is_some())) =>
                 dependencies_done_notice(&landed, domain.branch_update),
-            _ => continue,
+            _ => {
+                if t.started && domain.unmet_dependency_ids(t).is_empty() {
+                    to_tell_later.extend(waited.into_iter().filter(|id| t.dependencies.contains(*id))
+                        .filter_map(|id| Some((t.id.clone(), id.clone(), task_wait_result(domain, domain.tasks.get(id)?)))));
+                }
+                continue;
+            }
         };
         let _ = notify(domain, &t.id, None, &message, effects);
         notified.push(t.id.clone());
+    }
+    for (id, waited, ended) in to_tell_later {
+        domain.tasks.get_mut(&id).unwrap().ended_task_waits.entry(waited).or_insert(ended);
     }
     for id in restamped {
         if let Some(work) = domain.tasks.get_mut(&id).and_then(|t| t.wrap_up.post_merge_work.as_mut()) {
