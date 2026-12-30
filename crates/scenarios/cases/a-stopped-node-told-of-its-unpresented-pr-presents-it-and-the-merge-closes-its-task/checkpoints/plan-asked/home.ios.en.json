@@ -111,26 +111,6 @@
               "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Task",
-                  "link": {
-                    "key": "task:t1",
-                    "kind": "view"
-                  },
-                  "value": "Move the GitHub client behind a port"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Context"
         }
       ],
       "status": {
