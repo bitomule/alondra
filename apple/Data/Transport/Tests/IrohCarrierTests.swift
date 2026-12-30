@@ -274,11 +274,12 @@ private struct Fixture {
     let session: DirectSession
     let events = Events()
     let prepared = Counter()
+    let lookups = Counter()
     let time = ManualTime()
 
     let journal: EnvelopeJournal?
 
-    init(address: Bool = true, journal: EnvelopeJournal? = nil, quickSlack: Duration = .seconds(8),
+    init(address: Bool = true, lookupAnswers: Bool = true, known: IrohMacAddress? = nil, journal: EnvelopeJournal? = nil, quickSlack: Duration = .seconds(8),
          lingerAfterUse: Duration = .seconds(60), retryDelays: [Duration] = [.milliseconds(10)],
          dialTimeout: Duration = .seconds(10), attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)],
          silenceLimit: Duration = .seconds(30), connectWait: Duration = .seconds(5)) async throws {
@@ -287,9 +288,12 @@ private struct Fixture {
         dialer = FakeDialer(mac: mac, time: time)
         let macEndpoint = await mac.endpoint.endpointIDHex
         let relay = URL(string: "https://iroh.example.com")
-        let prepared = prepared
+        let prepared = prepared, lookups = lookups
         carrier = IrohCarrier(dialer: dialer, macID: "mac-1", deviceID: "phone-1", signing: mac.device,
+            known: { known },
             address: {
+                lookups.increment()
+                if !lookupAnswers { try? await Task.sleep(for: .seconds(600)) }
                 time.pass(.milliseconds(20))
                 return address ? IrohMacAddress(endpointID: macEndpoint, relay: relay) : nil
             },
@@ -595,6 +599,41 @@ struct IrohCarrierTests {
         await f.carrier.start()
         try await waitUntil { await f.carrier.isConnected }
         #expect(f.dialer.rebinds == 1)
+    }
+
+    private static func knownAddress() throws -> IrohMacAddress {
+        try #require(IrohMacAddress(endpointID: IrohIdentity(seed: Data(repeating: 3, count: 32)).endpointIDHex,
+                                    relay: URL(string: "https://iroh.example.com"), directAddresses: ["192.0.2.7:4433"]))
+    }
+
+    // spec: phone-connection/launch/at-home-the-phone-connects-without-the-relay
+    @Test func aMacWhoseAddressIsKnownIsDialedWithoutLookingItUp() async throws {
+        let f = try await Fixture(known: Self.knownAddress())
+        await f.carrier.start()
+        #expect(try await f.session.perform(f.read()) == answered)
+        #expect(f.dialer.dials == 1)
+        #expect(f.lookups.value == 0)
+        #expect(f.prepared.value == 0)
+    }
+
+    // spec: phone-connection/launch/at-home-the-phone-connects-without-the-relay
+    @Test func aLookupThatNeverAnswersDoesNotStopTheKnownAddressFromBeingDialedAgain() async throws {
+        let f = try await Fixture(lookupAnswers: false, known: Self.knownAddress(), attemptTimeouts: [.milliseconds(50), .milliseconds(50)])
+        f.dialer.failFor(1)
+        await f.carrier.start()
+        try await waitUntil { await f.carrier.isConnected }
+        #expect(await f.carrier.isConnected)
+        #expect(f.lookups.value == 1)
+        #expect(f.dialer.dials == 1)
+    }
+
+    @Test func aKnownAddressThatNoLongerAnswersIsLookedUpAgain() async throws {
+        let f = try await Fixture(known: Self.knownAddress())
+        f.dialer.failFor(1)
+        await f.carrier.start()
+        try await waitUntil { await f.carrier.isConnected }
+        #expect(f.lookups.value == 1)
+        #expect(f.prepared.value == 1)
     }
 
     // spec: phone-connection/connect/network-change-replaces-the-attempt

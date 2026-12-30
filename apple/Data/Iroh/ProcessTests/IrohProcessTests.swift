@@ -52,6 +52,22 @@ struct IrohProcessTests {
         await carrier.shutdown()
     }
 
+    // spec: phone-connection/launch/at-home-the-phone-connects-without-the-relay
+    @Test func aKnownAddressReachesTheMacWhileTheRelayAndTheLookupNeverAnswer() async throws {
+        let server = try IrohFixtureServer()
+        defer { server.stop() }
+        let ready = try await server.next()
+        let deadRelay = try #require(URL(string: "https://127.0.0.1:9"))
+        let (session, carrier, connection) = try await Self.session(deviceID: "phone-1", seed: 33, ready: ready, knownBehind: deadRelay)
+        await carrier.start()
+        await connection.established()
+
+        let read = try APIRequest(endpoint: Endpoint<Data>.data(.get, path: ["capabilities"]), operationID: "read")
+        guard case .completed(200, _) = try await session.perform(read) else { Issue.record("no answer"); return }
+        #expect(await carrier.route == .direct)
+        await carrier.shutdown()
+    }
+
     @Test func aDeviceThisMacNeverPairedIsRefusedAtTheHello() async throws {
         let server = try IrohFixtureServer()
         defer { server.stop() }
@@ -77,15 +93,22 @@ struct IrohProcessTests {
         }
     }
 
-    private static func session(deviceID: String, seed: UInt8, ready: IrohFixtureServer.Event) async throws -> (DirectSession, IrohCarrier, Connection) {
+    private static func session(deviceID: String, seed: UInt8, ready: IrohFixtureServer.Event,
+                                knownBehind relay: URL? = nil) async throws -> (DirectSession, IrohCarrier, Connection) {
         let signing = try P256.Signing.PrivateKey(rawRepresentation: Data(repeating: seed, count: 32))
         let agreement = try P256.KeyAgreement.PrivateKey(rawRepresentation: Data(repeating: seed + 1, count: 32))
         let endpoint = try #require(ready.endpoint)
         let socket = try #require(ready.address)
-        let address = try #require(IrohMacAddress(endpointID: endpoint, relay: nil, directAddresses: [socket]))
+        let address = try #require(IrohMacAddress(endpointID: endpoint, relay: relay, directAddresses: [socket]))
+        let isKnown = relay != nil
         let carrier = IrohCarrier(
             dialer: IrohEndpointDialer(identity: IrohIdentity(pairingSigning: signing, macID: "mac-1")),
-            macID: "mac-1", deviceID: deviceID, signing: signing, address: { address }, connectWait: .seconds(10),
+            macID: "mac-1", deviceID: deviceID, signing: signing,
+            known: { isKnown ? address : nil }, address: {
+                guard isKnown else { return address }
+                try? await Task.sleep(for: .seconds(600))
+                return nil
+            }, connectWait: .seconds(10),
             retryDelays: [.milliseconds(100)])
         let (events, observer) = AsyncStream.makeStream(of: IrohCarrier.Event.self)
         await carrier.observe { observer.yield($0) }

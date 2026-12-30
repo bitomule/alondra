@@ -66,8 +66,8 @@ public struct TriageFeature: Sendable {
             let waiting = Dictionary(zip(ids, waits), uniquingKeysWith: { first, _ in first })
             return orderedIDs.filter { waiting[$0] != "read" }.count
         }
-        /// Nil until the first queue arrives, so a fresh launch keeps the number a push set.
-        public var iconBadge: Int? { screen.document == nil ? nil : badge }
+        /// Nil until the Mac's first queue arrives, so a fresh launch keeps the number a push set.
+        public var iconBadge: Int? { screen.document == nil || screen.document?.savedAt != nil ? nil : badge }
         public var queueTitle: String? { screen.document?.sections.first { $0.id == "queue" }?.title }
         /// The header sentence the Mac writes, recounted for the cards the person just hid while its queue
         /// still lists them: it drops with the card, and once the Mac's view agrees nothing is subtracted twice.

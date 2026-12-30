@@ -1,4 +1,5 @@
 // implements: phone-connection
+// implements: phone-connection/launch
 // implements: phone-connection/measurements
 import AlondraContract
 import AlondraFeed
@@ -255,6 +256,10 @@ public struct AppFeature: Sendable {
     /// The Mac said everything was current after the connection came back, and the queue drawn is
     /// the one it spoke of: until both hold, a card it already settled may still be on screen.
     private static func settleSavedData(_ state: inout State) {
+        if state.savedSince == nil, let savedAt = state.triage.screen.document?.savedAt {
+            state.savedSince = savedAt
+            state.disconnectedAt = savedAt
+        }
         guard state.connection.isConnected, !state.triage.newerQueueWaiting, let confirmation = state.confirmation,
               let disconnectedAt = state.disconnectedAt, confirmation.at > disconnectedAt else { return }
         let drawn = state.triage.screen.document?.version

@@ -36,6 +36,18 @@ final class FixtureContractTests: XCTestCase {
         }
     }
 
+    /// The phone keeps the last views it had as this same JSON and opens with them.
+    // spec: phone-connection/launch/the-app-opens-with-its-saved-screens
+    func testEveryViewIsTheSameAfterBeingSavedAndReadBack() throws {
+        for url in try fixtureURLs() {
+            var document = try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: url))
+            let saved = try ContractCodec.encode(document)
+            XCTAssertEqual(try ContractCodec.decode(ViewDocument.self, from: saved), document, url.lastPathComponent)
+            document.savedAt = Date(timeIntervalSince1970: 100)
+            XCTAssertNil(try ContractCodec.decode(ViewDocument.self, from: ContractCodec.encode(document)).savedAt, "never part of the wire")
+        }
+    }
+
     /// A button that asks before it acts, such as Approve with requested changes still unsent: its
     /// words say what waits, over the choices.
     private func asksFirst(_ action: AlondraContract.Action) -> Bool { action.presentation == .menu && !action.options.isEmpty }
