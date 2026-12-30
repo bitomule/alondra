@@ -498,12 +498,17 @@ fn image_cells(buffer: &ratatui::buffer::Buffer) -> Vec<ratatui::layout::Rect> {
 /// Rows enough for the reader to show a delivery's eight captures, each up to 20 rows, one under the other.
 const READER_TALL: u16 = 200;
 
-/// The card of a final delivery whose pull request is open, opened in the reader of a terminal with the Kitty
-/// protocol, with its eight captures downloaded: each capture is drawn on the cells the TUI gave it, as the
-/// terminal draws Kitty graphics, and the page beside it holds the image files.
+/// The card of a final delivery whose pull request is open, with its eight captures.
 fn delivery_captures_pages(lang: crate::i18n::Lang, out: &std::path::Path) -> [(&'static str, String); 2] {
     let suffix = if lang == crate::i18n::Lang::Es { "-es" } else { "" };
     let view: alondra_views::View = serde_json::from_value(view_fixture(&format!("card-pr-captures{suffix}-tui.json"))).unwrap();
+    pages_with_images(view, lang, "delivery-captures", READER_TALL, out)
+}
+
+/// A card opened in the reader of a terminal with the Kitty protocol, with the images it attaches downloaded from
+/// `folder`: each is drawn on the cells the TUI gave it, as the terminal draws Kitty graphics, and the page beside
+/// it holds the image files.
+pub(super) fn pages_with_images(view: alondra_views::View, lang: crate::i18n::Lang, folder: &str, height: u16, out: &std::path::Path) -> [(&'static str, String); 2] {
     let attachments: Vec<(String, String)> = view.sections.iter().flat_map(|section| &section.items)
         .filter_map(|item| match item { alondra_views::Item::Card(card) => Some(card), _ => None })
         .flat_map(|card| card.attachments.iter().map(|attachment| (attachment.name.clone(), attachment.fetch.clone())))
@@ -511,10 +516,10 @@ fn delivery_captures_pages(lang: crate::i18n::Lang, out: &std::path::Path) -> [(
     let mut app = super::screens::card_screen(view, lang);
     app.pictures.picker.as_mut().unwrap().set_protocol_type(ratatui_image::picker::ProtocolType::Kitty);
     app.open_reader();
-    let backend = ratatui::backend::TestBackend::new(WIDTH, READER_TALL);
+    let backend = ratatui::backend::TestBackend::new(WIDTH, height);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
-    let source = super::parity::views_fixtures("delivery-captures");
+    let source = super::parity::views_fixtures(folder);
     for (name, route) in &attachments {
         let load = app.pictures.loader();
         app.on_msg(Msg::File { route: route.clone(), result: Ok(load(std::fs::read(source.join(name)).unwrap())) });
@@ -523,7 +528,7 @@ fn delivery_captures_pages(lang: crate::i18n::Lang, out: &std::path::Path) -> [(
     terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
     let buffer = terminal.backend().buffer().clone();
     let cells = image_cells(&buffer);
-    assert_eq!(cells.len(), attachments.len(), "every capture is drawn whole in the reader");
+    assert_eq!(cells.len(), attachments.len(), "every image is drawn whole in the reader");
     let overlay: String = cells.iter().zip(&attachments).map(|(rect, (name, _))| format!(
         "<img src=\"{name}\" style=\"left:calc(12px + {}ch);top:calc(12px + {}em);width:{}ch;height:{}em\">",
         rect.x, f32::from(rect.y) * 1.25, rect.width, f32::from(rect.height) * 1.25,

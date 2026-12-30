@@ -1,4 +1,5 @@
 // implements: delivery-card/captures
+// implements: design-choices/a-question-with-several-designs-reads-well-in-every-app
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -158,16 +159,42 @@ final class SpecSheetSnapshotTests: XCTestCase {
         }
     }
 
-    /// The captures as the app keeps them once downloaded: one file per digest in a folder the test removes.
-    private func capturesDownloaded(_ document: ViewDocument) throws -> CardAttachmentFiles {
-        let source = try Fixtures.directory().deletingLastPathComponent().appendingPathComponent("delivery-captures")
+    /// A question with three designs of a screen, in Spanish: as it opens on the phone, and whole. It writes pictures
+    /// and checks nothing: it runs only with `CARD_GALLERY=1`, and `tools/card_gallery.py` joins them.
+    func test_designsGallery() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
+        let outputs = try XCTUnwrap(environment["TEST_UNDECLARED_OUTPUTS_DIR"])
+        ScreenStores.pinTime()
+        let document = try Fixtures.designs("ios")
+        let files = try capturesDownloaded(document, from: "design-choices", count: 3)
+        for (index, (name, height)) in [("al-abrir", CGFloat(852)), ("entera", 1400)].enumerated() {
+            for variant in [SnapshotVariant.light, .dark] {
+                let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: variant.style), UITraitCollection(displayScale: 2)])
+                let view = screen(variant, language: .spanish) {
+                    ScreenFrame(height: height) { CardDetailView(store: ScreenStores.cardDetail(document)) }
+                        .environment(\.cardAttachmentFiles, files)
+                }
+                let strategy = Snapshotting<UIImage, UIImage>.image(scale: 2)
+                    .pullback { (view: AnyView) in MainActor.assumeIsolated { drawInKeyWindow(view, size: nil, traits: traits, placed: untilTheImagesDraw) } }
+                _ = verifySnapshot(
+                    of: view, as: strategy, named: String(format: "es-%@-%02d-%@", variant.suffix, index, name),
+                    record: .all, snapshotDirectory: "\(outputs)/design-choices/ios", testName: "card"
+                )
+            }
+        }
+    }
+
+    /// The images as the app keeps them once downloaded: one file per digest in a folder the test removes.
+    private func capturesDownloaded(_ document: ViewDocument, from name: String = "delivery-captures", count: Int = 8) throws -> CardAttachmentFiles {
+        let source = try Fixtures.directory().deletingLastPathComponent().appendingPathComponent(name)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("delivery-captures-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let attachments = document.sections.flatMap(\.items).flatMap { item -> [Attachment] in
             if case .card(let card) = item { card.attachments } else { [] }
         }
-        XCTAssertEqual(attachments.count, 8)
+        XCTAssertEqual(attachments.count, count)
         for attachment in attachments {
             let digest = try XCTUnwrap(attachment.digest)
             try FileManager.default.copyItem(at: source.appendingPathComponent(attachment.name), to: folder.appendingPathComponent("\(digest).png"))

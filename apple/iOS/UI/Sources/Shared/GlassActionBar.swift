@@ -29,7 +29,7 @@ struct GlassBarRow<Primary: View, Secondary: View, Accessory: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
+            ButtonRow {
                 primary
                 secondary
                 accessory(false)
@@ -37,7 +37,7 @@ struct GlassBarRow<Primary: View, Secondary: View, Accessory: View>: View {
             .lineLimit(1)
             VStack(spacing: 10) {
                 primary
-                HStack(spacing: 10) {
+                ButtonRow {
                     secondary
                     accessory(false)
                 }
@@ -53,7 +53,7 @@ struct GlassBarRow<Primary: View, Secondary: View, Accessory: View>: View {
 }
 
 /// A bar button's label: it drops its symbol before its words when the row runs short, and
-/// stretches so the buttons sharing a row split it evenly.
+/// stretches to the width its row gives it.
 struct GlassBarLabel: View {
     let title: String
     let systemImage: String?

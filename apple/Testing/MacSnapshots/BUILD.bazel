@@ -74,6 +74,7 @@ SUITES = [
             "//fixtures/views:card_catalog",
             "//fixtures/views:cards",
             "//fixtures/views:delivery_captures",
+            "//fixtures/views:design_choices",
             "//fixtures/views:metrics",
             "//fixtures/views:newer_daemon",
             "//fixtures/views:pr_images",

@@ -1,0 +1,264 @@
+[
+  {
+    "name": "pregunta",
+    "view": {
+      "client": "mac",
+      "cursor": "cursor-1",
+      "data_epoch": "test-epoch",
+      "key": "card:i-1",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "1",
+                  "label": "★ Calendario",
+                  "option_id": "calendar",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "advance",
+                  "stamp": "Respondida",
+                  "style": "primary"
+                },
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "2",
+                  "label": "Lista",
+                  "option_id": "list",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "neutral",
+                  "stamp": "Respondida",
+                  "style": "secondary"
+                },
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "ans:i-1@1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "key": "3",
+                  "label": "Tarjetas",
+                  "option_id": "cards",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "neutral",
+                  "stamp": "Respondida",
+                  "style": "secondary"
+                }
+              ],
+              "attachments": [
+                {
+                  "digest": "f5c743ce0301bdf47bfb4743e4b497af6e76c86e5fb70d7415dc9eab9d2b4a22",
+                  "fetch": "/interactions/i-1/attachments/Lista.png/content",
+                  "id": "Lista.png",
+                  "kind": "image",
+                  "name": "Lista.png",
+                  "size": 32013
+                },
+                {
+                  "digest": "4d673374fca7ad3d01a43dc374c8d4b08976bb9787e81c6f9145fb0ff21b354b",
+                  "fetch": "/interactions/i-1/attachments/Tarjetas.png/content",
+                  "id": "Tarjetas.png",
+                  "kind": "image",
+                  "name": "Tarjetas.png",
+                  "size": 24096
+                },
+                {
+                  "digest": "5ff22988af6abd66bac2d236d83a7e2b59593977a1f4530b21ef6a4cc56172d8",
+                  "fetch": "/interactions/i-1/attachments/Calendario.png/content",
+                  "id": "Calendario.png",
+                  "kind": "image",
+                  "name": "Calendario.png",
+                  "size": 26548
+                }
+              ],
+              "content_row": {
+                "icon": "notice",
+                "kind": "options",
+                "label": "Por qué cada opción",
+                "more_count": 3,
+                "summary": "3 opciones"
+              },
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t-1",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Te necesita",
+                    "tone": "warning"
+                  },
+                  "text": "Nueva pantalla de la despensa"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Decidir",
+                "tone": "accent"
+              },
+              "icon": "question",
+              "id": "i-1",
+              "kind": "decide",
+              "link": {
+                "key": "card:i-1",
+                "kind": "view"
+              },
+              "meta": "Nueva pantalla de la despensa",
+              "need": "Elige el diseño de la despensa",
+              "reply": {
+                "attachments": true,
+                "enabled": true,
+                "id": "reply:i-1@1",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Responder a Nueva pantalla de la despensa…",
+                  "required": true
+                },
+                "key": "r",
+                "label": "Responder",
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "Respondiste",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Bloquea a Nueva pantalla de la despensa",
+                "tone": "warning"
+              },
+              "subtitle": "Hay tres formas de ordenar la pantalla nueva, y la que elijas es la que se construye.",
+              "title": "Diseño de la despensa",
+              "title_is_separate": true,
+              "type": "card",
+              "why": "Hay tres formas de ordenar la pantalla nueva, y la que elijas es la que se construye."
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "content",
+          "items": [
+            {
+              "commentable": false,
+              "text": "Los tres enseñan los mismos alimentos; cambia lo primero que se ve.\n\nRecomiendo **Calendario**: la gente abre la despensa para decidir qué cocinar hoy.",
+              "truncated": false,
+              "type": "markdown"
+            },
+            {
+              "commentable": false,
+              "text": "Lista\n\nTodo en filas, ordenado por caducidad. Caben diez alimentos sin desplazar.",
+              "truncated": false,
+              "type": "markdown"
+            },
+            {
+              "commentable": false,
+              "text": "Tarjetas\n\nDos por fila, con dibujo. Se reconocen antes, pero solo caben seis.",
+              "truncated": false,
+              "type": "markdown"
+            },
+            {
+              "commentable": false,
+              "text": "Calendario\n\nAgrupado por el día en que caduca. Dice qué gastar primero, pero cuesta más encontrar un alimento concreto.",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "context",
+          "items": [
+            {
+              "items": [
+                {
+                  "label": "Tarea",
+                  "link": {
+                    "key": "task:t-1",
+                    "kind": "view"
+                  },
+                  "value": "Nueva pantalla de la despensa"
+                }
+              ],
+              "type": "facts"
+            }
+          ],
+          "title": "Contexto"
+        }
+      ],
+      "status": {
+        "badge": 1,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Bandeja",
+            "value": 1
+          },
+          {
+            "id": "tasks",
+            "label": "Tareas",
+            "value": 1
+          },
+          {
+            "id": "working",
+            "label": "trabajando",
+            "value": 0
+          },
+          {
+            "id": "needs_you",
+            "label": "en bandeja",
+            "value": 1
+          },
+          {
+            "id": "queued",
+            "label": "en cola",
+            "value": 0
+          }
+        ],
+        "gauges": [],
+        "orchestrator": {
+          "text": "inactivo",
+          "tone": "neutral"
+        },
+        "summary": "1 pregunta · 0 tareas trabajando",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} pregunta",
+            "other": "{count} preguntas"
+          },
+          {
+            "count": 0,
+            "id": "working",
+            "one": "{count} tarea trabajando",
+            "other": "{count} tareas trabajando"
+          }
+        ],
+        "version": "v42b2bd2f911823ec"
+      },
+      "title": "Diseño de la despensa",
+      "version": "v0eb2423b09527288",
+      "view": "card"
+    }
+  }
+]

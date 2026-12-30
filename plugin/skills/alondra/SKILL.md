@@ -213,6 +213,28 @@ ids or internal steps. Wrong: "release.sh + tag finished: release 0.2.56 publish
 can update Alondra to 0.2.56: it brings X and Y". A message from Claude or a maintenance message
 is answered in this session or with the work it asks for, never with a card for the user.
 
+## Several designs of a screen, when seeing them helps
+<!-- implements: design-choices/the-guide-offers-several-designs-and-never-requires-them -->
+
+You may draw two or three designs of a screen and let the user choose. It is an option you have,
+never a step you owe: you decide whether seeing them helps, and no plan or delivery needs them.
+
+- **Worth it**: a new screen or a redesign with ways that really differ in what the user sees first
+  or does. **Not worth it**: a small change, a fix, or a screen that follows a pattern the app
+  already has. Two designs that differ only in a colour or a margin are one design: pick it.
+- **When the user asks for several designs**, in the request or in an answer, present them.
+- **How**: one `ask` before you build the screen, with two or three designs. Attach one image per
+  design in `attachments`, named like its option (`Calendar.png` for the option «Calendar»), so the
+  user matches picture and button. The `description` of each option says what changes in that
+  design, and the card shows it in its text: do not repeat it in `content`, which holds what they
+  share and why you recommend the one in `recommended`.
+- **Draw them** by any means the project has (a prototype, a preview, a page, a drawing), all at the
+  same size and with the same invented content, so only the design differs. Keep them in a folder
+  git ignores (`.scratch/designs/`), look at each image before you send it, and build only the chosen
+  one.
+
+This holds for any project with a screen, whatever its platform.
+
 Pick the tool by what you need:
 
 ## The conclusion first, in the shape that shows it best

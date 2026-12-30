@@ -39,6 +39,8 @@ mod spec_view_tests;
 mod spec_summary_tests;
 #[path = "visual_summaries_tests.rs"]
 mod visual_summaries_tests;
+#[path = "design_choices_tests.rs"]
+mod design_choices_tests;
 #[path = "task_flow_tests.rs"]
 mod task_flow_tests;
 #[path = "account_usage_tests.rs"]

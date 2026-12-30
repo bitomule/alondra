@@ -1,4 +1,5 @@
 // implements: delivery-card/captures
+// implements: design-choices/a-question-with-several-designs-reads-well-in-every-app
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -200,6 +201,40 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
         }
     }
 
+    /// A question with three designs of a screen, in Spanish. It writes pictures and checks nothing: it runs only with
+    /// `CARD_GALLERY=1`, and `tools/card_gallery.py` joins them.
+    func test_designsGallery() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
+        let outputs = try XCTUnwrap(environment["TEST_UNDECLARED_OUTPUTS_DIR"])
+        let size = CGSize(width: 900, height: 1200)
+        let document = try Fixtures.designs("mac")
+        var state = MacPresentationFeature.State()
+        state.detailDocument = document
+        state.selection = .viewKey(document.key)
+        state.selectedViewKey = document.key
+        let files = try capturesDownloaded(document, from: Self.fixtures().appendingPathComponent("design-choices"), count: 3)
+        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let hosting = NSHostingView(rootView: MacServiceDetail(presentation: Store(initialState: state) { MacPresentationFeature() })
+                .environment(\.cardAttachmentFiles, files)
+                .environment(\.locale, Locale(identifier: "es_ES"))
+                .background(Color(nsColor: .windowBackgroundColor)))
+            let window = snapshotWindow(size: size)
+            defer { window.close() }
+            window.appearance = NSAppearance(named: appearance)
+            window.contentView = hosting
+            hosting.frame = CGRect(origin: .zero, size: size)
+            hosting.layoutSubtreeIfNeeded()
+            window.makeFirstResponder(nil)
+            alignSnapshotViewportToTop(hosting)
+            XCTAssertTrue(settle(hosting, stableTurns: 50), "The \(name) capture never stopped changing")
+            _ = verifySnapshot(
+                of: hosting as NSView, as: .image(size: size), named: "es-\(name)-00-pregunta",
+                record: .all, snapshotDirectory: "\(outputs)/design-choices/mac", testName: "card"
+            )
+        }
+    }
+
     private static func fixtures() throws -> URL {
         let environment = ProcessInfo.processInfo.environment
         return URL(fileURLWithPath: try XCTUnwrap(environment["TEST_SRCDIR"]))
@@ -207,14 +242,14 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
     }
 
     /// The captures as the app keeps them once downloaded: one file per digest in a folder the test removes.
-    private func capturesDownloaded(_ document: ViewDocument, from source: URL) throws -> CardAttachmentFiles {
+    private func capturesDownloaded(_ document: ViewDocument, from source: URL, count: Int = 8) throws -> CardAttachmentFiles {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("delivery-captures-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let attachments = document.sections.flatMap(\.items).flatMap { item -> [Attachment] in
             if case .card(let card) = item { card.attachments } else { [] }
         }
-        XCTAssertEqual(attachments.count, 8)
+        XCTAssertEqual(attachments.count, count)
         for attachment in attachments {
             let digest = try XCTUnwrap(attachment.digest)
             try FileManager.default.copyItem(at: source.appendingPathComponent(attachment.name), to: folder.appendingPathComponent("\(digest).png"))

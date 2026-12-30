@@ -67,6 +67,13 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The three designs of an invented screen a question attaches in `card-catalog/design-choices-*.json`.
+filegroup(
+    name = "design_choices",
+    srcs = glob(["design-choices/*.png"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
 # Every kind of view key the daemon serves: the daemon's and the Apple apps' tests read it.
 filegroup(
     name = "routes",
