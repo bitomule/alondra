@@ -55,6 +55,10 @@ final class SpecMapSnapshotTests: XCTestCase {
         assertSpecs(height: 1400) { screen }
     }
     func test_component() throws { try assertNode("component:billing", SpecMapMac()) }
+    func test_componentWithItsDiagramAsAList() throws {
+        let screen = try SpecMapScreens.node("component:billing", SpecMapMac())
+        assertSpecs { screen.environment(\.opensDiagramsAsLists, true) }
+    }
     func test_spec() throws { try assertNode(SpecMapMac.partial, SpecMapMac()) }
     func test_changedSpecWithItsDiff() throws { try assertNode(SpecMapMac.refunds, SpecMapMac()) }
     func test_newScenario() throws { try assertNode(SpecMapMac.part, SpecMapMac(illustrated: true), height: 2000) }
@@ -96,7 +100,7 @@ final class SpecMapSnapshotTests: XCTestCase {
                 let content = try gallery(scene, spanish: spanish)
                 for variant in [SnapshotVariant.light, .dark] {
                     let picture = screen(variant, language: language) {
-                        ScreenFrame(height: scene.phoneHeight) { content.environment(\.storedFiles, SpecMapScreens.files) }
+                        ScreenFrame(height: scene.phoneHeight) { content.environment(\.storedFiles, SpecMapScreens.files).environment(\.opensDiagramsAsLists, scene.opensDiagramsAsLists) }
                     }
                     let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: variant.style), UITraitCollection(displayScale: 2)])
                     _ = verifySnapshot(
