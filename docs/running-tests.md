@@ -71,8 +71,9 @@ which a GitHub runner does not allow) is `manual`: no wildcard, no CI and no sui
 `make mac-checks` runs it, together with the builds of both apps (`//apple:ios_app_build_test`,
 `//apple:mac_app_build_test`). Run it once before delivering, with `run_command` for an agent Alondra
 runs, and again only if the code changes after it; a change of documentation only does not need it.
-Nothing asks for it: not a delivery, not an update with `main`, not a release. Bazel serves its result
-from the cache, also to another checkout, until a file it is built from changes.
+Nothing asks for it: not a delivery, not an update with `main`, not a release. Bazel serves an
+unchanged result from its cache. Another checkout takes what is compiled from the shared cache and
+runs the three tests once more, which takes seconds.
 
 ## Iterating without blocking the queue
 <!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
