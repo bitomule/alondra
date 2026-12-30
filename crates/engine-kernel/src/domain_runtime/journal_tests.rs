@@ -37,13 +37,14 @@ impl JournalFiles for Counted {
     }
 }
 
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
 #[test]
-fn the_runtime_opens_its_writer_and_its_reader_through_the_journal_it_is_given() {
+fn the_runtime_opens_its_writer_and_its_two_readers_through_the_journal_it_is_given() {
     let home = crate::test_support::Directory::new();
     std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
     let journal = Counted::default();
     let runtime = DomainRuntime::open_observed(&home, &crate::domain_store::active_path(&home), &journal, None, vec![]).unwrap();
-    assert_eq!((journal.writers.load(Ordering::SeqCst), journal.readers.load(Ordering::SeqCst)), (1, 1));
+    assert_eq!((journal.writers.load(Ordering::SeqCst), journal.readers.load(Ordering::SeqCst)), (1, 2), "one reader is the screens' and the other is for everything else");
     let user = Actor::User { user_id: "device:phone".into() };
     let state = runtime.state().unwrap();
     let envelope = CommandEnvelope {
@@ -51,5 +52,7 @@ fn the_runtime_opens_its_writer_and_its_reader_through_the_journal_it_is_given()
         command: Command::CreateRequest { request_id: "r-1".into(), body: "Through the port".into(), auto_merge: false, maintenance: false, message: false },
     };
     runtime.execute(&user, &envelope, None, || Ok(())).unwrap();
-    assert!(runtime.live_read().request_times().unwrap().contains_key(&RequestId::from("r-1")), "the reader it opened reads the commit");
+    for reader in [runtime.live_read(), runtime.own_read()] {
+        assert!(reader.request_times().unwrap().contains_key(&RequestId::from("r-1")), "each reader it opened reads the commit");
+    }
 }

@@ -102,6 +102,21 @@ final class MacSpecMapScreenTests: XCTestCase {
         return said
     }
 
+    /// Presses the first button with those words, as an assistive client does.
+    private func press(_ words: String, in view: NSView, line: UInt = #line) throws {
+        assistiveClient(reading: true)
+        defer { assistiveClient(reading: false) }
+        XCTAssertTrue(settle(view), line: line)
+        func find(_ element: AnyObject, _ depth: Int) -> AnyObject? {
+            guard depth < 80 else { return nil }
+            if element.accessibilityRole?() == .button, [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil].contains(words) { return element }
+            let children = (element.accessibilityChildren?() ?? nil) ?? []
+            return children.lazy.compactMap { find($0 as AnyObject, depth + 1) }.first
+        }
+        let button = try XCTUnwrap(find(view, 0), "there is no button «\(words)»", line: line)
+        XCTAssertEqual(button.accessibilityPerformPress?(), true, line: line)
+    }
+
     private func assistiveClient(reading: Bool) {
         _ = NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: reading as NSNumber, with: "AXEnhancedUserInterface")
     }
@@ -201,6 +216,68 @@ final class MacSpecMapScreenTests: XCTestCase {
                 ? ["Partiendo de", "Cuando", "Entonces", "Antes, the customer receives 30 EUR", "Ahora, the customer receives 30 EUR and a receipt"]
                 : ["Given", "When", "Then", "Before, the customer receives 30 EUR", "Now, the customer receives 30 EUR and a receipt"])
         }
+    }
+
+    private static let mermaid = ["flowchart", "-->", "Code", "Código", "Show code", "Copy code"]
+
+    // spec: spec-map-apps/diagrams/a-diagram-drawn-from-the-specs-says-where-it-comes-from
+    func test_aGeneratedDiagramReadsWhereItComesFromUnderItsTitle() throws {
+        for spanish in [false, true] {
+            let text = said(detail(try map(SpecMapMac(spanish: spanish), node: "component:billing"), spanish: spanish))
+            assertSays(text, spanish ? ["Lista", "Specs de «billing»", "Generado de las specs"] : ["List", "Specs of “billing”", "Generated from the specs"])
+            let title = try XCTUnwrap(text.lastIndex(of: spanish ? "Specs de «billing»" : "Specs of “billing”"), "\(text)")
+            XCTAssertEqual(text[title + 1], spanish ? "Generado de las specs" : "Generated from the specs")
+        }
+    }
+
+    // spec: spec-map-apps/diagrams/one-button-changes-between-the-drawing-and-the-list
+    func test_theButtonOfAGeneratedDiagramChangesBetweenItsDrawingAndItsList() throws {
+        let view = detail(try map(SpecMapMac(), node: "component:billing"))
+        let drawn = said(view)
+        assertNeverSays(drawn, Self.mermaid)
+        XCTAssertFalse(drawn.contains("+ Part of an order · new"), "\(drawn)")
+
+        try press("List", in: view)
+        let listed = said(view)
+        let lines = ["billing", "~ Refunds", "~ Refund in full · changed", "− Refund in part · removed", "· Receipts", "1 unchanged scenario", "+ Partial refunds", "+ Part of an order · new", "+ Two refunds at the same time · new"]
+        let button = try XCTUnwrap(listed.firstIndex(of: "Diagram"), "\(listed)")
+        XCTAssertEqual(Array(listed[(button + 1)...].prefix(9)), lines)
+        assertNeverSays(listed, Self.mermaid + ["└"])
+
+        try press("Diagram", in: view)
+        XCTAssertEqual(said(view), drawn)
+    }
+
+    // spec: spec-map-apps/diagrams/a-diagram-that-cannot-be-drawn-opens-as-its-list
+    func test_aGeneratedDiagramThatCannotBeDrawnOpensAsItsList() async throws {
+        for (language, code, words) in SpecMapMac.undrawable {
+            let diagram = MapDiagram(title: "Specs", code: code, origin: "Generated", list: ["billing", "└ ~ Refunds"])
+            assertNeverSays(said(try blocks([.diagram(diagram)], spanish: language == "es")), Self.mermaid)
+            await draw([code])
+            let text = said(try blocks([.diagram(diagram)], spanish: language == "es"))
+            assertSays(text, [words, "billing", "~ Refunds", "Specs", "Generated"])
+            assertNeverSays(text, Self.mermaid)
+            XCTAssertFalse(text.contains { ["Diagram", "Diagrama", "List", "Lista"].contains($0) }, "a button to a drawing there is not: \(text)")
+        }
+    }
+
+    // spec: spec-map-apps/diagrams/a-diagram-without-a-list-keeps-its-code
+    func test_aDiagramWithoutAListKeepsItsCode() async throws {
+        let code = "flowchart LR\n  a[Refund asked] --> b[Refund paid]"
+        await draw([code])
+        let cited = said(detail(try map(SpecMapMac(illustrated: true), node: SpecMapMac.part), CGSize(width: 1200, height: 1900)))
+        let older = said(try blocks([.diagram(MapDiagram(title: "Specs of “billing”", code: code))]))
+        for text in [cited, older] {
+            assertSays(text, ["Code", "Flowchart"])
+            assertNeverSays(text, ["Generated from the specs"])
+            XCTAssertFalse(text.contains("List"), "\(text)")
+        }
+    }
+
+    /// A node on its own, for blocks the examples do not hold.
+    private func blocks(_ blocks: [MapBlock], spanish: Bool = false) throws -> NSView {
+        let store = try specs(SpecMapMac())
+        return show(CGSize(width: 700, height: 700), spanish: spanish) { SpecNodeContent(store: store, node: MapNode(id: "spec:a", kind: .spec, title: "A", blocks: blocks)) { _ in } }
     }
 
     // spec: spec-map-apps/map/unknown-block
@@ -305,6 +382,10 @@ final class MacSpecMapScreenTests: XCTestCase {
     }
     func test_summary() throws { assertDetail(try map(SpecMapMac(), node: "summary")) }
     func test_component() throws { assertDetail(try map(SpecMapMac(), node: "component:billing")) }
+    func test_componentWithItsDiagramAsAList() throws {
+        let store = try map(SpecMapMac(), node: "component:billing")
+        assertCapture(CGSize(width: 1100, height: 900)) { MacServiceDetail(presentation: store).environment(\.opensDiagramsAsLists, true) }
+    }
     func test_spec() throws { assertDetail(try map(SpecMapMac(), node: SpecMapMac.partial)) }
     func test_changedSpecWithItsDiff() throws { assertDetail(try map(SpecMapMac(), node: SpecMapMac.refunds)) }
     func test_newScenario() throws { assertDetail(try map(SpecMapMac(illustrated: true), node: SpecMapMac.part), height: 1900) }
@@ -363,7 +444,7 @@ final class MacSpecMapScreenTests: XCTestCase {
                 let size = scene.showsList ? CGSize(width: 520, height: 620) : CGSize(width: 1100, height: scene.macHeight)
                 for (theme, dark) in [("light", false), ("dark", true)] {
                     let view = show(size, spanish: spanish, dark: dark) {
-                        if scene.showsList, let specs = store.scope(state: \.specs, action: \.specs) { ChangeRequestsList(store: specs) } else { MacServiceDetail(presentation: store) }
+                        if scene.showsList, let specs = store.scope(state: \.specs, action: \.specs) { ChangeRequestsList(store: specs) } else { MacServiceDetail(presentation: store).environment(\.opensDiagramsAsLists, scene.opensDiagramsAsLists) }
                     }
                     window?.makeFirstResponder(nil)
                     XCTAssertTrue(settle(view), scene.name)

@@ -214,6 +214,7 @@ components! {
     github_limited_until: Option<String> => scalar, present;
     launch_refusals: BTreeMap<String, LiveLaunchRefusal> => entries, present;
     start_waits: BTreeMap<String, LiveStartWait> => entries, present;
+    failed_updates: BTreeMap<String, LiveFailedUpdate> => entries, nonempty_map;
     pacing: Option<LivePacing> => scalar, present;
     allowed_rules: Vec<LiveAllowedRule> => rows, present;
     allow_always_missing: Vec<String> => rows, present;

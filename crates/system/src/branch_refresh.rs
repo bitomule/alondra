@@ -3,10 +3,11 @@
 //! in conflict is derived. The update is built in git's objects with a private index; no reference
 //! moves and no file of the worktree changes until it is pushed with a lease on the head read.
 use crate::git_run::{failure, git_within, run_git};
+use crate::probata_reading::at_commit;
 use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
-use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind};
+use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
     BranchRefresher, Owed, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
@@ -34,12 +35,14 @@ impl BranchRefresher for GitBranchRefresher {
         let root = request.worktree.as_path();
         let restacked = !request.merged_below.is_empty();
         if restacked {
-            // The worktree stays where it was: its commits were published, so they do not count as
-            // work no remote has. Kept before the push, so that a stop in between loses nothing.
+            // The worktree stays where it was until it follows: its commits were published, so they do
+            // not count as work no remote has. Kept before the push, so that a stop in between loses nothing.
             let kept = format!("refs/remotes/alondra-replaced/{}", request.head);
             git(root, &["update-ref", &kept, &request.head])?;
         } else {
-            at_head(root, &request.head)?;
+            if let Some(reason) = own_work(root, request)? {
+                return Err(reason);
+            }
         }
         let lease = format!("--force-with-lease=refs/heads/{}:{}", request.head_ref, request.head);
         let target = format!("{}:refs/heads/{}", refresh.new_head, request.head_ref);
@@ -58,6 +61,14 @@ impl BranchRefresher for GitBranchRefresher {
 
     fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String> {
         remote_head(worktree, head_ref)
+    }
+
+    fn follow(&self, worktree: &Path, from: &str, to: &str) -> Result<(), ProbataUnread> {
+        if sha(worktree, "HEAD").map_err(ProbataUnread::Failed)? == to {
+            return Ok(());
+        }
+        at_commit(worktree, from)?;
+        git(worktree, &["reset", "--quiet", "--keep", to]).map(|_| ()).map_err(ProbataUnread::Failed)
     }
 
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
@@ -90,14 +101,15 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     if !request.merged_below.is_empty() {
         return restack(root, request);
     }
-    if request.released {
+    if request.released || sha(root, &request.head).is_err() {
         fetch_tip(root, &request.head_ref)?;
-    } else if let Err(reason) = at_head(root, &request.head) {
-        return Ok(Planned::Unavailable(reason));
     }
     let base_tip = fetch_tip(root, &request.base)?;
     if ancestor(root, &base_tip, &request.head)? {
         return Ok(Planned::UpToDate);
+    }
+    if !request.released && let Some(reason) = own_work(root, request)? {
+        return Ok(Planned::OwnWork(reason));
     }
     let derived = Derived::at(root, &base_tip)?;
     let mut taken = BTreeSet::new();
@@ -224,16 +236,15 @@ fn replay_all(root: &Path, commits: &[String], base_tip: &str, derived: &Derived
     Ok(Ok(onto))
 }
 
-/// The worktree is clean and checked out at `head`.
-pub(crate) fn at_head(root: &Path, head: &str) -> Result<(), String> {
-    let status = git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
-    if !status.is_empty() {
-        return Err(DIRTY_WORKTREE.to_owned());
+/// The work the worktree holds and the pull request does not, if any: moving it would lose that.
+fn own_work(root: &Path, request: &RefreshRequest) -> Result<Option<String>, String> {
+    if !git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?.is_empty() {
+        return Ok(Some(DIRTY_WORKTREE.to_owned()));
     }
-    if sha(root, "HEAD")? != head {
-        return Err(WORKTREE_ELSEWHERE.to_owned());
-    }
-    Ok(())
+    let at = sha(root, "HEAD")?;
+    let nothing_of_its_own = at == request.head
+        || request.catches_up && (request.replaced.as_ref() == Some(&at) || ancestor(root, &at, &request.head)?);
+    Ok((!nothing_of_its_own).then(|| WORKTREE_ELSEWHERE.to_owned()))
 }
 
 /// What git's merge of `ours` and `theirs` (from `base`, or their best common ancestor) gives: a

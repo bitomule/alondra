@@ -5,25 +5,37 @@ use crate::domain_merges::tests::{HEAD, Home, accept, accepted, command, feedbac
 use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger, fake_key};
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
-use alondra_engine_doubles::branch_refresh::ScriptedRefresher;
+use alondra_engine_doubles::branch_refresh::{ScriptedRefresher, Visit};
 use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh, RefreshRequest};
+use alondra_engine_ports::probata_reading::ProbataUnread;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use std::sync::Arc;
 
 const PUSHED: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const UNIT: &str = "specs/ledger/billing/suites/unit.toml";
 
-/// A worktree that only says it exists, or that it was released: reading a commit of it fails, and any other reading would reach a method that panics.
+/// A project that turns no specs on.
+struct NoSpecs;
+
+impl alondra_domain_model::specs::Files for NoSpecs {
+    fn paths(&self) -> Vec<String> { vec![] }
+    fn read(&self, _: &str) -> Option<Vec<u8>> { None }
+}
+
+/// A worktree of a project without specs that only says it exists, or that it was released, beside `others` on the branches they name and with one `at` a commit: any other reading would reach a method that panics.
 #[derive(Default)]
-struct OwnWorktree { released: bool }
+struct OwnWorktree { released: bool, others: Vec<(&'static str, &'static str)>, at: Option<(&'static str, String)> }
 impl SpecWorktrees for OwnWorktree {
     fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { (!self.released).then(|| "/worktree".into()) }
     fn repository(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/repository".into()) }
-    fn all(&self, _: &DomainState, _: &TaskId) -> Vec<std::path::PathBuf> { unimplemented!() }
+    fn all(&self, _: &DomainState, _: &TaskId) -> Vec<std::path::PathBuf> { self.others.iter().map(|(folder, _)| folder.into()).collect() }
+    fn checked_out_branch(&self, root: &std::path::Path) -> Option<String> { self.others.iter().find(|(folder, _)| root == std::path::Path::new(folder)).map(|(_, branch)| (*branch).to_owned()) }
     fn head(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
     fn base(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
-    fn head_commit(&self, _: &std::path::Path) -> Result<String, String> { unimplemented!() }
-    fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { Err("this world reads no commits".into()) }
+    fn head_commit(&self, root: &std::path::Path) -> Result<String, String> {
+        self.at.iter().find(|(folder, _)| root == std::path::Path::new(folder)).map(|(_, commit)| commit.clone()).ok_or_else(|| "this world reads no commits".into())
+    }
+    fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { Ok(Box::new(NoSpecs)) }
     fn base_commit(&self, _: &std::path::Path, _: &str) -> Result<String, String> { unimplemented!() }
     fn merge_base(&self, _: &std::path::Path, _: &str, _: &str) -> Result<String, String> { Err("this world reads no commits".into()) }
     fn changed(&self, _: &std::path::Path, _: &str, _: &str) -> Result<Vec<String>, String> { Err("this world reads no commits".into()) }
@@ -289,7 +301,7 @@ async fn a_conflict_stays_while_the_tasks_worktree_has_changes_or_is_at_another_
     use alondra_engine_ports::branch_refresh::{DIRTY_WORKTREE, WORKTREE_ELSEWHERE};
     for unusable in [DIRTY_WORKTREE, WORKTREE_ELSEWHERE] {
         let (_home, domain, github) = presented("unusable", false);
-        let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::Unavailable(unusable.into())]).await;
+        let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::OwnWork(unusable.into())]).await;
         assert_eq!((verdict, asked.iter().map(|request| request.released).collect::<Vec<_>>()), (conflicts(), vec![false]), "{unusable}");
     }
 }
@@ -298,7 +310,7 @@ async fn a_conflict_stays_while_the_tasks_worktree_has_changes_or_is_at_another_
 #[tokio::test]
 async fn a_conflict_stays_when_the_tasks_folder_is_gone_and_alondra_did_not_release_it() {
     let (_home, domain, github) = presented("folder-gone", false);
-    let (verdict, asked) = accepting_in(OwnWorktree { released: true }, &domain, &github, "pr", vec![builds_pushed()]).await;
+    let (verdict, asked) = accepting_in(OwnWorktree { released: true, ..Default::default() }, &domain, &github, "pr", vec![builds_pushed()]).await;
     assert_eq!((verdict, asked.len()), (conflicts(), 0));
 }
 
@@ -318,7 +330,7 @@ async fn a_released_folder_kept_outside_its_repository_is_judged_from_the_reposi
     std::fs::remove_dir_all(&folder).unwrap();
     command(&domain, Actor::System, "released", Command::ReleaseTaskWorktree { task_id: "t".into(), path, end: WorktreeEnd::ReleasedWhileIdle });
 
-    let (verdict, asked) = accepting_in(OwnWorktree { released: true }, &domain, &github, "pr", vec![builds_pushed()]).await;
+    let (verdict, asked) = accepting_in(OwnWorktree { released: true, ..Default::default() }, &domain, &github, "pr", vec![builds_pushed()]).await;
 
     assert_eq!(verdict, MergeVerdict::mergeable());
     assert_eq!(asked.iter().map(|request| (request.worktree.clone(), request.released)).collect::<Vec<_>>(), [(repository, true)]);
@@ -346,6 +358,7 @@ impl BranchRefresher for MovesTheBase {
 
     fn publish(&self, _: &RefreshRequest, _: &Refresh) -> Result<(), String> { unimplemented!() }
     fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { unimplemented!() }
+    fn follow(&self, _: &std::path::Path, _: &str, _: &str) -> Result<(), ProbataUnread> { unimplemented!() }
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> { unimplemented!() }
 }
 
@@ -457,7 +470,7 @@ async fn an_update_is_kept_while_the_remote_does_not_say_where_the_branch_is() {
 async fn an_update_settled_once_the_tasks_folder_is_released_still_says_what_expired() {
     use alondra_engine_ports::github::PrMerger as _;
     let world = conflicting("released");
-    world.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree { released: true }));
+    world.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree { released: true, ..Default::default() }));
     let expired = Owed { judgments: vec!["billing.refunds/receipt-capture".into()], ..Default::default() };
     world.git.expires(Ok(expired.clone()));
     command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into() });
@@ -472,7 +485,7 @@ async fn an_update_settled_once_the_tasks_folder_is_released_still_says_what_exp
 #[tokio::test]
 async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
     let world = conflicting("before-push");
-    world.git.plans(Planned::Unavailable("the worktree is not at the pull request's head".into()));
+    world.git.plans(Planned::OwnWork("the worktree is not at the pull request's head".into()));
     command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into() });
     let mut merger = now();
     rounds(&world, &mut merger, 2).await;
@@ -499,7 +512,7 @@ async fn a_pull_request_stacked_on_one_still_open_is_not_brought_up_to_date() {
     let pr = domain.state().unwrap().pull_requests[&PrId::from("pr-down")].clone();
     let status = github.status(&pr).await.unwrap();
     let outcome = crate::branch_refresh_flow::bring_up_to_date(&*domain, &*github, &pr, &status).await.unwrap();
-    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Declined("the pull request is stacked on another".into()));
+    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::AsPushed("the pull request is stacked on another".into()));
     now().merge_due(&*domain, &*github).await.unwrap();
     assert!(git.planned_requests().is_empty() && domain.state().unwrap().branch_refreshes.is_empty());
     assert!(github.merged.lock().unwrap().is_empty());
@@ -541,6 +554,7 @@ impl BranchRefresher for NotesTheFolder {
         Ok(())
     }
     fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { Ok(Some(PUSHED.into())) }
+    fn follow(&self, _: &std::path::Path, _: &str, _: &str) -> Result<(), ProbataUnread> { Ok(()) }
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> { Ok(Owed::default()) }
 }
 
@@ -669,6 +683,74 @@ async fn a_restart_between_the_push_of_a_replay_and_its_record_merges_once_at_th
     assert!(git.publications().is_empty(), "nothing is pushed again");
 }
 
+/// The worktree of pull request 8 follows its replay and is read there, in that order.
+fn followed_and_read(worktree: &str) -> [Visit; 2] {
+    [Visit::Followed { worktree: worktree.into(), from: "2".repeat(40), to: PUSHED.into() }, Visit::Read { worktree: worktree.into(), commit: PUSHED.into() }]
+}
+
+// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head
+#[tokio::test]
+async fn a_replayed_pull_request_is_read_in_the_worktree_on_its_branch_and_no_other_worktree_moves() {
+    let (_home, domain, github, git) = restackable(builds_pushed());
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree { others: vec![("/worktree/above", "above"), ("/worktree/down", "down")], ..Default::default() }));
+    command(&domain, Actor::System, "branch-down", Command::ObservePrAddress { pr_id: "pr-down".into(),
+        read: PrRead::Address { repository: "owner/repo".into() }, read_started_at: 2_000,
+        verdict: PrAddressVerdict::Confirmed { key: fake_key(8), locator: ProviderLocator("PR_8".into()), current_repository: "owner/repo".into(), branch: Some("down".into()) } });
+    let mut merger = now();
+    for _ in 0..3 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    assert_eq!(git.visits()[..2], followed_and_read("/worktree/down"));
+    assert!(git.visits().iter().all(|visit| matches!(visit, Visit::Followed { worktree, .. } | Visit::Read { worktree, .. } if worktree == std::path::Path::new("/worktree/down"))), "{:?}", git.visits());
+    assert_eq!(*github.merged.lock().unwrap(), vec![(8, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert!(feedback_of(&domain, "d-down").is_empty());
+}
+
+// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head
+#[tokio::test]
+async fn a_replayed_pull_request_whose_branch_no_worktree_has_is_read_in_the_one_at_the_replaced_head() {
+    let (_home, domain, github, git) = restackable(builds_pushed());
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree { others: vec![("/worktree/above", "above"), ("/worktree/down", "HEAD")], at: Some(("/worktree/down", "2".repeat(40))), ..Default::default() }));
+    let mut merger = now();
+    for _ in 0..3 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    assert_eq!(git.visits()[..2], followed_and_read("/worktree/down"));
+}
+
+// spec: branch-update/stacked-pr/a-worktree-with-uncommitted-changes-keeps-them-when-its-pull-request-is-rebased
+#[tokio::test]
+async fn a_replayed_pull_request_whose_worktree_has_uncommitted_changes_goes_back_naming_them() {
+    let (_home, domain, github, git) = restackable(builds_pushed());
+    git.stays(ProbataUnread::NotClean(vec!["README.md".into()]));
+    git.expires(Err(ProbataUnread::NotCheckedOut { head: "2".repeat(40) }.to_string()));
+    let mut merger = now();
+    for _ in 0..3 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    assert!(github.merged.lock().unwrap().is_empty());
+    let handed_back = feedback_of(&domain, "d-down");
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains("changes in no commit: README.md"), "{}", handed_back[0]);
+}
+
+// spec: branch-update/stacked-pr/a-restart-after-the-push-still-reads-the-rebased-head-in-the-worktree-moved-to-it
+#[tokio::test]
+async fn after_a_restart_the_worktree_follows_the_pushed_replay_before_it_is_read() {
+    let (_home, domain, github, git) = restackable(Planned::NotStacked);
+    command(&domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr-down".into(), from_head: "2".repeat(40), to_head: PUSHED.into() });
+    if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) {
+        child.head = PUSHED.into();
+    }
+    let mut merger = now();
+    for _ in 0..3 {
+        merger.merge_due(&*domain, &*github).await.unwrap();
+    }
+    assert_eq!(git.visits()[..2], followed_and_read("/worktree"));
+    assert_eq!(*github.merged.lock().unwrap(), vec![(8, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert!(git.publications().is_empty(), "nothing is pushed again");
+}
+
 /// Replays each pull request once, to a head of its own, and moves GitHub to it.
 struct Restacking {
     github: Arc<FakeGithub>,
@@ -696,6 +778,8 @@ impl BranchRefresher for Restacking {
     }
 
     fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { unimplemented!() }
+
+    fn follow(&self, _: &std::path::Path, _: &str, _: &str) -> Result<(), ProbataUnread> { Ok(()) }
 
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> {
         Ok(Owed::default())

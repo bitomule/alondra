@@ -13,7 +13,7 @@ const NEW_HEAD: &str = "fedcba9876543210fedcba9876543210fedcba98";
 
 fn pull(number: u64, head: &str, running: bool) -> serde_json::Value {
     let status = if running { "IN_PROGRESS" } else { "COMPLETED" };
-    serde_json::json!({"state": "OPEN", "headRefOid": head, "baseRefName": "main", "baseRefOid": HEAD, "fullDatabaseId": format!("{number}00"), "id": format!("PR_{number}"),
+    serde_json::json!({"state": "OPEN", "headRefOid": head, "baseRefName": "main", "baseRefOid": HEAD, "baseRef": {"target": {"oid": NEW_HEAD}}, "fullDatabaseId": format!("{number}00"), "id": format!("PR_{number}"),
         "url": format!("https://github.com/owner/site/pull/{number}"), "headRefName": format!("branch-{number}"), "isDraft": false, "isInMergeQueue": false,
         "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
             {"__typename": "CheckRun", "name": "build", "status": status, "conclusion": "SUCCESS"}]}}}}]}})
@@ -496,4 +496,33 @@ async fn a_read_github_had_not_judged_yet_is_asked_again_only_by_who_wants_the_a
 
     assert_eq!(computed.prs[0].1.as_ref().unwrap()["mergeable"], "MERGEABLE");
     assert_eq!(world.calls_to("graphql"), 2);
+}
+
+// spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens
+#[tokio::test]
+async fn github_answers_again_only_after_a_request_it_did_not_answer() {
+    let world = World::new();
+    let pr = followed(1, HEAD);
+    let ask = async || {
+        let _ = world.gh.api(&["repos/owner/site/pulls"], Duration::from_secs(30)).await;
+        world.gh.answered_again(&pr)
+    };
+    assert_eq!(ask().await, 0);
+    world.set("listing", &http("502 Bad Gateway", &[], "{}"));
+    assert_eq!((ask().await, ask().await), (0, 0));
+    world.listing("v2");
+    assert_eq!((ask().await, ask().await), (1, 1));
+    std::fs::remove_file(world.directory.join("listing")).unwrap();
+    assert_eq!(ask().await, 1, "gh fails before GitHub answers");
+    world.listing("v3");
+    assert_eq!(ask().await, 2);
+}
+
+// spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens
+#[tokio::test]
+async fn the_grouped_read_says_the_commit_the_base_is_at_now() {
+    let world = World::new();
+    world.follow().await;
+    let status = counted_as(Origin::Merger, PrMerger::status(&world.gh, &followed(1, HEAD))).await.unwrap();
+    assert_eq!(status.base_head.as_deref(), Some(NEW_HEAD), "and not the one it was at when the pull request was last pushed");
 }

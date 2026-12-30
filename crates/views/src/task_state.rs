@@ -675,6 +675,9 @@ fn delivered(task: &Task, delivery: Delivery, context: &RenderContext<'_>) -> Pr
         Delivery::Blocked => Presentation { fact_in_state: true,
             ..Presentation::new(StateFact::Delivered(tasks_fact(task, context)), Tone::Info, Block::Waiting, lang) },
         Delivery::Closing => {
+            if let Some(fact) = super::failed_update::fact(task, context) {
+                return Presentation { fact_in_state: true, ..Presentation::new(StateFact::Delivered(fact), Tone::Warning, Block::InProgress, lang) };
+            }
             let fact = if task.wrap_up.asked_at.is_some() {
                 t!(lang, "Cleaning up before closing", "Limpiando antes de cerrar")
             } else {

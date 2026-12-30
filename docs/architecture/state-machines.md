@@ -2810,6 +2810,7 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds the `gh` calls of the refused budget (every `gh` for a secondary limit) until the time the refusal named, and wakes the PR watcher then (M-GH-15). A time GitHub gives, not one Alondra decides |
 | `UNTIMED_FIRST_WAIT` 60 s doubled up to `UNTIMED_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds the `gh` calls of a limit that names no time (every `gh` for a secondary one, the refused budget's for one `gh` reports only in words), as GitHub's guidance asks (M-GH-15) |
 | `HOUR` 1 h | `engine-github/src/github_calls.rs` (`run`) | Writes the hour's count of GitHub calls to the daemon log; changes no state |
+| `HOUR` 1 h | `alondrad/src/memory_line.rs` (`write_hourly`) | Writes the memory of the daemon to its log; changes no state |
 | `io_timeout` of one handoff (since #505) | `crates/engine-sdk/src/sdk_owner.rs::stop`, `host` at `3fc0370ea`; `crates/provider-host/src/adapter.rs::deadline` | How long a stop of an SDK owner waits for the input or control it is handing to the host before asking the host to end |
 
 At `68770a298`: `opening_deadline` is `OPENING_TIMEOUT` = 120 s, a constant of its own (`crates/engine-sdk/src/sdk_owner.rs::OPENING_TIMEOUT`, armed at
@@ -2831,6 +2832,11 @@ that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engin
 and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), with no earlier fix for what follows.
 
 ```toml timers
+[[timer]]
+name = "SLOW"
+where = "crates/daemon-server/src/views/screen_times.rs"
+decides = "pace"
+triggers = "a screen that took this long leaves a line in the log with what it waited for; no state depends on it"
 [[timer]]
 name = "SERIES"
 where = "crates/engine-github/src/domain_verdicts.rs"
@@ -2959,6 +2965,11 @@ name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"
 decides = "pace"
 triggers = "how often the daemon log gets the count of GitHub calls; no state depends on it"
+[[timer]]
+name = "HOUR"
+where = "crates/alondrad/src/memory_line.rs"
+decides = "pace"
+triggers = "how often the daemon log gets the memory of the daemon; no state depends on it"
 [[timer]]
 name = "LOOK_AT_THE_CLOCK_EVERY"
 where = "crates/agent-runtime/src/owned_host.rs"
@@ -5608,8 +5619,8 @@ machine = "M-SERVER-D1"
 name = "devices.json"
 writer = "crates/daemon-server/src/auth.rs"
 readers = ["crates/cli-report/src/report/private.rs", "crates/cli/src/service_pair.rs", "crates/alondrad/src/preflight.rs"]
-offline_writers = ["crates/cli/src/service_setup/recovery.rs"]
-offline_why = "service recovery rewrites it under the home lock while the daemon is stopped"
+offline_writers = ["crates/cli/src/service_setup/recovery.rs", "crates/daemon-server/src/service/scenario_phone.rs"]
+offline_why = "service recovery rewrites it under the home lock while the daemon is stopped; the scenarios' phone writes it in a home of its own before the daemon starts"
 machine = "M-SERVER-D1"
 [[file]]
 name = "direct-denied.json"
@@ -5632,6 +5643,10 @@ name = "domain-capabilities.json"
 writer = "crates/engine-kernel/src/domain_runtime/capabilities.rs"
 readers = ["crates/alondrad/src/preflight.rs", "crates/engine-sdk/src/domain_schedule_runner.rs"]
 machine = "M-ENGINE-20"
+[[file]]
+name = "iroh-relay.json"
+writer = "crates/daemon-server/src/iroh_terminals.rs"
+machine = "M-SERVER-D7"
 [[file]]
 name = "iroh-terminals.json"
 writer = "crates/daemon-server/src/iroh_terminals.rs"
@@ -5917,7 +5932,7 @@ start again until `domain.db` is edited by hand) · **Probability**: low · **Ov
   and, since #536, `reopen_requests_with_open_tasks` write `cleared = false`.
 - **Minimal sequence**: 1) a request is cleared while its last task is still ending; 2) the task ends with its pull
   request open; 3) the open-PR sweep runs `AdoptOpenPr`: in memory `closed = false`, `cleared = false`, the row stays;
-  4) the next full reload (routine, after each launch dequeue) reads it cleared and open and refuses it.
+  4) the next full reload (then routine, after each launch dequeue) reads it cleared and open and refuses it.
 - **Deterministic test and ablation**: the store test registers a PR, cancels the task, closes and clears its request,
   ends the node, adopts the PR and reopens the database. Ablation: drop the `DELETE` and the reload fails.
 
@@ -6147,7 +6162,9 @@ truth = ["memory", "sqlite:branch_update"]
   same as, or depends on, a component the other changes (`merge_queue::Touched`, read from the Probata project: the marks
   of a changed file, the specs folder it is in and what the checks read, cached per PR and head). A PR with a file nothing
   places, or whose changes cannot be read, overlaps every other. Per
-  PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
+  PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `updates` (the failed tries of bringing it up to date, with what was seen
+  then: the next one starts only when the authorization, the tip of the base, the end of the checks or GitHub answering
+  again differ, never by time, 6 attempts; `update_tries.rs`, shown on the task through `FailedUpdates`), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused` and
   `replayed_at` (the head of each undecided PR that needs no more replay)
   (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one job
@@ -6606,6 +6623,11 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   asked again the next round. A `Pushed` one is settled. Nothing decides by time.
   A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
   published commits counted as unpushed work.
+- **Where the new head is read**: in the worktree the task holds for that pull request (`folder_of`: the one on its branch,
+  at its head or at `from_head`, or else the task's own; never the main checkout), as Probata reads a commit only where it is checked out. Before the reading, that worktree and
+  its branch move to `to_head` when it is clean at `from_head` (`BranchRefresher::follow`), so a stop between the push and the
+  move changes nothing. One with uncommitted changes or at another commit stays as it is; if the new head cannot be read then,
+  the pull request goes back to the node with which files are not committed or where the worktree is.
 - **Released folder**: the folder Alondra released while the task waited is made again (`restore_idle`) to update a pull request
   that conflicts, or to run the tests an update left expired (`start_job`), and stays while an update is being built, while its
   record is live, also after a restart, and while those tests run (`Claims::use_worktree`). Without a folder those tests cannot
@@ -8137,7 +8159,7 @@ truth = ["derived"]
 ```toml state-machine
 id = "M-SERVER-D7"
 code = ["crates/daemon-server/src/iroh_terminals.rs::IrohTerminals", "crates/daemon-server/src/service/relay.rs::keep_device_iroh_nodes_bound"]
-truth = ["file:iroh-terminals.json"]
+truth = ["file:iroh-terminals.json", "file:iroh-relay.json"]
 ```
 
 - **Kind**: implicit. **Defined in**: `crates/daemon-server/src/iroh_terminals.rs::Hello`; `crates/daemon-server/src/service.rs::has_relay`; `crates/daemon-server/src/service/relay.rs::keep_iroh_endpoint_bound`.
@@ -8146,7 +8168,9 @@ truth = ["file:iroh-terminals.json"]
   bindings already made on the relay are in memory (`relay.devices_bound`, the whole hello sent per device for the
   current epoch), as is whether the relay's last bootstrap announced `iroh_node_proof` (`relay.iroh_node_proof`,
   false until a bootstrap says so). Pruned on read (`hellos(keep)`) to the still-approved devices. Every
-  iroh stream goes through `handle_direct`, which checks the approval again.
+  iroh stream goes through `handle_direct`, which checks the approval again. `iroh-relay.json` holds the URL of the iroh
+  relay the last bootstrap named: the next start uses it before the relay answers, and a bootstrap that names another
+  one, or none, replaces or deletes it.
 - **Transitions**: `record` rewrites a device's hello when its node changes or it brings its first `node_proof`; a
   later hello without one keeps the proof held. The proof goes to the relay only while it announces it reads it, so
   a change of node, of proof or of that announcement binds the device again in the same epoch.

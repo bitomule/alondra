@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraTransport
 import Foundation
@@ -7,6 +8,9 @@ import Foundation
 public actor ConnectionMonitor {
     private var machine = ConnectionMachine()
     private var subscribers: [UUID: AsyncStream<ConnectionState>.Continuation] = [:]
+    /// The Mac said it no longer accepts this device.
+    public private(set) var refused = false
+    private var refusalSubscribers: [UUID: AsyncStream<Void>.Continuation] = [:]
     private let classify: @Sendable (any Error) -> ConnectionProblem
     private var networkTask: Task<Void, Never>?
     private var noticeTask: Task<Void, Never>?
@@ -30,6 +34,17 @@ public actor ConnectionMonitor {
         subscribers[id] = continuation
         continuation.yield(machine.state)
         continuation.onTermination = { [weak self] _ in Task { await self?.removeSubscriber(id) } }
+        return stream
+    }
+
+    /// Yields once the Mac no longer accepts this device, whichever request it refused: `states()` leaves out
+    /// a refusal of a request older than the last answer, such as a long poll.
+    public func refusals() -> AsyncStream<Void> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        refusalSubscribers[id] = continuation
+        if refused { continuation.yield() }
+        continuation.onTermination = { [weak self] _ in Task { await self?.removeRefusalSubscriber(id) } }
         return stream
     }
 
@@ -67,7 +82,11 @@ public actor ConnectionMonitor {
     }
 
     func failed(_ error: any Error, ticket: UInt64) {
-        handle(.failed(classify(error), ticket: ticket))
+        let problem = classify(error)
+        handle(.failed(problem, ticket: ticket))
+        guard problem.isDeviceRevoked else { return }
+        refused = true
+        for continuation in refusalSubscribers.values { continuation.yield() }
     }
 
     /// Follows the device's network: losing it is known at once, getting it back starts over.
@@ -87,10 +106,16 @@ public actor ConnectionMonitor {
         noticeTask = nil
         for continuation in subscribers.values { continuation.finish() }
         subscribers.removeAll()
+        for continuation in refusalSubscribers.values { continuation.finish() }
+        refusalSubscribers.removeAll()
     }
 
     private func removeSubscriber(_ id: UUID) {
         subscribers.removeValue(forKey: id)
+    }
+
+    private func removeRefusalSubscriber(_ id: UUID) {
+        refusalSubscribers.removeValue(forKey: id)
     }
 }
 
@@ -102,11 +127,12 @@ public struct MonitoredOperations: OperationAPI {
     let inner: any OperationAPI
     let monitor: ConnectionMonitor
     let route: @Sendable () async -> ConnectionRoute
-    let record: @Sendable (RequestObservation) async -> Void
+    /// Not async, so that no answer waits for its measurement to be kept.
+    let record: @Sendable (RequestObservation) -> Void
     let stopwatch: Stopwatch
 
     public init(_ inner: any OperationAPI, monitor: ConnectionMonitor, route: @escaping @Sendable () async -> ConnectionRoute,
-                record: @escaping @Sendable (RequestObservation) async -> Void = { _ in },
+                record: @escaping @Sendable (RequestObservation) -> Void = { _ in },
                 stopwatch: @escaping Stopwatch = MonitoredOperations.continuousStopwatch) {
         self.inner = inner
         self.monitor = monitor
@@ -174,10 +200,11 @@ public struct MonitoredOperations: OperationAPI {
             if unanswered(result) {
                 let observation = measured(nil, .unanswered)
                 await monitor.handle(.failed(.macNotAnswering, ticket: ticket))
-                await record(observation)
+                record(observation)
             } else if !silent(result) {
                 let observation = measured(nil, .ok)
                 let route = await route()
+                RequestTrace.current?.route = route
                 await monitor.handle(.answered(route))
                 var answered = observation
                 answered.route = route
@@ -186,14 +213,14 @@ public struct MonitoredOperations: OperationAPI {
                     answered.status = code
                     answered.reason = reason(result)
                 }
-                await record(answered)
+                record(answered)
             }
             return result
         } catch {
             let cancelled = error is CancellationError || Task.isCancelled
             let observation = measured(nil, cancelled ? .cancelled : .failed, error: RequestObservation.label(error))
             if !cancelled { await monitor.failed(error, ticket: ticket) }
-            await record(observation)
+            record(observation)
             throw error
         }
     }

@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import Foundation
 import AlondraContract
 
@@ -105,11 +106,13 @@ public struct AlondraAPIClient: Sendable {
         switch try await operations.perform(request) {
         case .unknown: throw OperationError.outcomeUnknown
         case let .completed(status, body):
-            try APIError.validate(status: status, body: body)
-            if endpoint.requiresJSONObjectResponse, (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] == nil {
-                throw OperationError.outcomeUnknown
+            return try RequestTrace.measure(.decode) {
+                try APIError.validate(status: status, body: body)
+                if endpoint.requiresJSONObjectResponse, (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] == nil {
+                    throw OperationError.outcomeUnknown
+                }
+                return try endpoint.decode(body)
             }
-            return try endpoint.decode(body)
         }
     }
 }

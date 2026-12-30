@@ -324,10 +324,10 @@ impl Eq for ReadCursor {}
 
 /// One read transaction on a reader connection: every getter called through it reads the same
 /// committed state, never part of a commit. It ends when dropped.
-pub struct ReadTransaction<'a>(std::sync::MutexGuard<'a, Box<dyn Journal>>);
+pub struct ReadTransaction<'a>(alondra_foundation::runtime_mutex::RuntimeMutexGuard<'a, Box<dyn Journal>>);
 
 impl<'a> ReadTransaction<'a> {
-    pub fn begin(journal: std::sync::MutexGuard<'a, Box<dyn Journal>>) -> Self {
+    pub fn begin(journal: alondra_foundation::runtime_mutex::RuntimeMutexGuard<'a, Box<dyn Journal>>) -> Self {
         journal.begin_read();
         Self(journal)
     }

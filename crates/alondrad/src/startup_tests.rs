@@ -292,3 +292,128 @@ fn a_host_of_a_release_before_the_node_veto_is_not_adopted() {
     decides(alondra_provider_codex::Codex::HOST, "0.3.90", "0.3.91");
     decides(alondra_provider_antigravity::Antigravity::HOST, "0.3.104", "0.3.105");
 }
+
+/// Shorter than what Bazel gives the whole target, so a test that waits in vain says for what.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// The assembled daemon on a home of its own whose nodes are never taken back while the test runs.
+fn starting(home: &std::path::Path, service: &str) -> (Arc<crate::domain_runtime::DomainRuntime>, impl Future<Output = Result<()>> + use<>, oneshot::Sender<()>) {
+    let written = std::fs::read_to_string(home.join("service.toml")).unwrap();
+    std::fs::write(home.join("service.toml"), service.replace("{written}", &written)).unwrap();
+    let domain = Arc::new(crate::engine::open(home).unwrap());
+    let state = domain_bootstrap::DomainDaemon::over_shared(home, domain.clone()).unwrap();
+    let mut config = Config::defaults();
+    config.home = home.to_path_buf();
+    config.sandbox = true;
+    config.listen = "127.0.0.1".parse().unwrap();
+    let (hold, held) = oneshot::channel::<()>();
+    let taking_back = domain.clone();
+    let recovery = async move {
+        let _ = held.await;
+        PreparedWorkers(taking_back)
+    };
+    let shared = domain.clone();
+    let daemon = async move {
+        let reserved = std::net::TcpListener::bind("127.0.0.1:0")?;
+        config.port = reserved.local_addr()?.port();
+        let seams = assemble::Seams { listener: Some(reserved), ..assemble::Seams::over(offline_github()) };
+        let service = service::Service::open(&config.home, config.port, state.auth())?
+            .map(|service| Arc::new(service.with_domain(state.domain()).with_client(state.client())));
+        assemble::assemble_with(&config, state, shared, recovery, service, &seams).await.map(|_| ())
+    };
+    (domain, daemon, hold)
+}
+
+// spec: direct-connection/restart/the-mac-connects-to-the-relay-while-it-takes-its-nodes-back
+#[tokio::test]
+async fn the_relay_gets_the_connection_while_the_nodes_are_still_being_taken_back() {
+    let home = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&home).unwrap();
+    crate::scenario_phone::prepare(&home).unwrap();
+    let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let service = format!("relay_url = \"http://{}/\"\nowner_sub = \"owner\"\n{{written}}[direct]\nenabled = false\n[iroh]\nenabled = false\n",
+        relay.local_addr().unwrap());
+    let (_domain, daemon, _hold) = starting(&home, &service);
+    let daemon = tokio::spawn(daemon);
+    let connected = tokio::time::timeout(PATIENCE, relay.accept()).await;
+    assert!(connected.is_ok(), "the relay waits for the last node to be taken back");
+    assert!(!daemon.is_finished());
+    daemon.abort();
+}
+
+fn seed_a_card(domain: &crate::domain_runtime::DomainRuntime) {
+    use alondra_domain_model::{Actor, CardKind, CardSpec, Command, CommandEnvelope, LaunchPlan, QuestionOption, Recipient, Scope};
+    let node = Actor::Agent { agent_id: "node".into() };
+    for (id, actor, command) in [
+        ("node", Actor::System, Command::RegisterAgent { agent_id: "node".into(), name: "Node".into(), at: 0 }),
+        ("work", Actor::User { user_id: "user".into() }, Command::CreateRequest {
+            request_id: "work".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false }),
+        ("task", Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+            task_id: "task".into(), request_id: "work".into(), title: "Task".into(), agent_id: Some("node".into()), review_prs: false,
+            dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")) }),
+        ("card", node, Command::AskQuestion { attachments: vec![], interaction_id: "card-1".into(), scope: Scope::Task { task_id: "task".into() },
+            recipient: Recipient::User, body: "Choose".into(), blocking: true,
+            options: ["yes", "no"].map(|id| QuestionOption { id: id.into(), label: id.into(), description: None }).into(),
+            card: CardSpec::new(CardKind::Decide, "Pick the parser").why("The tests need one.") }),
+    ] {
+        let state = domain.state().unwrap();
+        domain.execute_fixture(&actor, CommandEnvelope { protocol_version: 2, data_epoch: state.data_epoch.clone(),
+            command_id: id.into(), expected_revision: state.revision, command }).unwrap();
+    }
+}
+
+/// One HTTP exchange from a thread that is none of the daemon's; nothing while the port is closed.
+fn exchange(port: u16, request: &[u8]) -> Option<Vec<u8>> {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+    stream.set_read_timeout(Some(PATIENCE)).unwrap();
+    stream.write_all(request).ok()?;
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer).expect("the daemon answers");
+    let body = answer.windows(4).position(|end| end == b"\r\n\r\n")? + 4;
+    Some(answer.split_off(body))
+}
+
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
+#[test]
+fn a_screen_is_answered_while_the_mac_s_own_work_keeps_all_its_threads_busy() {
+    const THREADS: usize = 2;
+    let home = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&home).unwrap();
+    crate::scenario_phone::prepare(&home).unwrap();
+    let phone = crate::scenario_phone::Phone::new("phone-1", [33; 32]).unwrap();
+    phone.approve(&home).unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let service = format!("{{written}}[direct]\nlisten = \"127.0.0.1\"\nport = {port}\n[iroh]\nenabled = false\n");
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(THREADS).enable_all().build().unwrap();
+    let (daemon, _hold) = {
+        let _entered = runtime.enter();
+        let (domain, daemon, hold) = starting(&home, &service);
+        seed_a_card(&domain);
+        (runtime.spawn(daemon), hold)
+    };
+    let opening = std::time::Instant::now();
+    while exchange(port, b"GET /direct/hello HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").is_none() {
+        assert!(opening.elapsed() < PATIENCE, "the port of the apps never opened");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let releases: Vec<_> = (0..THREADS).map(|_| {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let (started, busy) = std::sync::mpsc::channel();
+        runtime.spawn(async move { started.send(()).unwrap(); let _ = held.recv(); });
+        busy.recv().unwrap();
+        release
+    }).collect();
+    for key in ["home", "tasks", "card:card-1"] {
+        let path = format!("/views/{key}?protocol=1&client=ios&lang=en");
+        let sealed = phone.seal(&format!("read-{}", key.replace(':', "-")), &serde_json::json!({"method": "GET", "path": path})).unwrap();
+        let head = format!("POST /direct/request HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", sealed.len());
+        let answer = exchange(port, &[head.as_bytes(), &sealed].concat()).expect("the port of the apps is open");
+        let screen = phone.open(&answer).unwrap();
+        assert_eq!(screen["status"], 200, "{key}: {screen}");
+    }
+    assert!(!daemon.is_finished());
+    drop(releases);
+    daemon.abort();
+    runtime.shutdown_background();
+}

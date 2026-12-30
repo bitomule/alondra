@@ -138,7 +138,7 @@ impl Cache {
         };
         if full && let Some(previous) = previous { nodes.reuse(&previous.nodes, observation); }
         after_build();
-        let current_store = client.domain.live_read().read_cursor().ok();
+        let current_store = super::screen_times::read(&*client.domain).read_cursor().ok();
         let retain = launches_ok && boundary.is_some() && boundary == current_store
             && before.usage == *usage && before == Sources::now(client);
         if retain {

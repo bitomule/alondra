@@ -147,6 +147,24 @@ private final class CurrentNetwork: @unchecked Sendable {
     func join(_ network: String) { lock.withLock { name = network } }
 }
 
+private final class ManualTime: Sendable {
+    private let instant = Mutex(ContinuousClock.now)
+    var now: @Sendable () -> ContinuousClock.Instant { { self.instant.withLock { $0 } } }
+    func pass(_ duration: Duration) { instant.withLock { $0 = $0.advanced(by: duration) } }
+}
+
+/// The Mac's port, whose answers take 55 ms, the last 15 of them arriving.
+private struct TimedPort: HTTPTransport {
+    let mac: FakeDirectMac
+    let time: ManualTime
+
+    func send(_ request: URLRequest) async throws -> HTTPReply {
+        time.pass(.milliseconds(55))
+        let reply = try await mac.send(request)
+        return HTTPReply(status: reply.status, body: reply.body, download: .milliseconds(15))
+    }
+}
+
 private struct Fixture {
     let mac = FakeDirectMac()
     let network = CurrentNetwork()
@@ -218,6 +236,24 @@ private let answered = APIResponse.completed(status: 200, body: Data(#"{"ok":tru
         let sent = try #require(await fixture.mac.requestBodies.last)
         #expect(!String(decoding: sent, as: UTF8.self).contains("one-time-code"), "the code travels sealed")
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty, "the return is not an action: nothing is journaled")
+        await session.deactivate()
+    }
+
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
+    @Test func aReadOverTheHomeNetworkLeavesTheTimeOfTheMacAndOfTheDownload() async throws {
+        let f = try await Fixture()
+        await f.mac.failRequests(1)
+        let time = ManualTime()
+        let http = DirectHTTP(transport: TimedPort(mac: f.mac, time: time))
+        let session = DirectSession(macID: "mac-1", deviceID: "phone-1", signing: f.mac.device,
+            agreement: f.mac.deviceAgreement, macSigning: f.mac.macSigning.publicKey,
+            macAgreement: f.mac.macAgreement.publicKey, router: f.router, http: http, pause: { _ in })
+        let trace = RequestTrace(now: time.now)
+        let request = try f.read()
+        #expect(try await RequestTrace.$current.withValue(trace) { try await session.perform(request) } == answered)
+        let parts = trace.spans.reduce(into: [ScreenPart: Duration]()) { $0[$1.part, default: .zero] += $1.start.duration(to: $1.end) }
+        #expect(parts[.firstByte] == .milliseconds(55 + 40), "the try whose answer was lost was waited for too")
+        #expect(parts[.download] == .milliseconds(15))
         await session.deactivate()
     }
 

@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -46,9 +47,12 @@ public struct ScreenFeature: Sendable {
         case loadFailed(ConnectionProblem)
         /// The observation ended on its own, without an error and without the screen stopping it.
         case ended
+        /// The first frame with the content is on screen.
+        case drawn
     }
 
     @Dependency(\.viewsClient) var viewsClient
+    @Dependency(\.screenOpenings) var openings
     /// One per view: a screen stopping or reloading its own view never cancels another screen's,
     /// which TCA would otherwise do for every screen below it (a card's detail under the queue).
     private enum CancelID: Hashable { case observe(String), retry(String) }
@@ -77,6 +81,9 @@ public struct ScreenFeature: Sendable {
             case .ended:
                 guard state.document == nil else { return .none }
                 state.phase = .failed(State.failure)
+                return .none
+            case .drawn:
+                openings.drawn(state.key)
                 return .none
             case .stop:
                 return Self.stopObserving(state.key)

@@ -35,6 +35,14 @@ public enum MermaidNotice: Sendable, Equatable {
         case .tooLarge: .tooLarge
         }
     }
+
+    /// What it says over the list of the diagram, where there is no code to speak of.
+    public var phraseOverList: MermaidPhrase {
+        switch self {
+        case .syntax: .undrawable
+        case .unsupported, .tooLarge: phrase
+        }
+    }
 }
 
 /// Renderings by source and text size, so scrolling back to a diagram or reopening its card never

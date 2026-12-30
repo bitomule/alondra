@@ -100,7 +100,7 @@ impl Fixture {
     }
 
     fn request(&self, method: BranchUpdate) -> RefreshRequest {
-        RefreshRequest { worktree: self.task.clone(), released: false, base: "main".into(), head_ref: "task".into(), head: self.remote_head("task"), method, merged_below: vec![] }
+        RefreshRequest { worktree: self.task.clone(), released: false, base: "main".into(), head_ref: "task".into(), head: self.remote_head("task"), method, merged_below: vec![], catches_up: false, replaced: None }
     }
 
     fn remote_head(&self, branch: &str) -> String {
@@ -344,7 +344,7 @@ fn a_conflict_outside_derived_files_leaves_the_branch_as_it_was() {
 }
 
 // spec: branch-update/derived-files/dirty-worktree-changes-nothing
-// spec: merge-queue/queue/not-updatable-merges-as-pushed
+// spec: merge-queue/queue/an-accepted-pull-request-whose-worktree-holds-work-it-does-not-have-goes-back-to-the-node
 #[test]
 fn a_worktree_with_uncommitted_changes_is_left_alone() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
@@ -354,13 +354,13 @@ fn a_worktree_with_uncommitted_changes_is_left_alone() {
 
     let (_, planned) = fixture.refresh(BranchUpdate::Merge);
 
-    assert_eq!(planned, Planned::Unavailable("the worktree has uncommitted changes".to_owned()));
+    assert_eq!(planned, Planned::OwnWork("the worktree has uncommitted changes".to_owned()));
     assert_eq!(fixture.remote_head("task"), old);
     assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
 }
 
 // spec: branch-update/derived-files/worktree-elsewhere-changes-nothing
-// spec: merge-queue/queue/not-updatable-merges-as-pushed
+// spec: merge-queue/queue/an-accepted-pull-request-whose-worktree-holds-work-it-does-not-have-goes-back-to-the-node
 #[test]
 fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
@@ -370,12 +370,68 @@ fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
     run(&fixture.task, &["commit", "--quiet", "-am", "Not pushed"]);
     let local = fixture.worktree_head();
 
-    let request = RefreshRequest { head: old.clone(), ..fixture.request(BranchUpdate::Merge) };
-    let planned = GitBranchRefresher.plan(&request);
+    for catches_up in [false, true] {
+        let request = RefreshRequest { head: old.clone(), catches_up, ..fixture.request(BranchUpdate::Merge) };
+        let planned = GitBranchRefresher.plan(&request);
 
-    assert_eq!(planned, Planned::Unavailable("the worktree is not at the pull request's head".to_owned()));
+        assert_eq!(planned, Planned::OwnWork("the worktree is not at the pull request's head".to_owned()));
+    }
     assert_eq!(fixture.remote_head("task"), old);
     assert_eq!(fixture.worktree_head(), local);
+}
+
+// spec: merge-queue/queue/a-clean-worktree-with-nothing-of-its-own-is-moved-to-the-head-of-the-pull-request
+#[test]
+fn a_clean_worktree_at_a_commit_the_pull_request_holds_or_replaced_is_moved_to_the_update() {
+    for replaced in [false, true] {
+        let fixture = Fixture::new(&[("README.md", Some("Billing\n"))]);
+        let earlier = fixture.on_task("Refund", &[(LIB, Some("fn refund() {}\n"))]);
+        let head = match replaced {
+            false => fixture.on_task("Refund in part", &[(LIB, Some("fn refund() { part() }\n"))]),
+            true => {
+                run(&fixture.task, &["commit", "--quiet", "--amend", "-m", "Refund, replayed"]);
+                run(&fixture.task, &["push", "--quiet", "--force", "origin", "task"]);
+                fixture.worktree_head()
+            }
+        };
+        run(&fixture.task, &["reset", "--quiet", "--keep", &earlier]);
+        let main = fixture.on_main(&[("README.md", Some("Billing and refunds\n"))]);
+        let request = RefreshRequest { catches_up: true, replaced: replaced.then(|| earlier.clone()), ..fixture.request(BranchUpdate::Rebase) };
+        assert_eq!(request.head, head);
+
+        let unasked = GitBranchRefresher.plan(&RefreshRequest { catches_up: false, ..request.clone() });
+        assert_eq!(unasked, Planned::OwnWork("the worktree is not at the pull request's head".to_owned()));
+        let planned = GitBranchRefresher.plan(&request);
+        assert_eq!(fixture.worktree_head(), earlier, "planning moves nothing");
+        GitBranchRefresher.publish(&request, ready(&planned)).unwrap();
+
+        fixture.untouched(&ready(&planned).new_head);
+        assert!(fixture.worktree_clean());
+        run(&fixture.task, &["merge-base", "--is-ancestor", &main, "HEAD"]);
+    }
+}
+
+// spec: merge-queue/queue/up-to-date-is-merged-as-is
+#[test]
+fn a_branch_that_holds_its_base_is_up_to_date_whatever_its_worktree_holds() {
+    let fixture = Fixture::new(&[("README.md", Some("Billing\n"))]);
+    fixture.on_task("Refund", &[(LIB, Some("fn refund() {}\n"))]);
+    change(&fixture.task, &[("README.md", Some("Billing, in progress\n"))]);
+
+    assert_eq!(fixture.refresh(BranchUpdate::Rebase).1, Planned::UpToDate);
+}
+
+// spec: merge-queue/queue/a-conflict-that-only-appears-when-the-commits-are-replayed-goes-back-to-the-node
+#[test]
+fn commits_that_conflict_one_by_one_and_not_as_a_whole_are_not_updated() {
+    let fixture = Fixture::new(&[(LIB, Some("base\n"))]);
+    fixture.on_task("Try", &[(LIB, Some("tried\n"))]);
+    let head = fixture.on_task("Undo", &[(LIB, Some("base\n")), ("README.md", Some("Refunds\n"))]);
+    fixture.on_main(&[(LIB, Some("main\n"))]);
+
+    assert!(matches!(GitBranchRefresher.plan(&fixture.request(BranchUpdate::Merge)), Planned::Ready(_)), "the whole change does not conflict");
+    assert_eq!(GitBranchRefresher.plan(&fixture.request(BranchUpdate::Rebase)), Planned::NotDerived { conflicted: vec![LIB.to_owned()] });
+    fixture.untouched(&head);
 }
 
 // spec: branch-update/delivered-pr/derived-conflict-can-be-accepted
@@ -426,7 +482,7 @@ fn updates_of_one_worktree_built_at_the_same_time_do_not_get_in_each_others_way(
     }
 }
 
-// spec: merge-queue/queue/not-updatable-merges-as-pushed
+// spec: merge-queue/queue/what-keeps-failing-to-bring-an-accepted-pull-request-up-to-date-sends-it-back-after-6-tries
 #[test]
 fn a_push_the_remote_refuses_leaves_the_branch_and_the_worktree_as_they_were() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -710,4 +766,65 @@ fn a_probata_commit_is_read_in_the_checkout_that_holds_it_and_in_no_other() {
     let elsewhere = run(&fixture.main, &["rev-parse", "HEAD"]);
     let unread = GitBranchRefresher.expired(&fixture.main, &new).expect_err("the other checkout is at another commit");
     assert!(unread.contains(&elsewhere[..7]), "{unread}");
+}
+
+/// The task's branch above a squash-merged one, in a Probata project, replayed and pushed: the head
+/// its folder stays at, and the new one.
+fn probata_task_restacked(fixture: &Fixture) -> (String, String) {
+    let below = fixture.remote_head("task");
+    let above = fixture.on_task("Say how refunds round", &[("NOTES.md", Some("Refunds round down\n"))]);
+    fixture.on_main(&[("tests/refund_test.rs", Some(&format!("{PROBATA_TEST}fn more() {{}}\n")))]);
+    let request = fixture.stacked_request(&below);
+    let planned = GitBranchRefresher.plan(&request);
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("pushed with a lease");
+    (above, ready(&planned).new_head.clone())
+}
+
+// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head
+#[test]
+fn a_replayed_probata_branch_is_read_in_its_worktree_moved_to_the_new_head() {
+    let fixture = probata_task_validated();
+    let other = fixture.task.with_file_name("other");
+    run(&fixture.task, &["worktree", "add", "--quiet", "-b", "other", other.to_str().unwrap()]);
+    let elsewhere = [&fixture.main, &other].map(|folder| run(folder, &["rev-parse", "HEAD"]));
+    let (above, new) = probata_task_restacked(&fixture);
+    let main = fixture.remote_head("main");
+
+    GitBranchRefresher.follow(&fixture.task, &above, &new).expect("the worktree is clean at the replaced head");
+
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed::default()));
+    assert_eq!(fixture.worktree_head(), new);
+    assert!(fixture.worktree_clean());
+    assert_eq!(run(&fixture.task, &["symbolic-ref", "--short", "HEAD"]), "task");
+    assert_eq!(run(&fixture.task, &["rev-parse", &format!("refs/remotes/alondra-replaced/{above}")]), above, "what it left is kept");
+    assert_eq!([run(&fixture.main, &["rev-parse", "HEAD"]), run(&other, &["rev-parse", "HEAD"])], [main, elsewhere[1].clone()]);
+    GitBranchRefresher.follow(&fixture.task, &above, &new).expect("it is there already");
+}
+
+// spec: branch-update/stacked-pr/a-worktree-with-uncommitted-changes-keeps-them-when-its-pull-request-is-rebased
+#[test]
+fn a_worktree_with_uncommitted_changes_keeps_them_and_does_not_follow() {
+    let fixture = probata_task_validated();
+    let (above, new) = probata_task_restacked(&fixture);
+    change(&fixture.task, &[("README.md", Some("Billing, in progress\n"))]);
+
+    assert_eq!(GitBranchRefresher.follow(&fixture.task, &above, &new), Err(ProbataUnread::NotClean(vec!["README.md".into()])));
+
+    assert_eq!(fixture.worktree_head(), above);
+    assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
+}
+
+// spec: branch-update/stacked-pr/a-worktree-with-commits-after-the-pull-request-s-head-stays-at-them-when-it-is-rebased
+#[test]
+fn a_worktree_with_commits_after_the_replaced_head_does_not_follow() {
+    let fixture = probata_task_validated();
+    let (above, new) = probata_task_restacked(&fixture);
+    change(&fixture.task, &[("README.md", Some("Billing, later\n"))]);
+    run(&fixture.task, &["commit", "--quiet", "-am", "Later"]);
+    let later = fixture.worktree_head();
+
+    assert_eq!(GitBranchRefresher.follow(&fixture.task, &above, &new), Err(ProbataUnread::NotCheckedOut { head: later.clone() }));
+
+    assert_eq!(fixture.worktree_head(), later);
+    assert_eq!(run(&fixture.task, &["rev-parse", "refs/heads/task"]), later);
 }

@@ -28,11 +28,23 @@ pub struct Touched {
     /// What the pull request changes could not be told, or a file of it belongs nowhere, so it
     /// overlaps every other one.
     pub unknown: bool,
+    pub stands: Stands,
+}
+
+/// How long what was told of a head stands before it is read again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stands {
+    #[default]
+    AtThisHead,
+    /// Its folder was not needed: nothing else of its repository waited to be compared with it.
+    WhileAlone,
+    /// It could not be read this time.
+    UntilLookedAt,
 }
 
 impl Touched {
-    pub fn unknown() -> Self {
-        Self { unknown: true, ..Self::default() }
+    pub fn unknown(queued: bool, stands: Stands) -> Self {
+        Self { queued, unknown: true, stands, ..Self::default() }
     }
 
     pub fn overlaps(&self, other: &Touched) -> bool {
@@ -50,7 +62,7 @@ pub fn touched(found: ProbataChanges) -> Touched {
             pending.extend(depends.get(&id).into_iter().flatten().cloned());
         }
     }
-    Touched { queued: true, changed, reach, unknown: unplaced }
+    Touched { queued: true, changed, reach, unknown: unplaced, stands: Stands::AtThisHead }
 }
 
 /// What the machine runs for the queue: one job at a time, whichever pull request it is for.

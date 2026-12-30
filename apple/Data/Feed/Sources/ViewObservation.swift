@@ -1,4 +1,5 @@
 // implements: phone-connection
+// implements: phone-connection/measurements
 import AlondraContract
 import Foundation
 
@@ -15,6 +16,7 @@ enum ViewObservation {
                 let lease: ViewLease
                 var shown: ViewDocument
                 do {
+                    if await session.heldDocument(key.rawValue) != nil { session.openings.held(key) }
                     let opened = try await session.open(key.rawValue)
                     guard let document = opened.document else {
                         await session.close(opened.lease)
@@ -32,7 +34,8 @@ enum ViewObservation {
                 for await event in events {
                     do {
                         guard let document = try await current(key.rawValue, after: event, in: session),
-                              document.version != shown.version || document.dataEpoch != shown.dataEpoch else { continue }
+                              document.version != shown.version || document.dataEpoch != shown.dataEpoch
+                                || document.savedAt != shown.savedAt else { continue }
                         shown = document
                         continuation.yield(.document(document))
                     } catch FeedError.missingView {

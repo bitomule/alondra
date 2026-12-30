@@ -81,6 +81,14 @@ public struct ApprovedPairingCollection: Codable, Sendable {
               let index = pairings.firstIndex(where: { ApprovedPairingID($0) == id }),
               pairings[index].irohEndpoint != endpoint else { return false }
         pairings[index].irohEndpoint = endpoint
+        pairings[index].irohRoute = nil
+        return true
+    }
+
+    public mutating func updateIrohRoute(_ id: ApprovedPairingID, route: IrohRoute) -> Bool {
+        guard let index = pairings.firstIndex(where: { ApprovedPairingID($0) == id }),
+              pairings[index].irohRoute != route else { return false }
+        pairings[index].irohRoute = route
         return true
     }
 
@@ -97,8 +105,9 @@ public struct ApprovedPairingCollection: Codable, Sendable {
     }
 
     /// Signing out of the account removes only the pairings that depend on it.
-    public mutating func removeRelayPairings() {
-        pairings.removeAll(where: \.hasRelay)
+    /// `owner` is the account that stays, when another one took the place of the rest.
+    public mutating func removeRelayPairings(exceptOf owner: String? = nil) {
+        pairings.removeAll { $0.hasRelay && (owner == nil || $0.ownerSub != owner) }
         if let selectedID, !pairings.contains(where: { ApprovedPairingID($0) == selectedID }) {
             self.selectedID = pairings.first.map(ApprovedPairingID.init)
         }

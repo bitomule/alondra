@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraAttachments
 import AlondraContract
 import AlondraDesign
@@ -40,6 +41,7 @@ public struct NewRequestView: View {
                 .presentationDetents([.medium, .large])
         }
         .task { await store.send(.task).finish() }
+        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
     }
 
     private var editor: some View {
