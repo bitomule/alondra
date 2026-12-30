@@ -2,6 +2,40 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "cb0ceded5b574f173831a03a38d79f4f",
+      "verdict": "unmet",
+      "evidence": [
+        "docs/captures/plan-card/delivery-iphone-after-dark.png 6b71a24a8b7c44dd4771df9ed0b64336",
+        "docs/captures/plan-card/delivery-iphone-after-light.png c374a5d79ea907f5f3d48aaa17d916a8",
+        "docs/captures/plan-card/delivery-iphone-before-dark.png af16d1a4fc99767c597fe155540f0f7e",
+        "docs/captures/plan-card/delivery-iphone-before-light.png 5e686216d7f5860b24cd3cdbbd3c0bf7",
+        "docs/captures/plan-card/delivery-mac-after-dark.png 4169b78b8aa9340fb469518e0871f232",
+        "docs/captures/plan-card/delivery-mac-after-light.png c4d700b6242a3bb197928e4670d69445",
+        "docs/captures/plan-card/delivery-mac-before-dark.png 1c88dd6e1083e749a4e73444254c69dd",
+        "docs/captures/plan-card/delivery-mac-before-light.png 1a8c88e344c8f1a8c9079e20e479d0fb",
+        "docs/captures/plan-card/delivery-terminal-after-dark.png 5c036177e0a7c23460af5a38ebe95875",
+        "docs/captures/plan-card/delivery-terminal-after-light.png 4fc1e1951fc3631847c01e5d1aa47777",
+        "docs/captures/plan-card/delivery-terminal-before-dark.png fe2baa38541a056decc591af2e01e41e",
+        "docs/captures/plan-card/delivery-terminal-before-light.png f644a3e88e75e0b317ea803189e86591",
+        "docs/captures/plan-card/plan-closed-iphone-after-dark.png 378a7ef04105b6099126d47033defdb2",
+        "docs/captures/plan-card/plan-closed-iphone-after-light.png d0f190776ab8d54182b92e5c319fb98a",
+        "docs/captures/plan-card/plan-closed-iphone-before-dark.png eeb6ef6ce90250c2f38d5b7d77cee8a1",
+        "docs/captures/plan-card/plan-closed-iphone-before-light.png 9abff20e7130889e8af7b94b25155f27",
+        "docs/captures/plan-card/plan-open-iphone-after-dark.png 5566ff901a031784f021f795cb6cf85d",
+        "docs/captures/plan-card/plan-open-iphone-after-light.png 9612ec4c6fdcf2508c79ffd1e6e7bb81",
+        "docs/captures/plan-card/plan-open-iphone-before-dark.png 77f10e5a6cc769a20c025b28c6e79fd0",
+        "docs/captures/plan-card/plan-open-iphone-before-light.png 4bf0034ddb695d65d28f40e688618ece",
+        "docs/captures/plan-card/plan-open-mac-after-dark.png 6a81df1ca18045eb7840f6a22e4b7a0c",
+        "docs/captures/plan-card/plan-open-mac-after-light.png 094c620e7b20edfb04721467ec823fec",
+        "docs/captures/plan-card/plan-open-mac-before-dark.png d106aaa75073451317e633f2e240dc55",
+        "docs/captures/plan-card/plan-open-mac-before-light.png 6acca5d766cdd8989fa3ef556e79c496",
+        "docs/captures/plan-card/plan-open-terminal-after-dark.png d885a72bfff037532dd92735de80cb7e",
+        "docs/captures/plan-card/plan-open-terminal-after-light.png 415f5e9bd14da1c103fc92de86fdd99a",
+        "docs/captures/plan-card/plan-open-terminal-before-dark.png 0c6112d63f31b52973fbd201fa496ac6",
+        "docs/captures/plan-card/plan-open-terminal-before-light.png 421eaecb340c26e68f5157db03f036a6"
+      ]
+    },
+    {
       "fingerprint": "8ef049b253d0f2be66e1a5b71c92592e",
       "verdict": "unmet",
       "evidence": [
