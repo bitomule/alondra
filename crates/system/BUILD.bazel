@@ -35,7 +35,7 @@ incremental_rust_test(
     crate_name = "alondra_system",
     crate_root = "src/lib.rs",
     edition = "2024",
-    compile_data = ["//crates/core:fixtures/antigravity-agents.json"],
+    compile_data = ["//crates/core:fixtures/antigravity-agents.json", "//extensions/bazel:probata-bazel"],
     data = ["//agent-host:fake-codex.py"] + glob(["src/**/*.rs"]),
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
     env = {"HOME": ".", "FIXTURE_CODEX_NATIVE": "$(rootpath //agent-host:fake-codex.py)", "TEST_EXECS": "/bin/df /bin/mv /bin/sh /usr/bin/git /usr/bin/id /usr/bin/python3 /usr/sbin/diskutil tmpdir"},

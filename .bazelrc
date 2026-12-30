@@ -56,6 +56,11 @@ common:buildbuddy-key --credential_helper=remote.buildbuddy.io=%workspace%/tools
 common:diagnose --remote_grpc_log=bazel-remote-grpc.log
 common:diagnose --execution_log_compact_file=execution_log.binpb.zst
 
+# Bazel ends when its build does and sends its report in the background. Its default waits for the
+# service to acknowledge it: when `~/.bazelrc` sets a service that stops answering, Bazel says that its
+# tests passed and never exits.
+common --bes_upload_mode=fully_async
+
 # What GitHub Actions builds and tests, sent to BuildBuddy. Waiting for the upload would turn its failure
 # into exit code 38 or 45; in the background it is only a warning. A read-only key cannot upload the files
 # a report names, so none is tried.

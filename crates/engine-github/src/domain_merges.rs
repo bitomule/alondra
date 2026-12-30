@@ -264,6 +264,8 @@ pub struct Merger {
     runs: Runs,
     /// The heads whose pending tests already ran and passed.
     tested: BTreeSet<(PrId, String)>,
+    /// The runs of the tests of a head that ended without a result, in a row.
+    without_result: BTreeMap<(PrId, String), u32>,
     /// How often the results of a head were found missing on the remote, and why sharing failed.
     unshared: BTreeMap<(PrId, String), (u32, Option<String>)>,
     /// The components each PR changes, by the head it was read at.
@@ -282,7 +284,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(), updates: UpdateTries::default(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), replayed_at: BTreeMap::new() }
+            said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), without_result: BTreeMap::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), replayed_at: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -984,8 +986,9 @@ impl Merger {
         Ok(Some(Step::Wait))
     }
 
-    /// The job of a PR: it waits while it runs; a test that did not pass goes back to the node, and
-    /// otherwise the PR is looked at again.
+    /// The job of a PR: it waits while it runs. A test that failed or ran out of time goes back to the
+    /// node at once; a run that left no result says nothing of the code, so its tests run again, up to
+    /// `RUN_TRIES` in all. Otherwise the PR is looked at again.
     async fn job_running(&mut self, domain: &dyn Runtime, item: &Due, status: &Status) -> Result<Option<Step>> {
         let pr = &item.pr;
         if self.runs.running_at(&pr.id).is_some_and(|head| head == item.head) {
@@ -997,8 +1000,20 @@ impl Merger {
             return Ok(Some(Step::Settled));
         }
         let base = &status.base;
+        let without_result = match &ran {
+            Ran::Tested(failed) => !failed.is_empty() && failed.iter().all(|test| test.why == Unmet::NotRun),
+            Ran::Unavailable(_) => true,
+            Ran::Shared(_) => false,
+        };
+        let mut tries = 1;
+        if without_result {
+            let count = self.without_result.entry((pr.id.clone(), head.clone())).or_default();
+            *count += 1;
+            tries = *count;
+        }
         let what = match ran {
             Ran::Tested(failed) if failed.is_empty() => {
+                self.without_result.remove(&(pr.id.clone(), head.clone()));
                 self.tested.insert((pr.id.clone(), head));
                 return Ok(None);
             }
@@ -1006,9 +1021,14 @@ impl Merger {
                 self.unshared.entry((pr.id.clone(), head)).or_default().1 = why;
                 return Ok(None);
             }
-            Ran::Tested(failed) => failed.iter().map(|test| not_passed(test, base)).collect::<Vec<_>>().join("\n"),
-            Ran::Unavailable(reason) => format!("Alondra could not run the tests left after its branch was brought up to date with {base}: {reason}."),
+            Ran::Tested(failed) => failed.iter().map(|test| not_passed(test, base, tries)).collect::<Vec<_>>().join("\n"),
+            Ran::Unavailable(reason) => format!("Alondra could not run the tests left{} after its branch was brought up to date with {base}: {reason}.", after_tries(tries)),
         };
+        if without_result && tries < RUN_TRIES {
+            log!("the tests of {} left no result at {head}, try {tries} of {RUN_TRIES}; they run again: {what}", pr.id);
+            return Ok(None);
+        }
+        self.without_result.remove(&(pr.id.clone(), head.clone()));
         self.clear_action(domain, pr);
         hand_back_tests(domain, &pr.id, &head, &what)?;
         Ok(Some(Step::Settled))
@@ -1177,6 +1197,7 @@ impl Merger {
         self.bypass_refused.remove(pr);
         self.runs.forget(pr);
         self.tested.retain(|(id, _)| id != pr);
+        self.without_result.retain(|(id, _), _| id != pr);
         self.unshared.retain(|(id, _), _| id != pr);
         self.touched.retain(|(id, _), _| id != pr);
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
@@ -1189,7 +1210,7 @@ impl Merger {
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.said.keys()).chain(self.held.keys()).chain(self.transient.keys()).chain(self.updates.pr_ids()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
-            .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.tested.iter().map(|(id, _)| id))
+            .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.tested.iter().map(|(id, _)| id)).chain(self.without_result.keys().map(|(id, _)| id))
             .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
         for pr in known.difference(due) {
             self.forget(domain, pr);
@@ -1204,7 +1225,7 @@ impl Merger {
 
     pub fn tracked(&self) -> usize {
         self.waited.len() + self.pressed.len() + self.transient.len() + self.updates.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
-            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len() + self.tested.len() + self.unshared.len()
+            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len() + self.tested.len() + self.without_result.len() + self.unshared.len()
     }
 }
 
@@ -1350,15 +1371,22 @@ fn every_owed(owed: &Owed) -> String {
 /// How often results are looked for on the remote before the pull request goes back to its node.
 const SHARE_TRIES: u32 = 6;
 
+/// Runs of the tests of a head that may end without a result before the pull request goes back to its node.
+const RUN_TRIES: u32 = 3;
+
+fn after_tries(tries: u32) -> String {
+    if tries > 1 { format!(" after {tries} tries,") } else { String::new() }
+}
+
 /// What the node is told of a test that did not pass, from what its runner said.
-fn not_passed(test: &FailedTest, base: &str) -> String {
+fn not_passed(test: &FailedTest, base: &str, tries: u32) -> String {
     let after = format!("after its branch was brought up to date with {base}");
     let method = test.check.split('/').next().unwrap_or(&test.check);
     let detail = test.detail.trim_end();
     match test.why {
         Unmet::TimedOut => format!("The tests of the runner {method} ran out of their time limit {after} ({detail})."),
         Unmet::Failed => format!("{} failed {after}: {detail}", test.check),
-        Unmet::NotRun => format!("The tests of the runner {method} could not be run {after}: {detail}"),
+        Unmet::NotRun => format!("The tests of the runner {method} could not be run{} {after}: {detail}", after_tries(tries)),
     }
 }
 

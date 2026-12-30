@@ -501,6 +501,8 @@ fn assert_only_told_to_clean_up(world: &World) {
     assert!(told.len() == 1 && told[0].contains("is finished and is closing"), "{told:?}");
 }
 
+const CUT: &str = "failed (exit status: 1): Bazel reported its end but did not exit within 60s: cut, nothing recorded";
+
 const BILLING: &str = "crates/billing/src/lib.rs";
 const SHIPPING: &str = "crates/shipping/src/lib.rs";
 const INVOICES: &str = "crates/invoices/src/lib.rs";
@@ -1359,15 +1361,24 @@ async fn an_expired_test_is_run_without_the_node_and_the_pull_request_is_merged_
 }
 
 async fn back_to_the_node(ran: Ran, after: Owed) -> (World, String) {
+    back_to_the_node_after(vec![ran], after).await
+}
+
+/// Each run leaves `after` owed; the pull request goes back once, after the last of them.
+async fn back_to_the_node_after(runs: Vec<Ran>, after: Owed) -> (World, String) {
+    let expected = runs.len();
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
     world.accept_first();
     world.update_to("t", UPDATED);
     world.git.owes("t", UPDATED, owes_test(UNIT));
-    world.suites.ends("t", ran, after);
+    for ran in runs {
+        world.suites.ends("t", ran, after.clone());
+    }
     let mut merger = now();
     until(&world, &mut merger, |world| !feedback(&world.domain).is_empty()).await;
     rounds(&world, &mut merger, 2).await;
+    assert_eq!(world.suites.requests(), vec![request_of("t", UPDATED); expected], "how often the tests ran");
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
     assert!(world.merged().is_empty());
@@ -1384,6 +1395,7 @@ async fn a_failed_test_goes_back_to_the_node_with_what_its_runner_said() {
 }
 
 // spec: merge-queue/expired-suites/timed-out-suite-goes-back
+// spec: merge-queue/expired-suites/tests-the-repository-s-bazel-runner-stops-at-their-time-limit-go-back-at-once
 #[tokio::test]
 async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
     let (_world, told) = back_to_the_node(not_passed("unit/tests", Unmet::TimedOut, "no answer within 1800s: stopped"), owes_test(UNIT)).await;
@@ -1392,9 +1404,48 @@ async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
 
 // spec: merge-queue/expired-suites/unstartable-suite-goes-back
 #[tokio::test]
-async fn a_test_whose_runner_cannot_start_goes_back_to_the_node_naming_the_program() {
-    let (_world, told) = back_to_the_node(not_passed("unit", Unmet::NotRun, "cannot run extensions/unit: No such file"), owes_test(UNIT)).await;
-    assert!(told.contains("tests of the runner unit could not be run") && told.contains("extensions/unit"), "{told}");
+async fn a_test_without_a_result_in_three_runs_goes_back_to_the_node_with_the_last_reason() {
+    for reason in ["cannot run extensions/unit: No such file", CUT] {
+        let runs = vec![not_passed("unit", Unmet::NotRun, "an earlier reason"), Ran::Unavailable("another reason".into()), not_passed("unit", Unmet::NotRun, reason)];
+        let (_world, told) = back_to_the_node_after(runs, owes_test(UNIT)).await;
+        assert!(told.contains("tests of the runner unit could not be run after 3 tries") && told.contains(reason) && !told.contains("earlier reason"), "{told}");
+    }
+}
+
+// spec: merge-queue/expired-suites/a-run-cut-without-a-result-is-run-again-and-the-pull-request-merges
+#[test]
+fn a_run_cut_without_a_result_runs_again_and_the_accepted_merge_goes_on() {
+    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let world = world(None, Duration::ZERO);
+        world.first(&[BILLING]);
+        world.accept_first();
+        world.update_to("t", UPDATED);
+        world.git.owes("t", UPDATED, owes_test(UNIT));
+        world.suites.ends("t", not_passed("unit", Unmet::NotRun, CUT), owes_test(UNIT));
+        world.suites.ends("t", passed(), Owed::default());
+        let cards = world.domain.state().unwrap().interactions.len();
+        let log = alondra_foundation::log::record_run();
+        let mut merger = now();
+
+        until(&world, &mut merger, |world| !world.merged().is_empty()).await;
+
+        assert_eq!(world.suites.requests(), [request_of("t", UPDATED), request_of("t", UPDATED)]);
+        assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+        assert!(feedback(&world.domain).is_empty() && accepted(&world.domain));
+        assert_only_told_to_clean_up(&world);
+        assert_eq!(world.domain.state().unwrap().interactions.len(), cards, "the user got no card");
+        let said: Vec<String> = log.lines().into_iter().filter(|line| line.contains("try 1 of 3")).collect();
+        assert!(said.len() == 1 && said[0].contains(" pr left no result") && said[0].contains(CUT), "{said:?}");
+    });
+}
+
+// spec: merge-queue/expired-suites/a-test-that-fails-beside-one-left-without-a-result-goes-back-at-once
+#[tokio::test]
+async fn a_failed_test_goes_back_at_once_although_another_was_left_without_a_result() {
+    let failed = FailedTest { check: UNIT.into(), why: Unmet::Failed, detail: "refunds::partial failed".into() };
+    let cut = FailedTest { check: "slow".into(), why: Unmet::NotRun, detail: CUT.into() };
+    let (_world, told) = back_to_the_node(Ran::Tested(vec![cut, failed]), owes_test(UNIT)).await;
+    assert!(told.contains("billing/refund-in-part [unit] failed") && told.contains("tests of the runner slow could not be run"), "{told}");
 }
 
 // spec: merge-queue/expired-suites/expired-judgment-goes-back

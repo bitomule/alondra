@@ -44,16 +44,24 @@ fn run(root: &Path, head: &str) -> Result<Ran, String> {
 }
 
 /// Probata says why in text alone, and writes a check as `component/rule[method]`, which Alondra
-/// names with a space before the method.
+/// names with a space before the method. The repository's Bazel runner stops its tests at their limit
+/// itself, and its line comes after the exit status Probata puts before it.
 fn failed_test(check: &str, detail: String) -> FailedTest {
-    let why = if detail.starts_with("no answer within") {
+    let why = if detail.starts_with("no answer within") || detail.contains("): the tests ran more than ") {
         Unmet::TimedOut
-    } else if check.contains('[') {
+    } else if names_a_check(check) {
         Unmet::Failed
     } else {
         Unmet::NotRun
     };
     FailedTest { check: check.replacen('[', " [", 1), why, detail }
+}
+
+/// Whether `named` is a check, `component/rule[method]`, and not the task of a runner that ended without
+/// a result, `method/task`: a runner may name its task after the check it is for.
+fn names_a_check(named: &str) -> bool {
+    let method = named.strip_suffix(']').and_then(|named| named.rsplit_once('['));
+    method.is_some_and(|(subject, method)| subject.split('/').next() != Some(method))
 }
 
 #[cfg(test)]

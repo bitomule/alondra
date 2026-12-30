@@ -1,6 +1,7 @@
 # spec: merge-queue/expired-suites/expired-suite-runs-without-the-node
 # spec: merge-queue/expired-suites/only-expired-suites-run
-name = "two pull requests change different code, both are accepted one after the other: the second is brought up to date with the first already in, Alondra runs the one test whose result expired, the one that reads both changes, and merges it without waking any node"
+# spec: merge-queue/expired-suites/a-run-cut-without-a-result-is-run-again-and-the-pull-request-merges
+name = "two pull requests change different code, both are accepted one after the other: the second is brought up to date with the first already in, Alondra runs the one test whose result expired, the one that reads both changes, runs it again because the first run was cut without a result, and merges it without waking any node"
 max_virtual = "3h"
 
 [world]
@@ -48,7 +49,7 @@ text = "Feature: Shipping\n\n  @unit\n  Scenario: Charge by weight\n    When an 
 
 [[step.base]]
 path = "tools/runner.py"
-text = "#!/usr/bin/python3\nimport json, os, sys\nrequest = json.loads(sys.stdin.readline())\nids = [check[\"id\"] for check in request[\"checks\"]]\nreads = {\"billing/refund-what-is-left[unit]\": [\"src/refund.rs\"], \"shipping/charge-by-weight[unit]\": [\"src/shipping.rs\"], \"invoices/invoice-adds-both[invoice]\": [\"src/refund.rs\", \"src/shipping.rs\"]}\nif request[\"request\"] != \"run\":\n    print(json.dumps({\"protocol\": \"probata.methods/1\", \"tasks\": [{\"id\": i, \"satisfies\": [i], \"inputs\": reads[i], \"payload\": {}} for i in ids]}))\n    sys.exit()\nwith open(\"../ran.log\", \"a\") as log:\n    log.writelines(os.path.basename(os.getcwd()) + \" \" + i + \"\\n\" for i in sorted(ids))\nprint(json.dumps({\"protocol\": \"probata.methods/1\", \"results\": [{\"id\": i, \"passed\": True, \"detail\": \"passed\"} for i in ids]}))\n"
+text = "#!/usr/bin/python3\nimport json, os, sys\nrequest = json.loads(sys.stdin.readline())\nids = [check[\"id\"] for check in request[\"checks\"]]\nreads = {\"billing/refund-what-is-left[unit]\": [\"src/refund.rs\"], \"shipping/charge-by-weight[unit]\": [\"src/shipping.rs\"], \"invoices/invoice-adds-both[invoice]\": [\"src/refund.rs\", \"src/shipping.rs\"]}\nif request[\"request\"] != \"run\":\n    print(json.dumps({\"protocol\": \"probata.methods/1\", \"tasks\": [{\"id\": i, \"satisfies\": [i], \"inputs\": reads[i], \"payload\": {}} for i in ids]}))\n    sys.exit()\nwith open(\"../ran.log\", \"a\") as log:\n    log.writelines(os.path.basename(os.getcwd()) + \" \" + i + \"\\n\" for i in sorted(ids))\nruns = open(\"../ran.log\").read().split(\"\\n\")\nif runs.count(\"t2 invoices/invoice-adds-both[invoice]\") == 2:\n    print(json.dumps({\"protocol\": \"probata.methods/1\", \"error\": \"Bazel reported its end but did not exit within 60s: cut, nothing recorded\"}))\n    sys.exit(1)\nprint(json.dumps({\"protocol\": \"probata.methods/1\", \"results\": [{\"id\": i, \"passed\": True, \"detail\": \"passed\"} for i in ids]}))\n"
 
 [[step.base]]
 path = "src/refund.rs"
@@ -222,7 +223,7 @@ state = "merged"
 check = "worktree_file"
 task = "t2"
 path = "../ran.log"
-text = "t1 invoices/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\n"
+text = "t1 invoices/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 invoices/invoice-adds-both[invoice]\n"
 
 [[step.expect]]
 check = "node_told"

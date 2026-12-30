@@ -6178,8 +6178,8 @@ truth = ["memory", "sqlite:branch_update"]
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
   skipping; bring the accepted PR up to date with its base, always (M-GH-14), and then either run the tests the ledger
-  lacks at that head (the job above, `Wait` while it runs; a test that failed, ran out of time or could not be run goes back
-  to the node; the results stay in `refs/probata/ledger`, so nothing is committed or pushed), share again the results the
+  lacks at that head (the job above, `Wait` while it runs; a test that failed or ran out of time goes back
+  to the node, and a run that left no result starts again at once, 3 runs in all at that head, before it does (`without_result`, in memory); the results stay in `refs/probata/ledger`, so nothing is committed or pushed), share again the results the
   remote lacks (6 tries, then back to the node) or hand the expired judgments back;
   authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
   `merge_bypassing`, naming the head Alondra checked so GitHub refuses a head pushed after it; `confirm` (Merged: record; otherwise `queued`).
