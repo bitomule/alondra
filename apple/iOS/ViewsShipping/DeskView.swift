@@ -99,21 +99,15 @@ struct DeskView: View {
     private static let leastPage: CGFloat = 120
 
     @ViewBuilder private func opened(as part: CardPart) -> some View {
-        if store.tab == .newRequest, store.openScreen == nil {
-            newRequest
+        if store.deskOffersNewRequest {
+            NewRequestView(store: store.scope(state: \.newRequest, action: \.newRequest))
         } else if let route = openRoute {
             RouteView(route: route, part: part, openView: openView)
                 .id(store.openScreen)
-        } else if store.deskIsLoading {
+        } else {
             ProgressView().controlSize(.large).tint(Palette.dawn)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            newRequest
         }
-    }
-
-    private var newRequest: some View {
-        NewRequestView(store: store.scope(state: \.newRequest, action: \.newRequest))
     }
 
     private var openRoute: StoreOf<DetailRoute>? {

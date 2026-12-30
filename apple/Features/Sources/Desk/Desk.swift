@@ -162,6 +162,9 @@ public extension AppFeature.State {
         }
     }
 
+    /// With no screen to open beside the list, a new request takes its place.
+    var deskOffersNewRequest: Bool { openScreen == nil && !deskIsLoading }
+
     /// Whether the list and what goes beside it are still on their way, as opposed to having nothing in them.
     var deskIsLoading: Bool {
         switch tab {

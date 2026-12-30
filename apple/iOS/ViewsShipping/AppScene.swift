@@ -24,6 +24,7 @@ struct AppScene: View {
     let liveActivity: LiveActivityRuntime
     @Environment(\.scenePhase) private var phase
     @State private var demoSession: UUID?
+    @State private var window = UUID()
 
     var body: some View {
         Group {
@@ -46,24 +47,31 @@ struct AppScene: View {
         }
         }
         }
-        .task { await owner.store.send(.appeared).finish() }
+        .onAppear { owner.store.send(.appeared) }
+        .onDisappear(perform: leaveFront)
         .onChange(of: phase, initial: true) { _, phase in
             switch phase {
             case .active:
+                owner.windowCameToFront(window)
                 liveActivity.enteredForeground()
                 Task { await owner.goLive() }
-            case .background:
-                liveActivity.controller.enteredBackground()
-                let awake = BackgroundTime(name: "alondra.leaving", in: .shared)
-                Task {
-                    await owner.goIdle(pausingUpdates: true)
-                    awake.end()
-                }
+            case .background: leaveFront()
             default: break
             }
         }
         .onChange(of: owner.macs.map(\.macID)) { _, macIDs in
             if !macIDs.isEmpty { liveActivity.controller.keep(macIDs: Set(macIDs)) }
+        }
+    }
+
+    private func leaveFront() {
+        owner.windowLeftFront(window)
+        guard !owner.hasWindowInFront else { return }
+        liveActivity.controller.enteredBackground()
+        let awake = BackgroundTime(name: "alondra.leaving", in: .shared)
+        Task {
+            await owner.goIdle(pausingUpdates: true)
+            awake.end()
         }
     }
 }

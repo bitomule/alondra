@@ -29,7 +29,7 @@ public struct DeskList: View {
                         ProgramsSettingsLine(line: line) { store.send(.settingsPresented(true)) }
                             .padding(.horizontal, 20).padding(.top, 12)
                     }
-                    TasksContent(store: tasks, open: open)
+                    TasksContent(store: tasks, open: open).savedSince(store.tasks.screen.document?.savedAt)
                 }
                 .padding(.vertical, 12)
                 .animation(.smooth, value: store.triage.orderedIDs)
