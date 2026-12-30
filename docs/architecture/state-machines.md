@@ -6628,7 +6628,9 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
 - **Flow** (`bring_up_to_date`, `restack_onto`): for an accepted pull request (a presented one is left as the node pushed it)
-  that is not stacked and targets the default branch, or one whose lower pull request merged, replayed onto it; plan
+  that is not stacked and targets the default branch, when it clashes with what that branch gained (`Merger::clear_of_main`)
+  or merging it would leave something to validate (`Merger::merges_whole`: read by `SpecWorktrees::probata_merge` in a
+  temporary folder with nothing checked out, and kept in memory for the two heads), or one whose lower pull request merged, replayed onto it; plan
   (`Planned::UpToDate` when the branch already holds the base), record, push with a lease, read GitHub, settle with
   `Outcome::Settled { updated, owed }`. One caller at a time per pull request (`branch_update_claims`): another one waits for
   its next round. Nothing expired lets the merge go on at that head; after bringing an accepted pull request up to date an

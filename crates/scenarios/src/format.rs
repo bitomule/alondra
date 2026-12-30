@@ -470,7 +470,8 @@ pub enum Step {
         /// What the implementer says it decided without asking; none at all with `unsaid`.
         #[serde(default)] own_decisions: Vec<alondra_domain_model::OwnDecision>,
         #[serde(default)] unsaid: bool },
-    /// The validator of `task` records what one check found, as `record_validation` does.
+    /// The validator of `task` records what one check found, as `record_validation` does: on a
+    /// Probata project a judgment goes to its ledger first.
     RecordValidation { task: String, subject: String, check: String, verdict: String, #[serde(default)] evidence: Vec<String>, refused: Option<String> },
     /// The validator of `task` records the results of several checks in one call, as
     /// `record_validation` does with `results`.
