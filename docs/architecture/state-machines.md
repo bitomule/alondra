@@ -3213,6 +3213,11 @@ name = "LEDGER_FETCH_LIMIT"
 where = "crates/system/src/probata_reading.rs"
 decides = "pace"
 [[timer]]
+name = "GREP_LIMIT"
+where = "crates/system/src/probata_changes.rs"
+decides = "pace"
+triggers = "how long git may take to look for a mark in a commit before the read of its changes fails; no state depends on it"
+[[timer]]
 name = "BUILD"
 where = "crates/daemon-server/src/client_routes/reports.rs"
 decides = "pace"
