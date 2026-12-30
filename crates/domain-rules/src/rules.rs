@@ -4859,7 +4859,7 @@ pub(crate) fn apply(
                 None => return fail("not_found", &format!("{path} is not a worktree of task {}", task_id.0)),
                 Some(known) if known.end == Some(*end) => return Ok(()),
                 Some(known) if *end == WorktreeEnd::Removed && matches!(known.end, Some(WorktreeEnd::KeptByUser | WorktreeEnd::UsersOwn | WorktreeEnd::ReleasedWhileIdle)) => {}
-                Some(known) if known.end == Some(WorktreeEnd::LeftLocked) && *end != WorktreeEnd::ReleasedWhileIdle => {}
+                Some(known) if matches!(known.end, Some(WorktreeEnd::LeftLocked | WorktreeEnd::UsersOwn)) && *end != WorktreeEnd::ReleasedWhileIdle => {}
                 Some(known) if known.end == Some(WorktreeEnd::ReleasedWhileIdle) && *end == WorktreeEnd::LeftLocked => {}
                 // Kept only because an older release left the session open: nobody chose to keep it.
                 Some(known) if known.end == Some(WorktreeEnd::KeptByUser) && t.wrap_up.node == Some(NodeEnd::KeptByUser)
