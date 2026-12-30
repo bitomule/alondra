@@ -1,5 +1,5 @@
 @spec:merge-queue.expired-suites
-@decision:an-accepted-pull-request-merges-only-up-to-date @bazel
+@decision:an-accepted-pull-request-is-updated-only-when-specs-clash @bazel
 Feature: Alondra runs the tests that bringing a pull request up to date expired
   Bringing an accepted pull request up to date can leave a test without a valid result at its
   current fingerprint. Alondra then runs it itself, in the task's worktree at the new head, without
@@ -105,7 +105,7 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
 
   @id:one-suite-command-at-a-time
   Scenario: The tests of two pull requests run one after the other
-    Given the user also accepted pull request 8, which changes only "shipping", and "shipping/label-carries-address [unit]" expired when it was brought up to date
+    Given the user also accepted pull request 8, which changes only "shipping", as a commit "main" gained does, and "shipping/label-carries-address [unit]" expired when it was brought up to date
     When Alondra looks at the accepted pull requests to merge them
     Then the tests of pull request 8 start only after those of pull request 7 ended
 
