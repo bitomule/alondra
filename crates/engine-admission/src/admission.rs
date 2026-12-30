@@ -23,7 +23,7 @@ use alondra_engine_ports::Runtime;
 use crate::pauses::{Pauses, Paused, Reason};
 pub use alondra_engine_ports::admission::{FILE, Hold, Key, PREVIOUS_FILE, Waiting, open_task_of, priority_of, run_priority};
 use crate::machine_state::{MacState, NoRoom, WARNING_SPACING};
-use alondra_engine_ports::journal::{AutoLaunchReason, AutoLaunchState};
+use alondra_engine_ports::journal::{AutoLaunchReason, AutoLaunchState, ReadTransaction};
 use alondra_domain_model::{AgentId, CameBack, Command, CommandEnvelope, DomainState, NodeEvent, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, Returns, TaskId, TaskPriority, TaskState, TurnHold};
 use alondra_core::machine_incident::bytes_text;
 use alondra_view_model::{Lang, LiveHold, LivePacing, LivePaused, LivePauseReason, LiveQueued};
@@ -166,7 +166,7 @@ impl Default for Tuning {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Inner {
     saved: Saved,
     /// Pauses an older daemon kept in the gate's file, handed to the node machine on first use.
@@ -222,7 +222,7 @@ impl Cause {
 }
 
 /// The last cause the log gave for a queue that does not move, and when.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Told(Option<(Cause, Millis)>);
 
 impl Told {
@@ -242,6 +242,9 @@ impl Told {
 pub struct Admission {
     /// A holder that panics leaves it whole, so it is recovered: see `Admission::lock`.
     inner: Mutex<Inner>,
+    /// The gate as whoever holds it last left it or is about to store it: what a screen shows while
+    /// its holder waits for the store.
+    seen: Mutex<Inner>,
     file: Option<PathBuf>,
     save_failures: crate::save::Failures,
     /// Bumped whenever a waiting start may go: the callers that ask the gate wait on it.
@@ -256,7 +259,7 @@ pub struct Admission {
 impl Default for Admission {
     fn default() -> Self {
         Self {
-            inner: Mutex::default(), file: None, save_failures: crate::save::Failures::default(), turn: tokio::sync::watch::Sender::new(0), changed: tokio::sync::Notify::new(),
+            inner: Mutex::default(), seen: Mutex::default(), file: None, save_failures: crate::save::Failures::default(), turn: tokio::sync::watch::Sender::new(0), changed: tokio::sync::Notify::new(),
             hold_readings: std::sync::atomic::AtomicU64::new(0), holds_recorded: Mutex::new(0),
         }
     }
@@ -394,14 +397,28 @@ impl Admission {
         let read = |path: &Path| std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
         let mut saved = read(&file).or_else(|| read(&home.join(PREVIOUS_FILE))).unwrap_or_default();
         let legacy = std::mem::take(&mut saved.pauses.paused);
-        Self { inner: Mutex::new(Inner { saved, legacy, ..Inner::default() }), file: Some(file), ..Self::default() }
+        let inner = Inner { saved, legacy, ..Inner::default() };
+        Self { seen: Mutex::new(inner.clone()), inner: Mutex::new(inner), file: Some(file), ..Self::default() }
     }
 
     /// A holder that panicked leaves a gate that still works: the pauses are read again from the
     /// node machine on every `lock_with`, an admitted start expires after `IN_FLIGHT`, a waiting
     /// start is asked for again by its caller, and the file is only ever replaced whole.
-    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+    fn lock(&self) -> crate::runtime_mutex::RuntimeMutexGuard<'_, Inner> {
         self.inner.lock_or_recover("the admission gate")
+    }
+
+    /// The gate for a screen, which never waits for the one that holds it.
+    fn look(&self, state: &DomainState) -> Inner {
+        let mut seen = self.seen.lock_or_recover("the last look at the admission gate");
+        if let Some(inner) = self.inner.try_lock() { seen.clone_from(&inner); }
+        let mut inner = seen.clone();
+        drop(seen);
+        let Inner { saved, refused, legacy, .. } = &mut inner;
+        saved.pauses.paused = domain_paused(state);
+        for (session, paused) in std::mem::take(legacy) { saved.pauses.paused.entry(session).or_insert(paused); }
+        refused.retain(|session, _| saved.pauses.paused.contains_key(session));
+        inner
     }
 
     /// Whether pauses an older daemon saved still wait to be handed to the node machine.
@@ -410,7 +427,7 @@ impl Admission {
     }
 
     /// The gate with the pauses the node machine holds now: the only place they live.
-    fn lock_with(&self, domain: &dyn Runtime) -> std::sync::MutexGuard<'_, Inner> {
+    fn lock_with(&self, domain: &dyn Runtime) -> crate::runtime_mutex::RuntimeMutexGuard<'_, Inner> {
         let held = std::mem::take(&mut self.lock().saved.pauses.held);
         if !held.is_empty() {
             hand_queue_pauses(domain, held);
@@ -439,6 +456,7 @@ impl Admission {
 
     /// Hands what changed in the pauses to the node machine, then saves the rest of the gate.
     fn save_with(&self, domain: &dyn Runtime, inner: &mut Inner) {
+        *self.seen.lock_or_recover("the last look at the admission gate") = inner.clone();
         let refused = hand_pauses(domain, &inner.saved.pauses.paused);
         inner.refused.extend(refused);
         self.save(inner);
@@ -612,7 +630,7 @@ impl Admission {
     /// and wakes them with the ones that go on in their own slot. Says which go on.
     fn grant(&self, domain: &dyn Runtime, now: Millis) -> Vec<TaskId> {
         let state = domain.state();
-        let queued = queued_launches(domain, &state, now);
+        let queued = queued_launches(domain, &domain.own_read(), &state, now);
         let mut inner = self.lock_with(domain);
         let state = domain.state();
         let grants = grant_turns(domain, &state, &mut inner, queued, now);
@@ -649,7 +667,7 @@ impl Admission {
         if self.lock().over.is_empty() && !state.tasks.values().any(alondra_domain_model::Task::owns_slot) {
             return;
         }
-        let queued = queued_launches(domain, &state, now);
+        let queued = queued_launches(domain, &domain.own_read(), &state, now);
         let mut inner = self.lock_with(domain);
         let state = domain.state();
         let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
@@ -682,7 +700,7 @@ impl Admission {
     /// Records what holds each waiting turn now, ahead of the next pass.
     pub(crate) fn record_turn_holds(&self, domain: &dyn Runtime, now: Millis) {
         let state = domain.state();
-        let queued = queued_launches(domain, &state, now);
+        let queued = queued_launches(domain, &domain.own_read(), &state, now);
         let inner = self.lock_with(domain);
         let state = domain.state();
         let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
@@ -749,7 +767,7 @@ impl Admission {
             self.return_slots(domain, now);
         }
         let state = domain.state();
-        let queued = queued_launches(domain, &state, now);
+        let queued = queued_launches(domain, &domain.own_read(), &state, now);
         let mut inner = self.lock_with(domain);
         let state = domain.state();
         let key = waiting.key.clone();
@@ -834,7 +852,7 @@ impl Admission {
 
     pub fn snapshot(&self, domain: &dyn Runtime, now: Millis) -> Option<Snapshot> {
         let state = domain.state();
-        let queued = queued_launches(domain, &state, now);
+        let queued = queued_launches(domain, &domain.own_read(), &state, now);
         let inner = self.lock_with(domain);
         let state = domain.state();
         Some(snapshot_locked(domain, &state, &inner, queued, now))
@@ -849,14 +867,17 @@ impl Admission {
 
     /// What the views draw: the working count, the limit, the Mac and every queued task's place.
     pub fn live(&self, domain: &dyn Runtime, now: Millis) -> Option<LivePacing> {
-        let snapshot = self.snapshot(domain, now)?;
         let state = domain.state();
-        let pauses = self.pauses(domain);
+        let queued = queued_launches(domain, &domain.live_read(), &state, now);
+        let state = domain.state();
+        let inner = self.look(&state);
+        let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
+        let pauses = &inner.saved.pauses;
         // A node a full build volume keeps from coming back waits in the queue, where its disk is named.
         let held = |session: &String| pauses.paused.get(session).is_some_and(|paused| paused.reason != Reason::Disk) && !pauses.resumed.contains_key(session)
             && !snapshot.volume_holds.contains_key(&Key::Resume(session.clone()));
         let is_paused = |waiting: &Waiting| matches!(&waiting.key, Key::Resume(session) if held(session));
-        let queued = snapshot.live_queue(&state, &pauses);
+        let queued = snapshot.live_queue(&state, pauses);
         let mut order: Vec<String> = snapshot.queue.iter().filter(|waiting| is_paused(waiting))
             .filter_map(|waiting| match &waiting.key { Key::Resume(session) => Some(session.clone()), _ => None }).collect();
         let rest: Vec<String> = pauses.paused.keys().filter(|session| held(session) && !order.contains(session)).cloned().collect();
@@ -1627,9 +1648,8 @@ fn waits_for_dependencies(state: &DomainState, task: &TaskId) -> bool {
 
 /// The queued launches whose turn may come: one whose start failed waits out its retry or the
 /// user's answer to its card where it is, keeping its place without holding back the rest.
-fn queued_launches(domain: &dyn Runtime, state: &DomainState, now: Millis) -> Vec<Waiting> {
-    domain.machine_watch().learn_checkouts(domain, state);
-    let store = domain.live_read();
+fn queued_launches(domain: &dyn Runtime, store: &ReadTransaction<'_>, state: &DomainState, now: Millis) -> Vec<Waiting> {
+    domain.machine_watch().learn_checkouts(store, state);
     let rows = store.launch_queue().unwrap_or_default();
     if rows.is_empty() {
         return vec![];
@@ -1638,7 +1658,6 @@ fn queued_launches(domain: &dyn Runtime, state: &DomainState, now: Millis) -> Ve
     let blocked: BTreeSet<TaskId> = store.auto_launches().unwrap_or_default().into_iter()
         .filter(|row| row.state == AutoLaunchState::Blocked && row.reason != Some(AutoLaunchReason::UsageExhausted))
         .map(|row| row.task_id).collect();
-    drop(store);
     rows.into_iter()
         .filter(|row| !blocked.contains(&row.task_id) && retries.get(&row.task_id).is_none_or(|(_, at)| *at <= now)
             && !state.plan_review_pending(&row.task_id) && !paused_in_queue(state, &row.task_id) && !waits_for_dependencies(state, &row.task_id))
@@ -1848,7 +1867,7 @@ pub(crate) fn name_full_path(domain: &dyn Runtime, session: &str, path: std::pat
 /// The low volumes besides the Mac's own that open tasks write to, each once.
 pub(crate) fn low_disks(domain: &dyn Runtime) -> Vec<crate::build_volumes::LowVolume> {
     let state = domain.state();
-    domain.machine_watch().learn_checkouts(domain, &state);
+    domain.machine_watch().learn_checkouts(&domain.live_read(), &state);
     let writers = domain.machine_watch().writers(&state);
     let open = state.tasks.iter().filter(|(_, task)| !task.over()).map(|(id, _)| id);
     let found: BTreeMap<_, _> = domain.machine_watch().low_volumes(&writers, open, worktrees_root(domain).as_deref())
@@ -2025,7 +2044,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
     let holds;
     let reading;
     let head = {
-        let queued = queued_launches(domain, &state, now);
+        let queued = queued_launches(domain, &domain.own_read(), &state, now);
         let mut inner = gate.lock_with(domain);
         let state = domain.state();
         inner.asking.retain(|key, _| still_waits(&state, key));

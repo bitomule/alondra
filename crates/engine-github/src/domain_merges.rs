@@ -1466,6 +1466,7 @@ pub struct FakeGithub {
     pub bypassable: std::sync::Mutex<BTreeMap<u64, Result<Vec<String>, GhFailure>>>,
     /// What GitHub says of merging each PR; unlisted PRs are mergeable.
     pub verdicts: std::sync::Mutex<BTreeMap<u64, Result<MergeVerdict, GhFailure>>>,
+    pub on_verdict: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// What a failed merge leaves GitHub reporting of the PR's merge state.
     pub refused_as: std::sync::Mutex<BTreeMap<u64, MergeState>>,
     /// PRs GitHub merges although `gh pr merge` reports a failure.
@@ -1488,7 +1489,7 @@ impl FakeGithub {
         Self { statuses: Default::default(), merges: Default::default(), queue: Default::default(),
             merged: Default::default(), merge_requests: Default::default(), before_merge: Default::default(), reads: Default::default(), answered_again: Default::default(), on_read: Default::default(), merged_by_queue: Default::default(),
             drafts: Default::default(), readies: Default::default(), calls: Default::default(),
-            required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
+            required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), on_verdict: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
             no_access: Default::default(), default_base: std::sync::Mutex::new(Ok("main".into())),
             retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default(), rest_statuses: Default::default(), pushed: Default::default() }
     }
@@ -1648,6 +1649,8 @@ impl PrMerger for FakeGithub {
     }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
         self.calls.lock_or_recover("a test's fixture").push(format!("verdict {}", pr.number));
+        let hook = self.on_verdict.lock_or_recover("a test's fixture").take();
+        if let Some(hook) = hook { hook(); }
         let verdict = self.verdicts.lock_or_recover("a test's fixture").get(&pr.number).cloned().unwrap_or(Ok(MergeVerdict::mergeable()));
         Box::pin(async move { verdict })
     }

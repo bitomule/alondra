@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -45,6 +46,7 @@ public struct ScheduleEditorView: View {
         }
         .animation(.smooth(duration: 0.25), value: store.isSaving)
         .task { await store.send(.task).finish() }
+        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
         .actionDialogs(store.scope(state: \.actions, action: \.actions))
         .sensoryFeedback(trigger: store.isSaving) { wasSaving, saving in
             guard wasSaving, !saving else { return nil }

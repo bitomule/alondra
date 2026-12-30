@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraContract
 import Foundation
 
@@ -40,9 +41,10 @@ public struct ConnectionMeasurementSummary: Equatable, Sendable, Identifiable {
         self.failures = failures; self.medianMs = medianMs; self.p90Ms = p90Ms
     }
 
-    /// Cancelled requests say nothing about the connection and are left out.
+    /// Cancelled requests say nothing about the connection and are left out, and so are the screens
+    /// that opened, whose requests are measured already.
     static func groups(_ measurements: [ConnectionMeasurement]) -> [ConnectionMeasurementSummary] {
-        let counted = measurements.filter { $0.outcome != .cancelled }
+        let counted = measurements.filter { $0.outcome != .cancelled && $0.kind != ConnectionMeasurement.screenKind }
         let grouped = Dictionary(grouping: counted) { GroupKey(route: $0.route, network: $0.network, group: Group(kind: $0.kind)) }
         return grouped.map { key, group in
             let answered = group.filter { $0.outcome == .ok || $0.outcome == .macError }.map(\.ms).sorted()

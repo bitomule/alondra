@@ -91,6 +91,16 @@ pub(super) async fn respond(
     transport: Transport,
     device: Option<&str>,
 ) -> Response {
+    super::screen_times::timed(path_key, draw(client, path_key, query, transport, device)).await
+}
+
+async fn draw(
+    client: &client_routes::Client,
+    path_key: &str,
+    query: &str,
+    transport: Transport,
+    device: Option<&str>,
+) -> Response {
     let requested_language = requested_lang(query);
     let mut protocol = None;
     let mut kind = None;
@@ -186,7 +196,7 @@ pub(super) async fn respond(
     }
     let rendering = client.shared();
     let render_key = key.clone();
-    let rendered = client.read_work.run(move ||
+    let rendered = super::screen_times::in_turn(&client.read_work, super::screen_times::Work::Draw, move ||
         rendering.views.render_from(&render_key, &read, &live, &input, client_kind, language, transport)
     ).await.expect("view render worker failed");
     answer(&client.views, &key, rendered, known.as_deref(), language)
@@ -493,21 +503,18 @@ fn view_key(base: &str, options: &ViewOptions) -> Option<String> {
     }
 }
 
-pub(super) fn valid_open_key(key: &str) -> bool {
+/// The key a view a client names as open is served under, which can spell out what the client
+/// leaves to its default; nothing when no view has that key.
+pub(super) fn open_key(key: &str) -> Option<String> {
     let (path, query) = key.split_once('?').unwrap_or((key, ""));
-    let Some(base) = normalize_key(path) else {
-        return false;
-    };
+    let base = normalize_key(path)?;
     let mut options = ViewOptions::default();
     for (name, value) in url::form_urlencoded::parse(query.as_bytes()) {
-        let Some(slot) = options.slot(&name) else {
-            return false;
-        };
-        if slot.replace(value.into_owned()).is_some() {
-            return false;
+        if options.slot(&name)?.replace(value.into_owned()).is_some() {
+            return None;
         }
     }
-    view_key(&base, &options).as_deref() == Some(key)
+    view_key(&base, &options)
 }
 
 /// The views without an id and the prefixes of those with one. `fixtures/views/routes/keys.txt`
@@ -643,7 +650,7 @@ mod tests {
     fn the_routes_the_apps_are_tested_against_are_every_route_this_daemon_serves() {
         let keys: Vec<&str> = include_str!("../../../../fixtures/views/routes/keys.txt").lines().collect();
         for key in &keys {
-            assert!(valid_open_key(key), "{key}");
+            assert_eq!(open_key(key).as_deref(), Some(*key));
         }
         let missing: Vec<_> = PLAIN_VIEWS.iter().filter(|name| !keys.iter().any(|key| key.split('?').next() == Some(**name)))
             .chain(NAMED_VIEWS.iter().filter(|prefix| !keys.iter().any(|key| key.strip_prefix(**prefix).is_some_and(|rest| rest.starts_with(':')))))

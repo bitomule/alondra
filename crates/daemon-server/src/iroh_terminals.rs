@@ -2,7 +2,9 @@
 //! The iroh endpoints this Mac's devices said hello from, with the hello's signature. A terminal
 //! paired directly has no account to bind its endpoint at the relay with, so the iroh relay would
 //! not let it in; this Mac binds it there instead, carrying the device's own hello as its proof.
-//! Also what devices need to dial this Mac's endpoint: its direct addresses and its iroh relay.
+//! Also what devices need to dial this Mac's endpoint: its direct addresses and its iroh relay,
+//! the last of which is kept for the next start.
+// implements: direct-connection/restart
 use crate::locks::Poisonable as _;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -11,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const FILE: &str = "iroh-terminals.json";
+const RELAY_FILE: &str = "iroh-relay.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {
@@ -76,6 +79,27 @@ impl IrohTerminals {
             log!("iroh terminals not saved: {error:#}");
         }
         hellos.clone()
+    }
+
+    /// The iroh relay of the last run; one that cannot be read is as if there were none.
+    pub fn saved_relay(&self) -> Option<String> {
+        let saved = std::fs::read(self.path.as_ref()?.with_file_name(RELAY_FILE)).ok()?;
+        let saved: String = serde_json::from_slice(&saved).ok()?;
+        crate::iroh_endpoint::relay_url(&saved).is_ok().then_some(saved)
+    }
+
+    /// Keeps the iroh relay the relay named for the next start, or forgets it when it named none.
+    pub fn save_relay(&self, relay: Option<&str>) -> Result<()> {
+        let Some(path) = self.path.as_ref().map(|path| path.with_file_name(RELAY_FILE)) else { return Ok(()) };
+        let Some(relay) = relay else {
+            return match std::fs::remove_file(path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error).context("forget the iroh relay"),
+                _ => Ok(()),
+            };
+        };
+        let temporary = path.with_extension("tmp");
+        std::fs::write(&temporary, serde_json::to_vec(relay)?).context("write the iroh relay")?;
+        std::fs::rename(&temporary, path).context("replace the iroh relay")
     }
 
     fn save(&self, hellos: &BTreeMap<String, Hello>) -> Result<()> {

@@ -1,3 +1,4 @@
+// implements: phone-connection/measurements
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -65,6 +66,7 @@ public struct TaskDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .task { await store.send(.task).finish() }
+        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
         .actionDialogs(store.scope(state: \.actions, action: \.actions))
         .sensoryFeedback(.success, trigger: store.composer.stamp) { _, new in new != nil }
     }

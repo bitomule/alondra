@@ -379,9 +379,10 @@ async fn current(
         .get(&cache_key).cloned();
     let previous = previous.or(cached.as_ref());
     let status_key = status_view_key(kind);
+    let open: Vec<_> = views.iter().map(|(key, version)| (key, super::routes::open_key(key), version)).collect();
     let mut keys = Vec::with_capacity(views.len() + 1);
     keys.push(status_key.to_owned());
-    keys.extend(views.iter().filter(|(key, _)| super::routes::valid_open_key(key)).map(|(key, _)| key.clone()));
+    keys.extend(open.iter().filter_map(|(_, served, _)| served.clone()));
     let live = super::live::gather(client, &read, lang, &keys, false, false).await;
     let input = super::cache::Input::prepared(&read, &live).with_capabilities(capabilities);
     let clock = (state.data_epoch.0.clone(), state.revision, input.live_revision().to_owned());
@@ -398,17 +399,16 @@ async fn current(
         let rendering = client.shared();
         let render_read = Arc::clone(&read);
         let render_keys = keys.clone();
-        versions = client.read_work.run(move ||
+        versions = super::screen_times::in_turn(&client.read_work, super::screen_times::Work::Draw, move ||
             rendering.views.versions(&render_keys, &render_read, &live, &input, kind, lang, transport)
         ).await.expect("feed render worker failed");
     }
     let status = versions.get(status_key).and_then(|v| v.as_ref().ok())
         .ok_or_else(|| error("storage_unavailable", "view status unavailable",
             "estado de la vista no disponible", lang))?.status.clone();
-    let stale = views.iter().filter(|(key, version)| {
-        !super::routes::valid_open_key(key)
-            || versions.get(key).and_then(|v| v.as_ref().ok()).is_none_or(|v| &v.version != version)
-    }).map(|(key, _)| key.clone()).collect();
+    let stale = open.into_iter().filter(|(_, served, version)| {
+        served.as_ref().and_then(|key| versions.get(key)?.as_ref().ok()).is_none_or(|v| &v.version != *version)
+    }).map(|(key, ..)| key.clone()).collect();
     let tuple = (
         clock.0.clone(),
         clock.1,
@@ -419,7 +419,7 @@ async fn current(
     let cursor = format!("c1.{}", URL_SAFE_NO_PAD.encode(bytes));
     let current = Current {
         domain, cursor, status, stale, epoch: clock.0.clone(), clock, wake,
-        live_keys: keys.into_iter().filter(|key| super::routes::valid_open_key(key)).collect(),
+        live_keys: keys,
     };
     cache_current(client, cache_key, &current);
     Ok(current)
@@ -760,6 +760,18 @@ mod tests {
         format!("c1.{}", URL_SAFE_NO_PAD.encode(bytes))
     }
 
+    #[tokio::test]
+    async fn metrics_open_by_its_short_key_is_stale_only_when_it_changed() {
+        let fixture = FeedFixture::new();
+        let shown = response_json(super::super::routes::respond(&fixture.client, "metrics",
+            "protocol=1&client=ios&lang=en", Transport::Loopback, None).await).await;
+        let open = |version: &str| vec![("metrics".to_owned(), version.to_owned())];
+        let same = fixture.initial(&open(shown["version"].as_str().unwrap())).await;
+        assert_eq!(same.stale, Vec::<String>::new());
+        let older = fixture.initial(&open("v0123456789abcdef")).await;
+        assert_eq!(older.stale, ["metrics"]);
+    }
+
     #[test]
     fn mac_feed_uses_a_supported_status_view() {
         assert_eq!(status_view_key(Client::Mac), "sidebar");
@@ -807,7 +819,7 @@ mod tests {
         for search in ["release notes", "*", "C++", "café, tea @home & *"] {
             let key = format!("search?{}", url::form_urlencoded::Serializer::new(String::new())
                 .append_pair("q", search).finish());
-            assert!(super::super::routes::valid_open_key(&key), "{key}");
+            assert_eq!(super::super::routes::open_key(&key).as_ref(), Some(&key));
             for client in ["tui", "ios", "mac"] {
                 let query = search_subscription(client, &key, "v0123456789abcdef");
                 assert!(approved_path(&format!("/changes?{query}")), "{client}: {key}");

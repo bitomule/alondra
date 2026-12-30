@@ -12,6 +12,11 @@ Feature: A connection to the Mac proves which device it is before it is served
     Then the hello is answered "ok"
     And its next request is answered with status 200
 
+  Scenario: The Mac takes requests without waiting to hear that its answer arrived
+    Given a paired device that said a hello it signed, and a network that has not confirmed the Mac's answer to it
+    When the device sends its first request
+    Then the Mac answers the request with status 200 while that confirmation is still missing
+
   @id:unproven-hello-is-refused
   Scenario: A hello that proves no paired device is refused
     Given a hello from a device not paired here, one signed by another key, and one signed for another connection

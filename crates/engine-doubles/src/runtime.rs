@@ -36,6 +36,9 @@ impl Runtime for Forwarded {
     fn live_read(&self) -> ReadTransaction<'_> {
         self.0.live_read()
     }
+    fn own_read(&self) -> ReadTransaction<'_> {
+        self.0.own_read()
+    }
     fn store(&self) -> &RuntimeMutex<Box<dyn Journal>> {
         self.0.store()
     }
@@ -125,6 +128,9 @@ impl Runtime for Forwarded {
     }
     fn metrics_inputs(&self, now: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs> {
         self.0.metrics_inputs(now)
+    }
+    fn metrics_shown(&self, now: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs> {
+        self.0.metrics_shown(now)
     }
     fn fix_estimates(&self) -> anyhow::Result<usize> {
         self.0.fix_estimates()

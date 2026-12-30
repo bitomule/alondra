@@ -162,7 +162,7 @@ fn refusals(domain: &dyn Runtime, state: &DomainState, held: &[ProviderHeld]) ->
         .filter_map(|held| Some((&held.card, state.interactions.get(&held.card)?.order)))
         .collect();
     let revisions: Vec<_> = orders.iter().map(|(_, order)| *order).collect();
-    match domain.live_read().revision_times(&revisions) {
+    match domain.own_read().revision_times(&revisions) {
         Ok(times) => orders.into_iter().filter_map(|(card, order)| Some((card.clone(), *times.get(&order)?))).collect(),
         Err(why) => {
             log!("could not read when the usage limits refused their tasks: {why}");

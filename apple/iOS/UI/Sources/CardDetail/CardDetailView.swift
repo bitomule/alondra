@@ -1,4 +1,5 @@
 // implements: phone-connection
+// implements: phone-connection/measurements
 import AlondraAttachments
 import AlondraContract
 import AlondraDesign
@@ -41,6 +42,7 @@ public struct CardDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .task { store.send(.task) }
+        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
         .onDisappear { store.send(.disappeared) }
     }
 
