@@ -215,7 +215,7 @@ fn the_node_hands_alondra_its_commands_and_the_same_call_keeps_its_command_id() 
 }
 
 // spec: node-calls/agent-texts/every-guide-can-be-read
-// spec: failure-review/guide/every-providers-agent-can-read-the-guide
+// spec: failure-review/guide/every-provider-s-agent-can-read-the-guide
 #[test]
 fn a_node_can_read_every_guide_its_texts_send_it_to() {
     let tools = tools(Role::Node, "Ana");

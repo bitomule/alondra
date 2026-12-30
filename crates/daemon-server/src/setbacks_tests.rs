@@ -407,7 +407,7 @@ async fn a_review_still_open_is_named_without_a_reference() {
     assert_eq!((&review["state"], &review["pull_requests"][0]["name"], review.get("reference")), (&json!("open"), &json!("acme/shop#60"), None), "{listed}");
 }
 
-// spec: failure-review/guide/every-providers-agent-can-read-the-guide
+// spec: failure-review/guide/every-provider-s-agent-can-read-the-guide
 #[tokio::test]
 async fn an_agent_reads_the_installed_guide_of_the_review() {
     let server = Server::over(|_| {}).await;
