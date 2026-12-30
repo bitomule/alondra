@@ -289,7 +289,7 @@ fn building() -> DomainState {
 fn validating() -> DomainState {
     let mut state = building();
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(alondra_domain_model::ValidationRound {
-        number: 1, pr: None, head: "head".into(), implemented: "head".into(), items: Default::default(), scope: vec![],
+        number: 1, pr: None, head: "head".into(), implemented: "head".into(), items: Default::default(), own_decisions: None, scope: vec![],
         state: alondra_domain_model::RoundState::Validating, generation: Some(1), findings: None, retried: false, returned: false,
     });
     state

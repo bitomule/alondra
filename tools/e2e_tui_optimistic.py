@@ -194,7 +194,7 @@ def main():
         deliverer.call(("present_result", {"task_id": deliverer.task, "interaction_id": "delivery", "title": DELIVERY, "need": DELIVERY,
                                            "content": {"kind": "report", "body": "Home has a Blurry photos row."},
                                            "targets": [{"kind": "text", "text": "Home has a Blurry photos row."}], "is_final": True,
-                                           "summary": summary("Home has a Blurry photos row")}))
+                                           "summary": summary("Home has a Blurry photos row"), "own_decisions": []}))
         tui = Terminal([sandbox.alondra], sandbox.env, None)
         tui.until(lambda s: "TE ESPERA" in s, "the inbox never showed")
         shots = Shots(tui, args.captures, args.png)

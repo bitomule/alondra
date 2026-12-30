@@ -203,7 +203,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         })?;
         act(report, fakes, &resumed, "the node finishes the release and answers the message with its final result", &[
             Step::PostMergeWork { reason: None },
-            Step::Deliver { need: "Release 0.3.0 published".into(), pr: None, is_final: true },
+            Step::Deliver { need: "Release 0.3.0 published".into(), pr: None, is_final: true, decided: vec![] },
         ])?;
         let answer = wait(report, "the answer waits on a review card of its own", || {
             let inbox = user.inbox()?;

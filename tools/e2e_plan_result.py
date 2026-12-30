@@ -48,7 +48,7 @@ SEEN = "Lee el informe sobre limpiar los duplicados de Redraft"
 
 
 def deliver(node, interaction, need, body, plan=None):
-    result = {"task_id": node.task, "interaction_id": interaction, "title": need, "need": need,
+    result = {"task_id": node.task, "interaction_id": interaction, "title": need, "need": need, "own_decisions": [],
               "content": {"kind": "report", "body": body},
               "targets": [{"kind": "text", "text": "Informe"}], "is_final": True, "summary": e2e_cards.summary(need)}
     if plan:

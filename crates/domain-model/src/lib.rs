@@ -75,6 +75,8 @@ pub mod requested_changes;
 mod spec_parts;
 pub mod spec_card;
 pub mod spec_summary;
+pub mod own_decisions;
+pub use own_decisions::OwnDecision;
 #[cfg(test)]
 mod spec_summary_tests;
 pub mod validation;

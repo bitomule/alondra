@@ -35,7 +35,7 @@ fn a_tip_of_the_base_the_worktree_lacks_is_refused_and_opens_no_round() {
     let head = implemented(&repo);
     let state = with_pr(state_with(task(ExecutionRole::Implementer)), "owner/repo", 2, &head);
     let id = alondra_domain_model::PrId("github.com/owner/repo#2".into());
-    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
     let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::from([(id, github_base("main", sha('9')))])).unwrap_err();
     assert_eq!(refused.code, "base_missing");
     assert!(refused.message.contains("git fetch origin main"), "{}", refused.message);
@@ -62,7 +62,7 @@ fn recording_what_the_round_lists_lets_its_delivery_through() {
     let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
     task.validation.rounds.push(ValidationRound { number: 2, head: c2.clone(), implemented: c2.clone(), pr: None,
         items: items.iter().map(|item| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None, rejected: false }).collect(),
-        scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false });
+        own_decisions: None, scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false });
     let mut record = record_suite("an agent's guess");
     stamp_with(&repo, &CommitReadings::default(), &state, &mut record, &Tips::new()).unwrap();
     let Command::RecordValidation { inputs, listed: on_c2, .. } = &record else { unreachable!() };
@@ -83,7 +83,7 @@ fn a_round_reads_each_of_its_commits_once_however_many_validations_it_records() 
     let repo = Repo::new(base());
     let head = implemented(&repo);
     let readings = CommitReadings::default();
-    let mut ready = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+    let mut ready = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
     stamp_with(&repo, &readings, &state_with(task(ExecutionRole::Implementer)), &mut ready, &Tips::new()).unwrap();
     let state = validated(&repo, &head, false);
     let project = engine::load(&repo.tree(&head)).unwrap();
