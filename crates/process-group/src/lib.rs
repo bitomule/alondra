@@ -35,23 +35,9 @@ impl std::fmt::Display for Member {
     }
 }
 
-/// The processes whose group is `group` right now, zombies included.
-pub fn members(group: i32) -> io::Result<Vec<Member>> {
-    let mut capacity = 64;
-    loop {
-        let mut pids = vec![0 as libc::pid_t; capacity];
-
 /// The process `pid` names right now, with the moment it started; none once it is gone.
 pub fn process(pid: i32) -> io::Result<Option<Member>> {
     Ok(inspect(pid)?.map(|(member, _)| member))
-}
-
-/// The parent of the process `pid` names right now.
-pub fn parent(pid: i32) -> io::Result<Option<Member>> {
-    match parent_pid(pid)? {
-        Some(parent) => process(parent),
-        None => Ok(None),
-    }
 }
 
 /// The parent of the process `pid` names right now.
