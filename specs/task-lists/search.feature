@@ -69,7 +69,7 @@ Feature: Search finds tasks from three letters and shows the 50 most recent
     When the view "search?q=payload" is built
     Then it lists "Fix the inbox" and "payload limits", each once
 
-  @id:search-within-budget @speed
+  @id:search-within-budget @bazel
   Scenario: The largest search fits the view budget
     Given 2200 tasks whose 200-character titles all hold "tarea"
     When the view "search?q=tarea" is built for the terminal and the Mac
