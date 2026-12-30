@@ -22,7 +22,7 @@ public struct SpecNodeView: View {
             if let node { SpecNodeContent(store: specs, node: node, follow: follow).mutedWhileSaved().padding(20) }
         }
         .background(DawnBackground())
-        .navigationTitle(node?.title ?? "")
+        .paneTitle(Text(verbatim: node?.title ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar { SpecNodeMenu(store: specs, node: node) }

@@ -1,3 +1,4 @@
+// implements: iphone-duo
 // implements: app-resend
 // implements: phone-connection
 // implements: phone-connection/launch
@@ -263,8 +264,42 @@ struct RootView<AccountContent: View>: View {
     @Bindable var store: StoreOf<AppFeature>
     let accountContent: AccountContent
     @Namespace private var triageZoom
+    @State private var room = Room()
 
     var body: some View {
+        ZStack {
+            if store.arrangement == .stack { tabs } else { DeskView(store: store, room: room) }
+        }
+        .background {
+            Color.clear
+                .onGeometryChange(for: Room.self) { Room($0) } action: { measured in
+                    var instant = Transaction()
+                    instant.disablesAnimations = true
+                    withTransaction(instant) {
+                        room = measured
+                        store.send(.arranged(.fitting(measured.size, crease: measured.crease)))
+                    }
+                }
+                .ignoresSafeArea(.keyboard)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { NoticeToast(store: store) }
+        .environment(\.mcpLinks, McpLinks(signIn: { store.send(.mcpSignInRequested(card: $0, server: $1)) },
+                                          reconnect: { store.send(.mcpReconnectRequested(card: $0)) }))
+        .sheet(item: $store.scope(state: \.mcpSignIn, action: \.mcpSignIn)) { signIn in
+            McpSignInSheet(store: signIn)
+        }
+        .sheet(isPresented: Binding(get: { store.settingsPresented }, set: { store.send(.settingsPresented($0)) })) {
+            NavigationStack {
+                accountContent.toolbar { ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { store.send(.settingsPresented(false)) }
+                } }
+            }.presentationDetents([.medium, .large])
+        }
+        .task { await store.send(.appeared).finish() }
+        .onDisappear { store.send(.disappeared) }
+    }
+
+    private var tabs: some View {
         TabView(selection: Binding<AppFeature.State.Tab>(get: { store.tab }, set: { store.send(.tabSelected($0)) })) {
             Tab("Waiting for You", systemImage: "tray.full", value: .inbox) {
                 NavigationStack(path: $store.scope(state: \.inboxPath, action: \.inboxPath)) {
@@ -295,47 +330,15 @@ struct RootView<AccountContent: View>: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { NoticeToast(store: store) }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .environment(\.mcpLinks, McpLinks(signIn: { store.send(.mcpSignInRequested(card: $0, server: $1)) },
-                                          reconnect: { store.send(.mcpReconnectRequested(card: $0)) }))
-        .sheet(item: $store.scope(state: \.mcpSignIn, action: \.mcpSignIn)) { signIn in
-            McpSignInSheet(store: signIn)
-        }
-        .sheet(isPresented: Binding(get: { store.settingsPresented }, set: { store.send(.settingsPresented($0)) })) {
-            NavigationStack {
-                accountContent.toolbar { ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { store.send(.settingsPresented(false)) }
-                } }
-            }.presentationDetents([.medium, .large])
-        }
-        .task { await store.send(.appeared).finish() }
-        .onDisappear { store.send(.disappeared) }
     }
 
-    @ViewBuilder private func detail(_ route: Store<DetailRoute.State, DetailRoute.Action>, tab: AppFeature.State.Tab) -> some View {
-        switch route.case {
-        case .legacy(let screen):
-            ViewsScreenView(store: screen, openView: { store.send(.open(tab, $0)) })
-        case .taskDetail(let screen):
-            TaskDetailView(store: screen).savedSince(screen.screen.document?.savedAt)
-        case .schedules(let screen):
-            SchedulesView(store: screen)
-        case .scheduleEditor(let screen):
-            ScheduleEditorView(store: screen)
-        case .prReview(let screen):
-            PRReviewView(store: screen).savedSince(screen.screen.document?.savedAt)
-        case .specNode(let screen):
-            SpecNodeView(store: screen, openView: { store.send(.open(tab, $0)) })
-        case .cardDetail(let review):
-            Group {
-                if tab == .inbox {
-                    CardDetailView(store: review).navigationTransition(.zoom(sourceID: String(review.screen.key.rawValue.dropFirst("card:".count)), in: triageZoom))
-                } else {
-                    CardDetailView(store: review)
-                }
-            }
-            .savedSince(review.screen.document?.savedAt)
+    @ViewBuilder private func detail(_ route: StoreOf<DetailRoute>, tab: AppFeature.State.Tab) -> some View {
+        let screen = RouteView(route: route, openView: { store.send(.open(tab, $0)) })
+        if tab == .inbox, case .cardDetail(let card) = route.case {
+            screen.navigationTransition(.zoom(sourceID: String(card.screen.key.rawValue.dropFirst("card:".count)), in: triageZoom))
+        } else {
+            screen
         }
     }
 }

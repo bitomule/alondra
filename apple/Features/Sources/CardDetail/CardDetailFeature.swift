@@ -35,6 +35,8 @@ public struct CardDetailFeature: Sendable {
         public var specs: SpecMapFeature.State?
         /// A button that offers a choice, open.
         public var choosing: WireAction?
+        /// The task the card comes from, while it shows under the card.
+        public var askingTask: ScreenFeature.State?
         var observing = false
 
         public init(key: ViewKey) {
@@ -147,6 +149,8 @@ public struct CardDetailFeature: Sendable {
         /// The card as it is after the daemon did what was asked, with the button that waited for it.
         case cardReloaded(ViewDocument?, held: WireAction?)
         case submit
+        case askingTaskShown
+        case askingTask(ScreenFeature.Action)
         case delegate(Delegate)
 
         @CasePathable
@@ -176,7 +180,8 @@ public struct CardDetailFeature: Sendable {
             case .disappeared:
                 guard state.specs?.isCovered != true else { return .none }
                 state.observing = false
-                return .merge(.send(.screen(.stop)), state.specs == nil ? .none : .send(.specs(.stop)))
+                return .merge(.send(.screen(.stop)), state.specs == nil ? .none : .send(.specs(.stop)),
+                              state.askingTask == nil ? .none : .send(.askingTask(.stop)))
             case .screen(.loaded(let document)):
                 guard document.key == state.screen.key.rawValue else { return .none }
                 if let why = document.settledNotice {
@@ -205,7 +210,11 @@ public struct CardDetailFeature: Sendable {
                 return .concatenate(shown, offered.map { .send(.actionTapped($0)) } ?? .none)
             case .specs:
                 return .none
-            case .screen, .delegate:
+            case .askingTaskShown:
+                guard let key = state.subject?.card?.askingTask else { return .none }
+                if state.askingTask?.key != key { state.askingTask = ScreenFeature.State(key: key) }
+                return .send(.askingTask(.task))
+            case .screen, .askingTask, .delegate:
                 return .none
             case .opened(let key):
                 if let specs = state.specs, specs.isRead, specs.key == key { return .send(.specs(.nodeOpened(specs.map.selected))) }
@@ -327,6 +336,7 @@ public struct CardDetailFeature: Sendable {
             }
         }
         .ifLet(\.specs, action: \.specs) { SpecMapFeature() }
+        .ifLet(\.askingTask, action: \.askingTask) { ScreenFeature() }
     }
 
     private func reload(_ state: State, held: WireAction? = nil) -> Effect<Action> {
@@ -358,6 +368,20 @@ public struct CardDetailFeature: Sendable {
             catch is CancellationError { return }
             catch { await send(.contentFailed) }
         }
+    }
+}
+
+public extension CardDetailFeature.State {
+    var askingTaskDetail: TaskDetail? { askingTask?.document.map(TaskDetail.init(document:)) }
+}
+
+public extension Card {
+    /// The task this card comes from.
+    var askingTask: ViewKey? {
+        context.lazy.compactMap { line -> ViewKey? in
+            guard case .view(let key)? = line.link, key.hasPrefix("task:") else { return nil }
+            return ViewKey(rawValue: key)
+        }.first
     }
 }
 
