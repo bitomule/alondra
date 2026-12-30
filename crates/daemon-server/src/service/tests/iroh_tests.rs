@@ -585,6 +585,28 @@ fn a_failed_handshake_is_told_apart_by_iroh_s_error_type() {
 }
 
 #[tokio::test]
+async fn a_device_that_closes_is_told_apart_from_one_that_goes_quiet() {
+    use iroh_endpoint::how_it_ended;
+    let bind = || {
+        Endpoint::builder(presets::Minimal)
+            .relay_mode(RelayMode::Disabled)
+            .portmapper_config(PortmapperConfig::Disabled)
+            .clear_ip_transports()
+            .bind_addr((Ipv4Addr::LOCALHOST, 0))
+            .unwrap()
+            .alpns(vec![ALPN.to_vec()])
+            .bind()
+    };
+    let (mac, phone) = (bind().await.unwrap(), bind().await.unwrap());
+    let address = EndpointAddr::new(mac.id()).with_ip_addr(mac.bound_sockets()[0]);
+    let (served, dialed) = tokio::join!(async { mac.accept().await.unwrap().await.unwrap() }, phone.connect(address, ALPN));
+    dialed.unwrap().close(VarInt::from_u32(0), b"closed");
+    assert_eq!(how_it_ended(&served.closed().await), "closed by the device");
+    assert_eq!(how_it_ended(&ConnectionError::TimedOut), "the device went quiet");
+    assert_eq!(how_it_ended(&ConnectionError::LocallyClosed), "closed by this Mac");
+}
+
+#[tokio::test]
 async fn the_default_port_falls_back_to_a_free_one_and_says_it_is_not_fixed() {
     let key = iroh::SecretKey::from_bytes(&[61; 32]);
     let loopback = IrohConfig { relay: "off".into(), listen: Some(Ipv4Addr::LOCALHOST.into()), portmapper: false, ..IrohConfig::default() };

@@ -182,6 +182,11 @@ public actor RoutedSession: OperationAPI, PushRegistrationAPI {
         await iroh?.carrier.stop()
     }
 
+    /// Returns once the connection left in the background is closed, or the app is back.
+    public func untilReleased() async {
+        await iroh?.carrier.untilReleased()
+    }
+
     /// The device moved to another network: the live connection is made again on it.
     public func networkMoved() async {
         await iroh?.carrier.networkMoved()
