@@ -2552,16 +2552,50 @@ pub(crate) mod tests {
 
     // spec: app-serving/actions/the-log-says-what-a-slow-action-waited-for
     #[test]
-    fn an_action_of_a_second_or_more_logs_what_it_waited_for() {
+    fn an_action_of_a_second_or_more_leaves_one_line_with_what_it_waited_for_and_no_text() {
+        use crate::app_requests::{Route, current, observing, resuming};
+        use alondra_foundation::runtime_mutex::{RuntimeMutex, user_first};
         use std::time::Duration;
-        let add = ActionId::new(Verb::AccountAdd, "claude", 3, None).unwrap().to_string();
-        let behind = std::panic::Location::caller();
-        let waited = alondra_foundation::runtime_mutex::Waited { total: Duration::from_millis(900), behind: Some(behind), ..Default::default() };
-        assert_eq!(slow_line(&add, Duration::from_millis(999), Duration::ZERO, waited), None);
-        assert_eq!(slow_line(&add, Duration::from_millis(1_000), Duration::ZERO, waited).unwrap(),
-            format!("slow action: account_add total_ms=1000 turn_ms=0 locks_ms=900 behind={behind}"));
-        assert_eq!(slow_line(&add, Duration::from_millis(1_000), Duration::from_millis(900), Default::default()).unwrap(),
-            "slow action: account_add total_ms=1000 turn_ms=900 locks_ms=0 behind=nobody");
+        for (queued, logged) in [
+            (99, None),
+            (100, Some(format!("slow action: account_add total_ms=1000 turn_ms=100 locks_ms=900 behind={}:", file!()))),
+        ] {
+            let lines = clock::VirtualRuntime::new(1_000).unwrap().block_on(async {
+                let log = alondra_foundation::log::record_run();
+                let store = std::sync::Arc::new(RuntimeMutex::new(()));
+                let (waits, waiting) = tokio::sync::oneshot::channel();
+                let waits = std::sync::Mutex::new(Some(waits));
+                store.on_wait(move || waits.lock().unwrap().take().unwrap().send(()).unwrap());
+                let held = store.lock().unwrap();
+                observing(Route::InProcess, async {
+                    clock::advance(Duration::from_millis(queued)).await;
+                    let (request, runtime, store) = (current(), tokio::runtime::Handle::current(), store.clone());
+                    let action = clock::spawn_blocking(move || runtime.block_on(resuming(request, user_first(async move {
+                        let started = clock::instant();
+                        drop(store.lock().unwrap());
+                        let add = ActionId::new(Verb::AccountAdd, "claude", 3, None).unwrap().to_string();
+                        let answer = json!({"outcome": "applied", "result": {"kind": "done"}, "text": "Pick the parser"});
+                        log_result(&add, "ios", 200, &answer, clock::since(started));
+                    }))));
+                    waiting.await.unwrap();
+                    clock::advance(Duration::from_millis(900)).await;
+                    drop(held);
+                    action.await.unwrap();
+                }).await;
+                log.lines()
+            });
+            let slow: Vec<_> = lines.iter().filter(|line| line.contains("slow action")).collect();
+            assert_eq!(slow.len(), usize::from(logged.is_some()), "{lines:?}");
+            assert!(slow.iter().zip(&logged).all(|(line, logged)| line.contains(logged)), "{lines:?}");
+            assert!(lines.iter().all(|line| !line.contains("Pick the parser")), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn a_slow_action_that_waited_for_no_lock_says_so() {
+        let second = std::time::Duration::from_secs(1);
+        assert_eq!(slow_line("nonsense", second, second, Default::default()).unwrap(),
+            "slow action: unknown_action total_ms=1000 turn_ms=1000 locks_ms=0 behind=nobody");
     }
 
     #[test]

@@ -96,7 +96,7 @@ pub(crate) fn read(domain: &dyn alondra_engine_ports::Runtime) -> ReadTransactio
 
 #[cfg(test)]
 mod tests {
-    use super::{Work, in_turn, measured};
+    use super::{Work, in_turn, timed};
     use crate::blocking_work::BlockingWork;
     use alondra_core::clock::{self, VirtualRuntime};
     use std::time::Duration;
@@ -105,10 +105,11 @@ mod tests {
     #[test]
     fn a_screen_that_waits_a_second_for_its_turn_leaves_one_line_that_says_so_and_no_text() {
         for (waited, logged) in [
-            (999, None),
-            (1_000, Some("slow screen: what=view:card total_ms=1000 journal_ms=0 turn_ms=1000 database_ms=0 read_ms=0 draw_ms=0")),
+            (999, &[][..]),
+            (1_000, &["slow screen: what=view:card total_ms=1000 journal_ms=0 turn_ms=1000 database_ms=0 read_ms=0 draw_ms=0"][..]),
         ] {
-            let line = VirtualRuntime::new(1_000).unwrap().block_on(async {
+            let lines = VirtualRuntime::new(1_000).unwrap().block_on(async {
+                let log = alondra_foundation::log::record_run();
                 let turns = BlockingWork::new(1);
                 let (started, holding) = tokio::sync::oneshot::channel();
                 let (release, held) = std::sync::mpsc::channel::<()>();
@@ -117,16 +118,17 @@ mod tests {
                     async move { turns.run(move || { started.send(()).unwrap(); let _ = held.recv(); }).await }
                 });
                 holding.await.unwrap();
-                let mut screen = std::pin::pin!(measured("card:i-1", in_turn(&turns, Work::Read, || "Pick the parser")));
+                let mut screen = std::pin::pin!(timed("card:i-1", in_turn(&turns, Work::Read, || "Pick the parser")));
                 assert!(std::future::poll_fn(|cx| std::task::Poll::Ready(screen.as_mut().poll(cx).is_pending())).await);
                 clock::advance(Duration::from_millis(waited)).await;
                 release.send(()).unwrap();
-                let (text, line) = screen.await;
+                let text = screen.await;
                 holder.await.unwrap().unwrap();
                 assert_eq!(text.unwrap(), "Pick the parser");
-                line
+                log.lines()
             });
-            assert_eq!(line.as_deref(), logged, "after {waited} ms");
+            assert_eq!(lines.len(), logged.len(), "after {waited} ms: {lines:?}");
+            assert!(lines.iter().zip(logged).all(|(line, logged)| line.ends_with(&format!(" alondrad: {logged}"))), "{lines:?}");
         }
     }
 }
