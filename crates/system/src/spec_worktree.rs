@@ -117,7 +117,7 @@ pub struct Commit {
 // What is kept of the commits read fits in 64 MB, shared out between the four kinds of it.
 pub(crate) const KEPT_READING_BYTES: usize = 40 * 1024 * 1024;
 const KEPT_BYTES: usize = 8 * 1024 * 1024;
-const KEPT_TREE_BYTES: usize = 6 * 1024 * 1024;
+const KEPT_TREE_BYTES: usize = 8 * 1024 * 1024;
 const KEPT_DIGEST_BYTES: usize = 4 * 1024 * 1024;
 
 /// What a map adds to the texts of each of its entries.

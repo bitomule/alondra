@@ -30,6 +30,6 @@ small instead.
 <!-- section: spec-reading.kept-answers-overview explains: spec-reading.kept-answers -->
 
 The service keeps what it read so the same commit is not read again, within 64 MB counted in
-bytes: 40 MB of readings, 8 MB of file contents, 6 MB of file lists and 4 MB of hashes. A kept
+bytes: 40 MB of readings, 8 MB of file contents, 8 MB of file lists and 4 MB of hashes. A kept
 reading is shared with whoever asks for it, not copied. A reading made after a result was recorded
 replaces the one of the same commit with the earlier ledger, which nobody can ask for again.
