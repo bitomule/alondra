@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! The Mac of an upgrade rehearsal. A rehearsal's daemons run on the machine of whoever runs it,
 //! next to their builds and nodes, so the admission gate must not read that machine's disk,
 //! memory or load: with `ALONDRA_REHEARSAL_MAC=1` the `Disk` and `MachineProbe` ports answer with a

@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! The disk of a test: every folder is on the Mac's own disk, with the room a test gives it, but
 //! those a test puts on another volume or links to one. No disk of the Mac is read.
 use alondra_engine_ports::disk::{Disk, Space};
