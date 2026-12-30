@@ -173,26 +173,6 @@
               "type": "actions"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t-1",
-                    "kind": "view"
-                  },
-                  "value": "Devolver una parte de un pedido"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
@@ -247,7 +227,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Devolver una parte de un pedido",
-      "version": "vaa46726877618f9e",
+      "version": "v0ac5aa5a672d4812",
       "view": "card"
     }
   },
@@ -767,26 +747,6 @@
               "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t-1",
-                    "kind": "view"
-                  },
-                  "value": "Avisar cuando un pedido sale del almacén"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
@@ -841,7 +801,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Avisar cuando un pedido sale del almacén",
-      "version": "v950c9f5ab0561cfe",
+      "version": "va782170f4bf2834e",
       "view": "card"
     }
   },

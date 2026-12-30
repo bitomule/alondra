@@ -537,3 +537,23 @@ fn the_opened_card_of_a_plan_not_reviewed_names_every_plan_that_waits() {
     let state = system_problem(SystemCard::Inbox { about: InboxCard::PlanReviewProblem, subject: "q".into(), number: 1 }, problem.to_body());
     names_each_once(&state, &names);
 }
+
+// spec: card-reading/plan-detail/nothing-is-said-twice
+#[test]
+fn the_name_of_the_task_is_said_once_on_an_opened_plan_card() {
+    let (mut state, title) = held_plan(LONG_PLAN);
+    let told = |state: &DomainState, client| {
+        let view = render(state, &LiveSnapshot::default(), client, Lang::Es, "card:i-1", "");
+        view.sections.iter().filter(|section| section.id == "context")
+            .map(|section| serde_json::to_string(section).unwrap()).collect::<String>()
+    };
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        assert!(!told(&state, client).contains(&title), "{client:?}: the card's title already names the task");
+    }
+    let named = "Ship the large card";
+    state.tasks.get_mut(&"t-1".into()).unwrap().title = named.into();
+    for client in [Client::Ios, Client::Mac] {
+        assert!(told(&state, client).contains(named), "{client:?}: nothing else names the task");
+    }
+    assert!(!told(&state, Client::Tui).contains(named), "the terminal names the task under the title");
+}

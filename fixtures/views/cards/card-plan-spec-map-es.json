@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v318058b5a46348c3",
+  "version": "v87f9a97ad66f19a4",
   "cursor": "cursor-1",
   "title": "Partial refunds",
   "status": {
@@ -269,26 +269,6 @@
           "type": "notice",
           "text": "4 cambios pedidos sin enviar",
           "tone": "info"
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Contexto",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Partial refunds",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

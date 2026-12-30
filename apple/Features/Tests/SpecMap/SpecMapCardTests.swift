@@ -25,7 +25,7 @@ final class SpecMapCardTests: XCTestCase {
         for app in SpecMapReader.App.allCases {
             let reader = try await SpecMapReader.open(app, SpecMapMac())
             XCTAssertNil(reader.document?.specMap)
-            XCTAssertEqual(reader.document?.sections.map(\.id), ["card", "summary", "content", "specs", "requests", "context"])
+            XCTAssertEqual(reader.document?.sections.map(\.id), ["card", "summary", "content", "specs", "requests"])
             XCTAssertEqual(reader.buttons.map(\.label), ["Approve", "See the specs", "Request changes"])
             XCTAssertEqual(app == .iPhone ? reader.screens : [reader.isOnMap ? "map" : "card"], ["card"])
         }

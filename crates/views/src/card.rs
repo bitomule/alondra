@@ -178,6 +178,9 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         card.chosen = None;
     }
     let title = card.title.clone();
+    let under = card.context.iter().filter(|_| context.client == Client::Tui).map(|line| line.text.clone());
+    let once = is_plan(found, domain) || matches!(found.payload, InteractionPayload::Delivery { is_final: true, .. });
+    let said: Vec<String> = std::iter::once(title.clone()).chain(under).filter(|_| once).collect();
     let mut sections = vec![super::common::section("card", None, vec![Item::Card(card)])];
     if let Some(opening) = opening(found, context) {
         let edited = found.card.summary.is_none().then(|| super::specs::edited_since_summary(found, context)).flatten();
@@ -226,7 +229,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         sections.push(super::Section { collapsed: true,
             ..super::common::section("technical", Some(title.into()), vec![markdown(detail)]) });
     }
-    let around = context_items(item, context);
+    let around = context_items(item, &said, context);
     if !around.is_empty() {
         sections.push(super::common::section("context", Some(t!(context.lang, "Context", "Contexto").into()), around));
     }
@@ -3123,11 +3126,13 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     Some(sections)
 }
 
-fn context_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
+fn context_items(item: &InboxItem, said: &[String], context: &RenderContext<'_>) -> Vec<Item> {
     let task = item.task_id.as_ref().and_then(|id| context.domain.tasks.get(id)).map(|task| task.title.clone());
     let node = item.agent_id.as_ref().map(|_| node_name(item, context));
     let node = node.filter(|node| task.as_deref().is_none_or(|task| !task.trim().eq_ignore_ascii_case(node.trim())));
-    let line = [task, node].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let line = [task, node].into_iter().flatten()
+        .filter(|name| !said.iter().any(|said| said.trim().eq_ignore_ascii_case(name.trim())))
+        .collect::<Vec<_>>().join(" · ");
     let mut items: Vec<Item> = merge_not_applied(item, context).into_iter().collect();
     items.extend(stack_notices(item, context));
     let under_title = interaction_of(item, context.domain).is_some_and(|interaction| reads_in_order(interaction, context.domain));

@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "tui",
-  "version": "v7f5cd8c3c3b90f00",
+  "version": "v7e40166da8f27b38",
   "cursor": "cursor-1",
   "title": "What changes for you",
   "status": {
@@ -225,19 +225,6 @@
           "type": "notice",
           "text": "This repository has no CI: GitHub checked nothing",
           "tone": "neutral"
-        },
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Dark mode for the pantry",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

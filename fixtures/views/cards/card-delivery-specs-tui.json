@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "tui",
-  "version": "v0ff4d5c6a5340945",
+  "version": "va36e1f0acacef550",
   "cursor": "cursor-1",
   "title": "Refund part of an order",
   "status": {
@@ -182,26 +182,6 @@
           "type": "notice",
           "text": "Also 530 files the specs ignore.",
           "tone": "neutral"
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Partial refunds",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

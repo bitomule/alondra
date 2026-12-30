@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:result-1",
   "client": "tui",
-  "version": "vd48f763004e6c32c",
+  "version": "vab010934eb1565a5",
   "cursor": "cursor-1",
   "title": "Approve the plan to index Redraft's whole library",
   "status": {
@@ -195,26 +195,6 @@
               "link": {
                 "kind": "view",
                 "key": "document:result-1.file-2"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Contexto",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Redraft: analyse the whole library at once",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
               }
             }
           ]

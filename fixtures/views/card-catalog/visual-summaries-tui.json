@@ -173,26 +173,6 @@
               "type": "actions"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t-1",
-                    "kind": "view"
-                  },
-                  "value": "Devolver una parte de un pedido"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
@@ -247,7 +227,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Devolver una parte de un pedido",
-      "version": "v454ed87c04093a51",
+      "version": "v8aeabf43c6f23689",
       "view": "card"
     }
   },
@@ -767,26 +747,6 @@
               "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t-1",
-                    "kind": "view"
-                  },
-                  "value": "Avisar cuando un pedido sale del almacén"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
@@ -841,7 +801,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Avisar cuando un pedido sale del almacén",
-      "version": "v81c35d9e40431d66",
+      "version": "veb2501b52569d0e8",
       "view": "card"
     }
   },
@@ -957,26 +917,6 @@
               "type": "markdown"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Tarea",
-                  "link": {
-                    "key": "task:t-1",
-                    "kind": "view"
-                  },
-                  "value": "Devoluciones parciales"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Contexto"
         }
       ],
       "status": {
@@ -1031,7 +971,7 @@
         "version": "vb1e1786c5f673e82"
       },
       "title": "Devolver una parte de un pedido",
-      "version": "v56913f4f3d836531",
+      "version": "vdf1f37471a3f407c",
       "view": "card"
     }
   }

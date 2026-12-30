@@ -48,14 +48,7 @@ public struct CardDetailFeature: Sendable {
         public var blocks: [MarkdownBlock] { MarkdownParser.blocks(from: markdown) }
         /// The blocks of one commentable part of the card, anchored as they are in the whole text.
         public func blocks(of part: String) -> [MarkdownBlock]? {
-            guard let document = screen.document else { return nil }
-            var before = 0
-            for text in CardDetailFeature.commentableParts(of: document) {
-                let count = MarkdownParser.blocks(from: text).count
-                if text == part { return Array(blocks.dropFirst(before).prefix(count)) }
-                before += count
-            }
-            return nil
+            screen.document.flatMap { CardDetailFeature.blocks(of: part, in: $0, from: blocks) }
         }
         public var sheetAnchors: [SheetAnchor] { screen.document?.sheetAnchors ?? [] }
         public var feedback: [ActionComment] { blocks.compactMap { comments[$0.anchor] } + sheetAnchors.compactMap { comments[$0.id] } }
@@ -354,6 +347,16 @@ public struct CardDetailFeature: Sendable {
     static func commentableText(of document: ViewDocument) -> String? {
         let parts = commentableParts(of: document)
         return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
+    static func blocks(of part: String, in document: ViewDocument, from blocks: [MarkdownBlock]) -> [MarkdownBlock]? {
+        var before = 0
+        for text in commentableParts(of: document) {
+            let count = MarkdownParser.blocks(from: text).count
+            if text == part { return Array(blocks.dropFirst(before).prefix(count)) }
+            before += count
+        }
+        return nil
     }
 
     static func commentableParts(of document: ViewDocument) -> [String] {

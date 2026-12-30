@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "tui",
-  "version": "vd068862e311ca18f",
+  "version": "v8ae1c7d85f5aab62",
   "cursor": "cursor-1",
   "title": "Devolver una parte de un pedido",
   "status": {
@@ -182,26 +182,6 @@
           "type": "notice",
           "text": "Además, 530 archivos ignorados por las specs.",
           "tone": "neutral"
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Contexto",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Devoluciones parciales",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

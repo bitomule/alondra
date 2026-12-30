@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "vc8fd01a623f30b51",
+  "version": "va9dcdfb1eecd9b01",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
@@ -210,26 +210,6 @@
           "text": "- Nothing else changes",
           "truncated": false,
           "commentable": true
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Build a feature",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }
