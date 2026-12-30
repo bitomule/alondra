@@ -58,9 +58,11 @@ test:
 	bazelisk test //crates/... --run_under=//tools:test_tmpdir
 
 # What only a Mac checks and no suite of the specs runs: both apps compile and every view and action
-# fits its CPU budget. Run it once before delivering a change to code.
+# fits its CPU budget. Run it once before delivering a change to code. It compiles this repository's
+# Rust from scratch, as a release does, so every checkout takes the results from the shared cache.
 mac-checks:
-	bazelisk test //apple:ios_app_build_test //apple:mac_app_build_test //crates/views:views_budget_test
+	bazelisk test //apple:ios_app_build_test //apple:mac_app_build_test //crates/views:views_budget_test \
+		--//bazel/incremental=false --modify_execution_info='^(Rustc|RustcLink)$$=-no-cache'
 
 
 SNAPSHOT_TARGET := //apple/Testing/Snapshots:AlondraSnapshotTests
