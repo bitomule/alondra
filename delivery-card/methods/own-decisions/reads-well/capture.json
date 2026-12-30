@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1862173ff76d1193a24abb1925ee8bd7",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/own-decisions/ios-dark-en.png c42e5aee4806be104e0e60aa1749e98d",
+        "docs/captures/own-decisions/ios-dark-es.png 184ba9ee476351c6eea2bc4e3bbf2ba8",
+        "docs/captures/own-decisions/ios-light-en.png d65dc80cab11fdee90e0ef134491e225",
+        "docs/captures/own-decisions/ios-light-es.png 8604272479bb8960cf5a321e5e9e776c",
+        "docs/captures/own-decisions/mac-dark-en.png e88b07113f9b3122d6267b778df6797e",
+        "docs/captures/own-decisions/mac-dark-es.png d3268ec96c0d881412605d3d3dcb8015",
+        "docs/captures/own-decisions/mac-light-en.png dc70f371bcbab0cd69b8e4db369b0a15",
+        "docs/captures/own-decisions/mac-light-es.png e6d78b20177706136279a02ab5f20d34",
+        "docs/captures/own-decisions/tui-dark-en.png 536c9d199b01c29ba09838b294e3d43c",
+        "docs/captures/own-decisions/tui-dark-es.png d347b5a5c4c6f9894040420808287db9",
+        "docs/captures/own-decisions/tui-light-en.png 4ff5c058fe906e7fd05f79997330b764",
+        "docs/captures/own-decisions/tui-light-es.png 8607515c33986f7f8fe5d5afcbd476e3"
+      ]
+    }
+  ]
+}
