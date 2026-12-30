@@ -67,7 +67,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         }.to_body()),
         K::StuckProblem => (SystemCard::StuckProblem, alondra_domain_model::orchestrator_cards::StuckProblem { failures: 3, error: String::new() }.to_body()),
         K::RequestDone => (SystemCard::RequestDone, alondra_domain_model::request_outcome::DoneCard {
-            request_id: "r-1".into(), withdrawn: false, summary: None, tasks: vec![alondra_domain_model::request_outcome::DoneTask {
+            request_id: "r-1".into(), request: None, withdrawn: false, summary: None, tasks: vec![alondra_domain_model::request_outcome::DoneTask {
                 id: "t-1".into(), title: "Publicar la versión".into(), cancelled: false, pr: Some(12), absorbed_into: None, pending: false, prs: vec![],
                 result: Some("La 1.2, build 34, ya está en TestFlight.".into()), headline: Some("Subida la versión 1.2 a TestFlight".into()),
             }],

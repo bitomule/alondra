@@ -700,8 +700,12 @@ fn cancelled_fact(task: &Task, context: &RenderContext<'_>) -> String {
             t!(lang, "Alondra removes what it left", "Alondra retira lo que dejó")
         }.into();
     }
+    cancel_reason(task, context)
+}
+
+pub(super) fn cancel_reason(task: &Task, context: &RenderContext<'_>) -> String {
     context.live.cancel_reasons.get(&task.id.0).map(|reason| naming_tasks(reason.trim(), context)).filter(|reason| !reason.is_empty())
-        .unwrap_or_else(|| t!(lang, "No reason recorded", "Sin motivo registrado").into())
+        .unwrap_or_else(|| t!(context.lang, "No reason recorded", "Sin motivo registrado").into())
 }
 
 /// Text someone wrote, with each task id in it as that task's title; an id no task has stays as written.

@@ -914,6 +914,9 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     if plan.is_some() {
         card.meta = card.meta.take().and_then(|meta| unrepeated_meta(meta, item, &card.title, context));
     }
+    if interaction.is_some_and(|i| i.system_card == Some(SystemCard::RequestDone)) {
+        card.meta = card.meta.take().filter(|meta| !card.title.contains(meta.as_str()));
+    }
     if !included {
         return Ok(card);
     }
@@ -2793,12 +2796,19 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
         let only_the_subject = matches!(card.tasks.as_slice(), [task] if !task.cancelled && !task.pending && task.absorbed_into.is_none() && names_the_subject(interaction, domain, &task.title));
         let tasks: Vec<Fact> = card.tasks.iter().map(|task| {
-            let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
+            let (label, mut value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
+            if let Some(cancelled) = context.domain.tasks.get(&alondra_domain_model::TaskId(task.id.clone())).filter(|_| task.cancelled && task.absorbed_into.is_none()) {
+                value = format!("{value} — {}", super::task_state::cancel_reason(cancelled, context));
+            }
             let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
             Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
         }).collect();
         if !only_the_subject && !tasks.is_empty() {
             out.push(Item::Facts(Facts { items: tasks }));
+        }
+        let links = card.pr_links();
+        if !links.is_empty() {
+            out.push(markdown(links.join(" · ")));
         }
         out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
