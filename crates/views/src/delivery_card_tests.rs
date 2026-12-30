@@ -836,7 +836,7 @@ fn text_only_saying(list: Option<Vec<alondra_domain_model::OwnDecision>>) -> Dom
     let mut state = delivered("Summary", vec![], 0, vec![]);
     let delivery = state.interactions.get_mut(&"i-3".into()).unwrap();
     let InteractionPayload::Delivery { targets, .. } = &mut delivery.payload else { unreachable!() };
-    *targets = vec![DeliveryTarget::Text { text: "Done".into() }];
+    *targets = vec![alondra_domain_model::DeliveryTarget::Text { text: "Done".into() }];
     delivery.card.need = "Review the delivery".into();
     delivery.card.summary = Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds can be partial")));
     delivery.card.own_decisions = list;
