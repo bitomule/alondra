@@ -72,27 +72,42 @@ fn one_change(history: &FinishedHistory, task: &str, project: &str, at: i64) {
     sent_back(history, task, "Rename marmot", at);
 }
 
-async fn single(write: impl FnOnce(&FinishedHistory)) -> Value {
-    let server = Server::over(|history| {
+/// A delivery the user sent back, retired once a later one took its place.
+fn replaced_after_being_sent_back(history: &FinishedHistory) {
+    let first = Card { withdrawn: true, ..Card::delivery("work-delivery", "The result", "Text") };
+    history.card_of_task("work", first);
+    history.change("work-delivery", "david", "Rename marmot", morning(12, 6));
+    history.card_of_task("work", Card::delivery("later", "The result again", "Text"));
+}
+
+async fn over_one_task(write: impl FnOnce(&FinishedHistory)) -> Server {
+    Server::over(|history| {
         ended(history, "work", "done", "shop", morning(12, 7));
         write(history);
-    }).await;
-    server.december().await
+    }).await
+}
+
+async fn single(write: impl FnOnce(&FinishedHistory)) -> Value {
+    over_one_task(write).await.december().await
 }
 
 // spec: finished-work/setbacks/what-is-a-setback
 // spec: finished-work/setbacks/what-is-a-setback/each-setback-is-listed-once-with-its-kind
 #[tokio::test]
 async fn each_setback_is_listed_once_with_its_kind() {
-    let cases: [(&str, fn(&FinishedHistory)); 3] = [
+    let cases: [(&str, fn(&FinishedHistory)); 4] = [
         ("change", |history| sent_back(history, "work", "Rename marmot", morning(12, 6))),
+        ("change", replaced_after_being_sent_back),
         ("validation", |history| history.validation("work", &json!({"rounds": [round("failed", "marmot untested")]}))),
         ("answer", |history| answered(history, "work", "choice", "Use marmot", "user")),
     ];
     for (kind, write) in cases {
-        let listed = single(write).await;
+        let server = over_one_task(write).await;
+        let listed = server.december().await;
         assert_eq!((hits(&listed).len(), &hits(&listed)[0]["kind"]), (1, &json!(kind)), "{listed}");
         assert!(hits(&listed)[0]["fragment"].as_str().unwrap().contains("marmot"), "{listed}");
+        let opened = server.post("open", Some(&server.orchestrator()), json!({"reference": hits(&listed)[0]["reference"]})).await;
+        assert!(opened["parts"].to_string().contains("marmot"), "{opened}");
     }
 }
 
@@ -302,7 +317,7 @@ async fn listing_reads_only_the_tasks_of_the_period() {
         history.connection.execute_batch("COMMIT").unwrap();
         // Reading a card or a validation of a task outside the period would now fail the list.
         history.connection.execute("UPDATE interactions SET card='{}' WHERE CAST(substr(task_id,6) AS INTEGER) NOT BETWEEN 100 AND 119", []).unwrap();
-        history.connection.execute("UPDATE task_validations SET validation='[]' WHERE CAST(substr(task_id,6) AS INTEGER) NOT BETWEEN 100 AND 119", []).unwrap();
+        history.connection.execute("UPDATE task_validations SET validation='{\"rounds\":1}' WHERE CAST(substr(task_id,6) AS INTEGER) NOT BETWEEN 100 AND 119", []).unwrap();
     });
     // `many` ends the n-th task n hours after 2026-11-01.
     let listed = server.between(&server.orchestrator(), "2026-11-05T04:00:00Z", "2026-11-06T00:00:00Z").await;
