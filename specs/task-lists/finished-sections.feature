@@ -95,7 +95,7 @@ Feature: Ended work in two folded groups, newest first
     When the view "tasks" is built
     Then the headers of "finished" and "cancelled" each hold the action "clear_completed"
 
-  @id:page-within-budget @speed
+  @id:page-within-budget @bazel
   Scenario: The heaviest page fits the view budget on every client
     Given 20 delivered requests of 15 tasks each, every title 200 characters long
     When the view "tasks?section=finished&after=0" is built for the terminal, the iPhone and the Mac

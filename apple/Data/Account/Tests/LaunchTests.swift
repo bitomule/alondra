@@ -62,7 +62,7 @@ private struct Phone {
     }
 
     func close(_ app: AccountSession) async throws {
-        await app.goIdle()
+        await app.goIdle(pausingUpdates: true)
         try await app.stop()
     }
 
@@ -137,6 +137,32 @@ struct LaunchTests {
             #expect((before...closed).contains(savedAt), "the time is the Mac's last answer, not this opening")
         }
         #expect(await studio.requests == [])
+    }
+
+    /// A phone that sleeps with its connection open leaves the Mac waiting for it, and comes back to
+    /// a connection that is no longer there.
+    // spec: phone-connection/saved-data/background-is-not-connected
+    @Test func leavingTheAppClosesTheConnectionAndComingBackAsksAtOnce() async throws {
+        let phone = try Phone(studio)
+        let app = try await phone.openApp()
+        let home = try await Screen(.home, of: #require(app.services))
+        _ = try await home.next()
+        await studio.holding()
+        #expect(phone.network.openConnections == 1)
+
+        let left = Task { await app.goIdle(pausingUpdates: true) }
+        try await waitUntil { phone.network.openConnections == 0 }
+        try #require(phone.network.openConnections == 0, "the connection closed as the app left")
+        await left.value
+        await studio.forgetRequests()
+        await studio.change("home", to: "v2")
+        #expect(await studio.requests == [])
+
+        await app.goLive()
+        while try await home.next().version != "v2" {}
+        #expect(await studio.requests.first { $0.hasPrefix("/changes") }?.contains("wait=0") == true)
+        #expect(phone.network.openConnections == 1)
+        try await phone.close(app)
     }
 
     // spec: phone-connection/launch/a-screen-is-saved-only-for-the-mac-it-came-from

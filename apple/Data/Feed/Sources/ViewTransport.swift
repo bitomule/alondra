@@ -65,7 +65,8 @@ extension AlondraAPIClient: ViewTransport {
             + (known.map { [("known", $0)] } ?? [])
             + capabilityQuery(capabilities)
         return try await send(Endpoint<ViewFetch>(.get, path: ["views", route.path], query: query) {
-            try ContractCodec.decode(ViewFetch.self, from: $0)
+            do { return try ContractCodec.decode(ViewFetch.self, from: $0) }
+            catch is DecodingError { throw FeedError.unreadable }
         })
     }
 
@@ -290,10 +291,18 @@ extension AlondraAPIClient: ViewTransport {
 }
 
 public enum FeedError: Error, Equatable, Sendable {
-    case invalidKey, invalidLanguage, missingView, unexpectedUnchanged, commandIdentityConflict, unknownCommand, unsupportedContent, invalidContent
+    case invalidKey, invalidLanguage, missingView, unexpectedUnchanged, commandIdentityConflict, unknownCommand, unsupportedContent, invalidContent, unreadable
 }
 
 public extension FeedError {
+    /// The Mac has the view and this app is what cannot ask for it or read it.
+    static func isUnreadable(_ error: any Error) -> Bool {
+        switch error as? FeedError {
+        case .invalidKey, .unreadable: true
+        default: false
+        }
+    }
+
     /// A download that can never succeed by trying again: the Mac no longer holds that file as the card
     /// names it, or what it sent does not match the card. Anything else is the connection.
     static func attachmentIsGone(_ error: Error) -> Bool {

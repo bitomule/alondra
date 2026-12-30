@@ -550,6 +550,11 @@ impl SpecWorktrees for GitSpecWorktrees {
         crate::probata_reading::read(root, commit, base)
     }
 
+    fn fetched_tip(&self, root: &Path, branch: &str) -> Result<String, String> {
+        git(root, &["fetch", "--quiet", "--no-tags", "origin", &format!("+refs/heads/{branch}:refs/remotes/origin/{branch}")])?;
+        resolved(root, &format!("refs/remotes/origin/{branch}"))
+    }
+
     fn probata_changes(&self, root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, ProbataUnread> {
         crate::probata_changes::changes(root, commit, base)
     }
