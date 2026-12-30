@@ -28,13 +28,11 @@ opt_test_of(
     low_opt_rust_test,
     name = "memory_budget_test",
     size = "large",
-    args = ["--test-threads=1", "--skip", "command_time::"],
+    args = ["--test-threads=1", "--skip", "command_time::", "--skip", "spec_maps::", "--skip", "spec_reading::"],
     srcs = SRCS,
     crate_name = "alondra_memory_budget",
     crate_root = "src/lib.rs",
     edition = "2024",
-    # The specs of a project are read with git, and the project's runner is a shell script.
-    env = {"HOME": ".", "TEST_EXECS": "/usr/bin/git /bin/sh /bin/cat /usr/bin/dirname"},
     version = VERSION,
     deps = DEPS,
 )
@@ -50,6 +48,22 @@ opt_test_of(
     crate_name = "alondra_memory_budget",
     crate_root = "src/lib.rs",
     edition = "2024",
+    version = VERSION,
+    deps = DEPS,
+)
+
+# What reading the specs takes runs apart too, on a project and a ledger it makes with git.
+opt_test_of(
+    low_opt_rust_test,
+    name = "spec_memory_test",
+    size = "large",
+    args = ["--test-threads=1", "spec_maps::", "spec_reading::"],
+    srcs = SRCS,
+    crate_name = "alondra_memory_budget",
+    crate_root = "src/lib.rs",
+    edition = "2024",
+    # The project's runner is a shell script.
+    env = {"HOME": ".", "TEST_EXECS": "/usr/bin/git /bin/sh /bin/cat /usr/bin/dirname"},
     version = VERSION,
     deps = DEPS,
 )
