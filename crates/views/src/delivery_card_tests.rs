@@ -940,10 +940,11 @@ fn a_pull_request_with_no_checks_offers_the_buttons_of_one_whose_checks_passed()
 /// The stack the captures show: pull request 3 accepted and waiting for 2, which has no checks.
 fn captured_stack() -> (DomainState, LiveSnapshot) {
     let (mut state, mut live) = stack();
+    let delivered = state.interactions[&"i-3".into()].order;
     state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
         id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
         method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), state: alondra_domain_model::AcceptanceState::Stands,
-        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, user_wrote_since: false,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: delivered, despite_pending_message: false, user_wrote_since: false,
     });
     live.pull_requests[0].checks.clear();
     (state, live)

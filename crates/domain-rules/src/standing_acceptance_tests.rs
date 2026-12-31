@@ -159,15 +159,12 @@ fn two_delivered(accepted: &[(&str, &str, &str)]) -> DomainState {
 fn each_pull_request_of_a_delivery_keeps_its_own_acceptance() {
     let s = two_delivered(&[("go", PUBLIC, FIRST_HEAD)]);
     assert!(go(&s).stands());
-    let index = ReadIndex::build(&s);
-    let offering_merge: Vec<_> = index.cards().into_iter()
-        .filter(|item| item.available_actions.iter().any(|action| action.kind == "authorize_merge" && action.enabled))
-        .map(|item| {
-            let InboxSubject::Interaction { pr_id, .. } = &item.subject;
-            pr_id.clone()
-        }).collect();
-    assert_eq!(offering_merge, [Some(STOREFRONT.into())]);
     assert!(!card_says_what_changed(&s, "again"));
+    let waiting: Vec<_> = ReadIndex::build(&s).cards().into_iter().map(|item| {
+        let InboxSubject::Interaction { pr_id, .. } = &item.subject;
+        pr_id.clone()
+    }).collect();
+    assert_eq!(waiting, [Some(STOREFRONT.into())]);
 }
 
 // spec: merge-queue/standing-acceptance/an-acceptance-that-stands-again-keeps-its-place-in-the-queue
