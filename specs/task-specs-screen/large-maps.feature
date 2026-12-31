@@ -54,7 +54,7 @@ Feature: The map of a very large change of specs opens on every client
     And the node of its spec says once "The steps of the scenarios that are unchanged or only moved are the same and are not shown"
     And the specs of a component and the scenarios of a spec are listed under it in the tree, and not again inside its node
     And the node of a spec that is unchanged or only moved does not list the decisions it rests on
-    And the changed lines of a file are in the group "Files", and not again in the node of its spec
+    And the node of a spec holds no changed line of its file, and the node of that file is in the group "Files"
 
   Scenario: A large map draws the components once, in its summary
     Given the plan also makes each of the 20 new components depend on another of them

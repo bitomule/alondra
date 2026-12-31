@@ -175,7 +175,7 @@ Feature: The map of a Probata project holds what Probata reads
     When the group "Files" of its map is built
     Then it holds one node per file the plan adds, changes or removes, those two included
     And in a map shown whole a new or a removed file holds its whole text
-    And a changed file holds only the lines it loses, each after "-", the lines it gains, each after "+", and up to three unchanged lines around them, with "⋯" where lines are left out
+    And in a map shown whole a changed file holds only the lines it loses, each after "-", the lines it gains, each after "+", and up to three unchanged lines around them, with "⋯" where lines are left out
 
   @id:delivery-states
   Scenario Outline: In a delivery each scenario says the state Probata gives it
