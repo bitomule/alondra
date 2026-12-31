@@ -522,7 +522,7 @@ impl GhCli {
         if let Some(dir) = dir {
             command.current_dir(dir);
         }
-        match self.within(limit, command.output()).await {
+        match self.within(limit, clock::real_time(command.output())).await {
             Ok(Ok(output)) => Ok(output),
             Ok(Err(error)) => Err(GhFailure::Launch(error.kind(), error.to_string())),
             Err(_) => Err(GhFailure::TimedOut(format!("gh {} did not finish within {} s", args.first().copied().unwrap_or_default(), limit.as_secs()))),
@@ -538,7 +538,7 @@ impl GhCli {
         let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(["auth", "token", "--hostname", host]).kill_on_drop(true);
         let signed_out = || GhFailure::Exit(Some(4), format!("gh has no sign-in for {host}"));
-        let output = match self.within(limit, command.output()).await {
+        let output = match self.within(limit, clock::real_time(command.output())).await {
             Ok(Ok(output)) => output,
             Ok(Err(error)) => return Err(GhFailure::Launch(error.kind(), error.to_string())),
             Err(_) => return Err(GhFailure::TimedOut(format!("gh auth token did not finish within {} s", limit.as_secs()))),
