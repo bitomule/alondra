@@ -870,7 +870,8 @@ mod tests {
         let phone_agreement = SecretKey::from_slice(&[0x52; 32]).unwrap();
         let (mac_id, device_id) = ("mac-fixture", "phone-fixture");
         let binding = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, [7u8; 32]);
-        let state = push_fixture_state("fixture-epoch");
+        let mut state = push_fixture_state("fixture-epoch");
+        state.interactions.remove(&push_fixture_id("information").into());
         let payload = user_push_payload(&state, Some(push_fixture_id("question")), Lang::Es);
         let body: Value = serde_json::from_slice(
             &crate::service::seal_push(mac_id, &mac_signing, device_id, &phone_agreement.public_key(),
