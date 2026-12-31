@@ -65,3 +65,19 @@ Feature: Work that falls on a signed-out account waits for its sign-in instead o
     And the sign-in of "Personal" expired
     When a new task asks for an account to start on
     Then the task's start chooses "Work"
+
+  @id:role-change-waits-for-the-sign-in
+  Scenario: A change of role waits for the sign-in of its account
+    Given a task in stages whose plan the user approved and whose implementer is to start on "Personal"
+    And the sign-in of "Personal" expired
+    When Alondra tries to start the implementer
+    Then no host starts for it and no card asks the user
+    And once "Personal" is signed in again and its models are read, the implementer starts
+
+  @id:reopened-task-waits-for-the-sign-in
+  Scenario: A reopened task the distribution gives to the signed-out account waits for its sign-in
+    Given a usage reading of "Personal" shows 46 % left and one of "Work" shows 28 % left
+    And the sign-in of "Personal" expired
+    When a task that ended is reopened
+    Then no host starts for it and no card asks the user
+    And when "Personal" is signed in again exactly one host starts for it, on "Personal"

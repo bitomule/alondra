@@ -1,3 +1,4 @@
+# spec: usage-hold/move-to-another-account/moved-by-hand-with-the-option-off
 # implements: usage-hold
 name = "the user moves a task resting at its account's usage limit to another account while no node has room: it waits for room with no card, and its node starts on the new account once there is room"
 max_virtual = "2h"
@@ -119,3 +120,4 @@ task = "t1"
 started = 2
 running = 1
 sessions = 2
+last_account = "work"

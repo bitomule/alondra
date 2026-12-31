@@ -495,6 +495,7 @@ async fn a_change_of_role_of_a_task_left_without_an_execution_asks_the_user() {
 // 27 November to 4 December: changes of role whose account had no session or quota left when the
 // implementer was to start were refused for good, and the user got a card for a wait that ends by
 // itself. They wait for an account as an automatic launch does, and start once one is back.
+// spec: usage-hold/signed-out-account-keeps-its-work/role-change-waits-for-the-sign-in
 #[tokio::test]
 async fn an_implementer_without_an_account_to_start_on_waits_for_one_without_a_card() {
     let slice = Slice::new();

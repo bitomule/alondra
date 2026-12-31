@@ -9,6 +9,7 @@ use super::*;
 // spec: antigravity-apps/apps/route-removes-the-key
 // spec: antigravity-apps/apps/route-refuses-a-key-for-the-default-account
 // spec: antigravity-keys/key-file/key-reaches-only-its-agy
+// spec: antigravity-keys/key/each-change-is-the-next-generation
 #[tokio::test]
 async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -52,6 +53,9 @@ async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
     drop(held);
     assert_eq!(sending.await.unwrap()["body"]["outcome"], "applied");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), SECRET);
+    let recorded = || domain.state().unwrap().accounts.iter().find(|account| account.provider == Provider::Antigravity && account.id == studio.account)
+        .map(|status| (status.antigravity.as_ref().unwrap().key_set, status.sign_ins)).unwrap();
+    assert_eq!(recorded(), (true, 1), "the first save is the credential's first generation");
     let credential = request(Verb::AccountCredential, "studio", Some("antigravity"), None, Some(SECRET));
     let response = execute(&*domain, &client, &home, "test-device", credential.clone(), None, || Ok(())).await;
     let reply: Value = serde_json::from_slice(&axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
@@ -88,8 +92,7 @@ async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
     let reply = execute_action(&*domain, &client, &home, "test-device", request(Verb::AccountCredential, "studio", Some("antigravity"), Some("clear"), None), None, || Ok(())).await.unwrap();
     assert_eq!(reply["outcome"], "applied", "{reply}");
     assert!(!file.exists());
-    let state = domain.state().unwrap();
-    assert!(!state.accounts.iter().find(|account| account.id == studio.account).unwrap().antigravity.as_ref().unwrap().key_set);
+    assert_eq!(recorded(), (false, 3), "the removal is the next generation too");
     let default = execute_action(&*domain, &client, &home, "test-device", request(Verb::AccountCredential, "default", Some("antigravity"), None, Some(SECRET)), None, || Ok(())).await.unwrap();
     assert_eq!(default["outcome"], "rejected", "the default account is agy's own sign-in: {default}");
     assert!(!default.to_string().contains(SECRET), "{default}");

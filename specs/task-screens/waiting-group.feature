@@ -64,6 +64,8 @@ Feature: Every open task is in the inbox, working or queued
       | a question to the user           |
       | a result the user must review    |
       | a plan the user must approve     |
+      | an action the user must do       |
+      | a test the user must run         |
 
   @id:resumed-task-that-waits-for-room
   Scenario: A task the user paused, or resumed while it waits for a slot, is queued

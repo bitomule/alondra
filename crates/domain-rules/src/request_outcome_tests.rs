@@ -160,8 +160,8 @@ fn a_request_whose_tasks_are_done_tells_the_user_it_is_done() {
     let out = close(&mut s, "r", Some("Both accounts work and the switch is in Settings."), None);
     let card = the_card(&s, "r");
     assert_eq!(card.id.0, DoneCard::id("r"));
-    assert_eq!((card.author.clone(), card.card.effective_title()), (Author::System, "The 2 tasks of your request are done"));
-    assert_eq!(card.card.why, "The changes are merged: PR #1290.");
+    assert_eq!((card.author.clone(), card.card.effective_title()), (Author::System, "Done: “Claude accounts”"));
+    assert_eq!(card.card.why, "The design. PR #1290.");
     let body = DoneCard::from_body(&card.body).unwrap();
     assert_eq!(body.tasks.iter().map(|t| (t.id.as_str(), t.cancelled, t.pr)).collect::<Vec<_>>(),
         [("design", false, None), ("build", false, Some(1290))]);
@@ -178,7 +178,7 @@ fn a_request_with_cancelled_tasks_says_how_much_was_done() {
     cancel(&mut s, "build");
     close(&mut s, "r", None, None);
     let card = the_card(&s, "r");
-    assert_eq!((card.card.effective_title(), card.card.why.as_str()), ("Done in part: 1 of 2 tasks was cancelled", "Only part of its work was finished; the rest was cancelled."));
+    assert_eq!((card.card.effective_title(), card.card.why.as_str()), ("Done in part: “Claude accounts”", "Cancelled: “Task build”. Done: “Task design”."));
 
     let mut s = state();
     asked(&mut s, user(), "r", false);
@@ -186,7 +186,7 @@ fn a_request_with_cancelled_tasks_says_how_much_was_done() {
     cancel(&mut s, "design");
     close(&mut s, "r", Some("Not needed after all"), None);
     let card = the_card(&s, "r");
-    assert_eq!((card.card.effective_title(), card.card.why.as_str()), ("Not done: its task was cancelled", "Nothing of it was finished."));
+    assert_eq!((card.card.effective_title(), card.card.why.as_str()), ("Not done: “Claude accounts”", "Cancelled: “Task design”."));
 }
 
 #[test]
@@ -529,7 +529,7 @@ fn the_orchestrator_never_closes_a_request_of_the_user_without_an_answer_the_use
     exec(&mut s, orchestrator(), withdraw(None)).unwrap();
     let error = exec(&mut s, orchestrator(), withdraw(Some("The design changed and this work no longer applies."))).unwrap_err();
     assert_eq!(error.code, "no_effect", "free text cannot replace a recorded task outcome");
-    assert_eq!(the_card(&s, "r-work").card.effective_title(), "Request withdrawn");
+    assert_eq!(the_card(&s, "r-work").card.effective_title(), "Withdrawn: “Claude accounts”");
     assert!(DoneCard::from_body(&the_card(&s, "r-work").body).unwrap().withdrawn);
 }
 
@@ -784,10 +784,10 @@ fn absorbed_requests_follow_the_receiving_task_instead_of_closing_as_done() {
         let card = the_card(&s, id);
         let result = DoneCard::from_body(&card.body).unwrap();
         let (title, why) = result.text(alondra_core::text::Lang::Es);
-        assert!(title.contains("continúa"), "{title}");
+        assert!(title.contains("Continúa"), "{title}");
         assert!(why.contains("Contratos de tipos de tarjeta"), "{why}");
         let rendered = localized_outcome_text(&s, &card.id, alondra_core::text::Lang::Es);
-        assert!(rendered.contains("El trabajo continúa en otra tarea"), "{rendered}");
+        assert!(rendered.contains("Continúa en otra tarea: «Claude accounts»"), "{rendered}");
         assert_eq!(result.tasks[0].absorbed_into.as_ref().unwrap().id, "t-card-type-contracts");
         assert!(!rendered.contains("Not done") && !rendered.contains("Still pending"), "{rendered}");
         let before = s.clone();
@@ -903,7 +903,7 @@ fn a_cancelled_receiving_task_never_completes_the_absorbed_work() {
     assert!(body.tasks[0].cancelled);
     assert!(body.summary.is_none());
     assert_eq!(body.text(alondra_core::text::Lang::Es),
-        ("No se hizo: se canceló su tarea".into(), "No se terminó nada de ella.".into()));
+        ("No se hizo: «Claude accounts»".into(), "Cancelada: «Task a».".into()));
 }
 
 #[test]
@@ -919,7 +919,7 @@ fn mixed_absorbed_and_original_work_never_calls_a_pending_task_done() {
     let sibling = result.tasks.iter().find(|task| task.id == "b").unwrap();
     assert_eq!(DoneCard::task_line(sibling, alondra_core::text::Lang::Es).0, "Pendiente");
     let (title, why) = result.text(alondra_core::text::Lang::Es);
-    assert_eq!(title, "El trabajo sigue pendiente");
+    assert_eq!(title, "Sigue pendiente: «Claude accounts»");
     assert!(why.contains("Task b") && why.contains("Task c"), "{why}");
     done(&mut s, "c", None);
     let latest = cards(&s, "r").into_iter().filter(|i| !i.withdrawn).max_by_key(|i| i.order).unwrap();
@@ -1006,7 +1006,7 @@ fn an_active_original_task_stays_pending_after_its_continuation_finishes() {
     let card = cards(&s, "r").into_iter().filter(|i| !i.withdrawn).max_by_key(|i| i.order).unwrap();
     let result = DoneCard::from_body(&card.body).unwrap();
     assert!(result.tasks.iter().any(|task| task.id == "b" && task.pending));
-    assert_eq!(result.text(alondra_core::text::Lang::Es).0, "El trabajo sigue pendiente");
+    assert_eq!(result.text(alondra_core::text::Lang::Es).0, "Sigue pendiente: «Claude accounts»");
     assert_eq!(result.tasks.iter().filter(|task| task.id == "c").count(), 1);
 }
 
@@ -1040,7 +1040,7 @@ fn withdrawing_a_request_with_cancelled_tasks_cannot_publish_a_fabricated_fix() 
     let card = the_card(&s, "r");
     let outcome = DoneCard::from_body(&card.body).unwrap();
     assert!(outcome.withdrawn && outcome.tasks[0].cancelled);
-    assert_eq!(outcome.text(alondra_core::text::Lang::Es).0, "Petición retirada");
+    assert_eq!(outcome.text(alondra_core::text::Lang::Es).0, "Retirada: «Claude accounts»");
     assert!(!card.body.contains("El arreglo ya está hecho"));
     assert!(s.requests[&"r".into()].answer.is_none());
 }

@@ -3,8 +3,7 @@
 Feature: The detail of a task names things by their title
   The detail of a task says what the user knows: titles, states, the project. It never shows the
   folder of its worktree, a line saying its node closed as it should, a branch or a commit. Another
-  task a reason names is shown by its title. The branch and the commit stay in the view of the pull
-  request. It is the same on every client, because the detail is built once for all of them.
+  task a reason names is shown by its title. The branch stays in the view of the pull request. It is the same on every client, because the detail is built once for all of them.
 
   @id:no-folder
   Scenario Outline: The detail shows no folder
@@ -56,3 +55,16 @@ Feature: The detail of a task names things by their title
     Given a task with the pull request #693 from the branch "fix-crash" into "main"
     When the pull request's view is shown in Spanish
     Then it has the fact "Rama" with the value "fix-crash"
+
+  @id:no-branch
+  Scenario Outline: The detail shows no branch
+    Given a task whose worktree and whose pull request #693 are on the branch "fix-crash"
+    When its detail is shown on <client> in Spanish
+    Then none of its facts is labelled "Rama"
+    And no text of the detail contains "fix-crash"
+
+    Examples:
+      | client |
+      | TUI    |
+      | iPhone |
+      | Mac    |

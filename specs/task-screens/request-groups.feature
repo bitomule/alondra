@@ -21,9 +21,9 @@ Feature: A group of several tasks is a heading, never a detail
 
   @id:group-opens-no-detail
   Scenario Outline: A group's row opens no detail on any client
-    Given a request with two tasks at work
+    Given a request titled "Ship it" with two tasks at work
     When the task list is shown on <client>
-    Then the group's row has no link
+    Then the group's row is titled "Ship it" and has no link
     And each of its two tasks links to its own detail
 
     Examples:

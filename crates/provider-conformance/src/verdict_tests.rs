@@ -18,6 +18,7 @@ fn the_expected_facts_pass_and_any_other_sequence_fails() {
     assert!(matches!(judge(&SCENARIO, Err("unreadable".into()), None), Verdict::Failed(_)));
 }
 
+// spec: antigravity/conformance/stale-divergence-fails
 #[test]
 fn a_known_divergence_holds_only_while_it_happens_exactly() {
     assert_eq!(judge(&SCENARIO, facts(DIVERGENT), Some(&KNOWN)), Verdict::KnownDivergence(KNOWN.cause));

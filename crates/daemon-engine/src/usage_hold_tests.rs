@@ -126,6 +126,7 @@ fn a_reading_with_room_after_the_refusal_sends_the_task_on_once() {
 }
 
 // spec: usage-hold/resume-on-margin/antigravity-reading-with-room-resumes
+// spec: usage-hold/resume-on-margin/antigravity-every-group-used-up-waits
 #[test]
 fn an_antigravity_reading_with_one_group_of_models_with_room_sends_the_task_on_once() {
     let mut world = World::new();
@@ -135,6 +136,7 @@ fn an_antigravity_reading_with_one_group_of_models_with_room_sends_the_task_on_o
     let exhausted = UsageReading { plan: None, complete: true, windows: vec![pool("gemini", 1.0), pool("claude", 1.0)] };
     world.state.account_usage.push(alondra_core::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &exhausted, at(10, 20), "2026-11-30"));
     assert!(world.watch(at(10, 0), at(10, 39)).is_empty(), "no group has room");
+    assert!(world.waits_on_usage_of("t", Provider::Antigravity, "default"));
     let one_group = UsageReading { plan: None, complete: true, windows: vec![pool("gemini", 0.2), pool("claude", 1.0)] };
     let at_position = world.state.account_usage.iter().position(|usage| usage.provider == Provider::Antigravity).unwrap();
     world.state.account_usage[at_position] = alondra_core::usage::record(Some(&world.state.account_usage[at_position]), Provider::Antigravity, &AccountId::default_account(), &one_group, at(10, 40), "2026-11-30");
@@ -422,11 +424,14 @@ fn the_notice_of_a_signed_in_account_out_of_usage_says_what_lets_work_go_on() {
 
 // spec: usage-hold/no-account-has-room/header-no-usage-left
 // spec: usage-hold/no-account-has-room/queued-task-no-usage-left
+// spec: usage-hold/no-account-has-room/used-up-beside-signed-out-and-off
 #[test]
 fn every_signed_in_claude_account_refused_for_its_limit_holds_new_work_for_the_lack_of_usage() {
     let signed_in = |id: &str| named(Provider::Claude, id, AccountState::SignedIn, AccountBilling::default());
     for (accounts, refused) in [(vec![signed_in("default")], vec![(Provider::Claude, "default")]),
-        (vec![signed_in("default"), signed_in("work")], vec![(Provider::Claude, "default"), (Provider::Claude, "work")])] {
+        (vec![signed_in("default"), signed_in("work")], vec![(Provider::Claude, "default"), (Provider::Claude, "work")]),
+        (vec![signed_in("default"), named(Provider::Claude, "work", AccountState::SignedOut, AccountBilling::default()),
+            named(Provider::Claude, "spare", AccountState::Disabled, AccountBilling::default())], vec![(Provider::Claude, "default")])] {
         assert_eq!(pause_notices(accounts.clone(), &refused),
             ["Sin margen de uso: sigue cuando una cuenta tenga margen", "No usage left: goes on when an account has room"]);
         assert_eq!(crate::usage_pause::Exhausted::header_reading(Some(standing_pause(accounts, &refused))), (None, true, true),
@@ -490,6 +495,7 @@ fn a_cache_still_alive_at_the_reset_keeps_the_task_on_its_account() {
 
 // spec: usage-hold/move-to-another-account/expired-cache-moves-even-before-a-near-reset
 // spec: usage-hold/move-to-another-account/unknown-reset-moves
+// spec: usage-hold/move-to-another-account/unknown-last-request-moves
 #[test]
 fn an_expired_cache_an_unknown_reset_or_an_unknown_last_request_lets_the_task_go_on() {
     let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
