@@ -1979,12 +1979,12 @@ fn without_a_claude_session_the_banner_and_the_queue_say_so_and_never_that_usage
     assert_eq!(status(&waiting, Lang::En).session_wait.map(|notice| notice.text).as_deref(),
         Some("No provider account is available · check Accounts"));
     assert_eq!(status(&waiting, Lang::Es).usage_exhausted, None, "no quota banner");
-    assert_eq!(task_line(&state, &waiting, Lang::Es), "En espera · Esperando una sesión de proveedor · arranca cuando una cuenta la tenga");
-    assert_eq!(task_line(&state, &waiting, Lang::En), "Waiting · Waiting for a provider session · starts once an account has one");
+    assert_eq!(task_line(&state, &waiting, Lang::Es), "En espera · No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
+    assert_eq!(task_line(&state, &waiting, Lang::En), "Waiting · No provider account is available · check Accounts");
     let mut refused = waiting.clone();
     refused.start_waits.clear();
     refused.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "usage_exhausted".into(), detail: None });
-    assert_eq!(task_line(&state, &refused, Lang::Es), "En espera · Esperando una sesión de proveedor");
+    assert_eq!(task_line(&state, &refused, Lang::Es), "En espera · No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
 }
 
 #[test]

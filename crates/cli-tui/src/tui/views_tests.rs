@@ -948,6 +948,47 @@ fn adding_an_account_asks_its_name_and_sends_it_without_signing_in() {
     assert!(!screen.contains("Sign in"), "a signed-out account has no sign-in button: {screen}");
 }
 
+fn press_account_button(app: &mut App, label: &str) {
+    let at = super::mcp_servers::actions(app.mcp_servers.as_ref().unwrap().selected().unwrap()).iter().position(|action| action.label == label)
+        .unwrap_or_else(|| panic!("{label}"));
+    press(app, KeyCode::Char(char::from_digit(at as u32 + 1, 10).unwrap()));
+}
+
+// spec: antigravity-keys/key/the-tui-sends-the-key-the-user-types-for-an-account
+#[test]
+fn an_accounts_key_is_typed_hidden_and_sent() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = accounts_open("accounts-antigravity-ios.json");
+    select(&mut app, "Studio");
+    press_account_button(&mut app, "Replace key");
+    app.on_paste("AIza-typed");
+    let screen = drawn(&mut app, 140, 80);
+    assert!(!screen.contains("AIza-typed") && screen.contains("••••"), "{screen}");
+    assert!(app.posted.borrow().is_empty(), "nothing goes before Enter");
+    press(&mut app, KeyCode::Enter);
+    let (path, body) = app.posted.borrow().last().cloned().unwrap();
+    assert_eq!(path, "/actions");
+    assert!(body["action_id"].as_str().unwrap().starts_with("account_credential:studio@"), "{body}");
+    assert_eq!(body["input"]["text"], "AIza-typed");
+    assert!(body.get("option_id").is_none(), "{body}");
+}
+
+// spec: antigravity-keys/key/the-tui-removes-the-key-of-an-account-after-asking
+#[test]
+fn removing_an_accounts_key_asks_first_and_sends_clear() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = accounts_open("accounts-antigravity-ios.json");
+    select(&mut app, "Studio");
+    press_account_button(&mut app, "Remove key");
+    assert_eq!(app.modal.as_ref().map(|modal| modal.title.as_str()), Some("Remove the key of Studio?"));
+    assert!(app.posted.borrow().is_empty(), "nothing goes before the user confirms");
+    press(&mut app, KeyCode::Enter);
+    let (_, body) = app.posted.borrow().last().cloned().unwrap();
+    assert!(body["action_id"].as_str().unwrap().starts_with("account_credential:studio@"), "{body}");
+    assert_eq!(body["option_id"], "clear");
+    assert_eq!(body["input"], json!({}), "no key goes with it");
+}
+
 /// A Mac that takes 22 nodes offers 23 choices: the first nine have a number, ↑↓ reach the rest.
 #[test]
 fn every_node_limit_the_mac_offers_is_reached_with_the_arrows_and_picked_with_enter() {

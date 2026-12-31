@@ -161,6 +161,15 @@ fn with_no_signed_in_account_the_header_says_to_check_accounts() {
     assert_eq!(waiting(false, false, Lang::En).0, "No provider account is available · check Accounts");
 }
 
+// spec: usage-hold/no-account-has-room/with-no-signed-in-account-a-queued-task-says-to-check-accounts
+#[test]
+fn with_no_signed_in_account_a_queued_task_says_to_check_accounts() {
+    for refused_launch in [false, true] {
+        assert_eq!(waiting(false, refused_launch, Lang::Es).1, "No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
+        assert_eq!(waiting(false, refused_launch, Lang::En).1, "No provider account is available · check Accounts");
+    }
+}
+
 /// The card of the hold `hold` puts on t-1 of `provider`'s account `on`, copied until `tasks` cards wait on the same hold.
 fn hold_card(provider: Provider, accounts: Vec<AccountStatus>, on: &str, hold: ProviderHold, failure: SdkApiFailure, tasks: usize, lang: Lang) -> (String, String) {
     let mut state = sdk_task();

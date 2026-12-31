@@ -922,7 +922,8 @@ truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merge
   it raises a blocking `MergedUnproven` card with the points and reasons, so the task reads `NeedsYou`. While
   it is open the end of a turn owes nothing (`owed_step`, `rest_after_cleanup_request`): the node is not woken. «close_undone»
   records the points in `left_undone`, which `checklist_owed` no longer counts, and confirms the cleanup; «go_on» tells
-  the node. Closing a paused task from its card records its points too. The card is withdrawn once the points owed are no
+  the node. Closing a paused task from its card records its points too. When the orchestrator gives one of the points to
+  another task (`take_plan_items`), the node is told, since its turn is over. The card is withdrawn once the points owed are no
   longer those, the delivery stops being settled or a final result is presented. `Reopen` resets the field with the
   wrap-up, and so does a delivery that stops being settled.
 - **Cleanup turn** (`CleanupTurn ∈ {Began, Rested}`, table `task_cleanup_turns`): what the node did with the request
@@ -6451,7 +6452,9 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   record stays open, and the next look (the task comes to wait again, or the daemon starts) releases it once the lock
   is gone. Nor does it go while Alondra updates the task's pull request or runs the tests that left expired in it
   (`crates/engine-ports/src/branch_refresh.rs::use_worktree`): that look does not count, and the next pass of the closer releases it. The release stops if the
-  task's execution changes while git is read. The branch it was on is recorded first,
+  task's execution changes while git is read, or if the next input of a node
+  that is not paused holds a slot. A task whose node was released
+  (`Task.released`) and one whose next input waits for a slot (`Task::queued`) count as waiting while the daemon runs. The branch it was on is recorded first,
   the folder goes, the branch stays, and the log names the folder, the task and the reason. What a deletion cut short
   left is deleted by the next one. `idle_worktrees::restore` makes the folder again at the same path on that branch,
   or from the default branch when the branch is gone (the new session is told), before a launch or an input
