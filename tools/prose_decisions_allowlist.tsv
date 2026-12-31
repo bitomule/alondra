@@ -321,3 +321,4 @@ crates/spec-help/src/words.rs	if let Some((kind, boundary)) = detail.split_once(
 crates/spec-help/src/words.rs	let (kind, named) = head.strip_prefix("**")?.split_once("** ")?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
 crates/spec-help/src/words.rs	if let Some(path) = detail.strip_prefix("Runner: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
 crates/spec-help/src/words.rs	let mut rest = text.strip_prefix(parts.next()?)?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/scenarios/src/cores.rs	.filter(|stat| stat.rsplit_once(") ").is_some_and(|(_, fields)| fields.starts_with('R')))	format	the thread state field of /proc/<pid>/stat, as proc(5) documents it
