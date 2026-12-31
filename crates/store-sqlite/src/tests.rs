@@ -1628,6 +1628,40 @@ fn why_an_accepted_merge_was_taken_away_is_the_same_after_a_restart() {
     }
 }
 
+// spec: merge-queue/standing-acceptance/a-restart-while-the-pull-request-is-with-its-node-keeps-the-acceptance
+// spec: delivery-card/changed-since-accepted/the-notice-stays-until-the-user-decides
+#[test]
+fn what_the_user_accepted_is_compared_after_a_restart() {
+    use alondra_domain_model::{Compared, MergeFailure};
+    for head in ["aaa", "bbb"] {
+        let fixture = Fixture::new();
+        let mut store = store_with_an_accepted_merge(&fixture);
+        execute(&mut store, &Actor::System, "handed-back", Command::SubmitFeedback { attachments: vec![], presentation_id: "delivery-1".into(),
+            targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-1".into(), head: "aaa".into() }], body: "Fix it".into(), instruction: Instruction::Conflicts,
+            merge_failure: Some(MergeFailure { number: 1, reason: "its checks failed".into() }) });
+        drop(store);
+        let mut reopened = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+        if head != "aaa" {
+            execute(&mut reopened, &Actor::System, "new-commits", Command::ObservePrState {
+                pr_id: "pr-1".into(), head: head.into(), base: "main".into(), state: PrState::Open, merged_head: None,
+            });
+        }
+        execute(&mut reopened, &agent(), "again", Command::PresentResult {
+            checklist: Vec::new(), task_id: "task-1".into(), interaction_id: "delivery-2".into(), body: "Fixed".into(),
+            targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-1".into(), head: head.into() }],
+            is_final: true, nothing_to_review: false, attachments: vec![],
+            card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true),
+        });
+        let stored = reopened.load().unwrap();
+        assert_eq!(stored.merge_authorizations[&"go".into()].stands(), head == "aaa");
+        drop(reopened);
+        let again = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap().load().unwrap();
+        let said = &again.interactions[&"delivery-2".into()].card.since_accepted;
+        assert_eq!(said, &stored.interactions[&"delivery-2".into()].card.since_accepted);
+        assert_eq!(said.iter().map(|since| &since.compared).collect::<Vec<_>>(), if head == "aaa" { vec![] } else { vec![&Compared::Unreadable] });
+    }
+}
+
 /// The merge authorizations as they were stored before they had a closed state.
 const OLDER_MERGES: &str = "ALTER TABLE merge_authorizations ADD COLUMN valid INTEGER NOT NULL DEFAULT 1 CHECK(valid IN(0,1));
     ALTER TABLE merge_authorizations DROP COLUMN state;
