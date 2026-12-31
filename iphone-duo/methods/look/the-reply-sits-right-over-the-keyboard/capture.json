@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "607ba37c9bc9129354e35cb787915eaf",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/iphone-duo/book-keyboard-light-en.png 26ddfbd150497f50e1543eb496d05487",
+        "docs/captures/iphone-duo/laptop-keyboard-light-en.png acb7ba9a31e038c41c381565654b283b",
+        "docs/captures/iphone-duo/open-keyboard-light-en.png 3e26bf5050820639d6b90202ad6d5cbf"
+      ]
+    }
+  ]
+}
