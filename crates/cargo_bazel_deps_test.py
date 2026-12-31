@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """Cargo builds the brew release, Bazel builds everything else: a dependency a production
 Bazel target links must be a normal dependency in that crate's Cargo.toml too."""
 import ast
@@ -9,7 +10,7 @@ import sys
 PRODUCTION_RULES = {
     "rust_binary", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library",
     # The layer macros of tools/layers/crates.bzl, which declare every production crate.
-    "foundation_crate", "domain_crate", "rules_crate", "port_crate", "application_crate", "adapter_in_crate",
+    "foundation_crate", "domain_crate", "rules_crate", "port_crate", "application_crate", "adapter_in_crate", "adapter_in_static_library",
     "adapter_out_crate", "adapter_private_crate", "root_library", "root_binary",
 }
 SECTION = re.compile(r"^\[([^\]]+)\]\s*$")

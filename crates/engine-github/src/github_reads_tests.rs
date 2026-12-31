@@ -1215,7 +1215,8 @@ fn two_presses_while_github_works_it_out_make_one_merge() {
 
 /// The Mac's `gh` over a scripted GitHub that answers every command the daemon runs about
 /// `owner/site`: each pull request from its file, the listing and the rules with ETags, and a merge
-/// that moves the base and leaves GitHub working out again whether the rest can merge.
+/// that moves the base and leaves GitHub working out again whether the rest can merge. Its reads of
+/// `owner/a` to `owner/d` start late, as on a busy Mac.
 struct HourOfGithub {
     directory: crate::test_support::Directory,
     gh: Arc<GhCli>,
@@ -1229,6 +1230,7 @@ impl HourOfGithub {
         let program = directory.join("gh");
         std::fs::write(&program, format!(r#"#!/bin/sh
 cd {root}
+case "$*" in *name=a*|*name=b*|*name=c*|*name=d*) /bin/sleep 0.1;; esac
 echo "start $*" >> calls
 if [ -e limited ] && [ ! -e tripped ]; then
   : > tripped; echo "end $*" >> calls
@@ -1297,28 +1299,26 @@ exit $status
         std::fs::read_to_string(self.directory.join(name)).unwrap_or_default()
     }
 
-    /// Lets the daemon run until no `gh` runs and none starts any more.
+    /// Lets the daemon run until no `gh` runs and none starts any more. Each `gh` in flight counts
+    /// in `clock::working()`, and the one job left at calm is the one the test holds virtual time
+    /// with.
     async fn settle(&self) {
-        let (mut seen, mut quiet) = (0, 0);
+        let mut quiet = 0;
         while quiet < 5 {
             settle().await;
-            clock::spawn_blocking(|| std::thread::sleep(Duration::from_millis(5))).await.unwrap();
-            let log = self.file("calls");
-            let started = log.lines().filter(|line| line.starts_with("start ")).count();
-            let ended = log.lines().filter(|line| line.starts_with("end ")).count();
-            quiet = if started == ended && log.len() == seen { quiet + 1 } else { 0 };
-            seen = log.len();
+            if clock::working() == 1 {
+                quiet += 1;
+            } else {
+                quiet = 0;
+                clock::spawn_blocking(|| std::thread::sleep(Duration::from_millis(1))).await.unwrap();
+            }
         }
     }
 
     async fn pass(&self, seconds: u64) {
         for _ in 0..seconds {
             clock::advance(Duration::from_secs(1)).await;
-            settle().await;
-            let log = self.file("calls");
-            if log.lines().filter(|line| line.starts_with("start ")).count() != log.lines().filter(|line| line.starts_with("end ")).count() {
-                self.settle().await;
-            }
+            self.settle().await;
         }
         self.settle().await;
     }
