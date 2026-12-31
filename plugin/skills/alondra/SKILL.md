@@ -249,6 +249,7 @@ to the point, with its labels in the user's language.
   400 characters) and one of those shapes, all before its first checklist line; headings may go
   between them. A Mermaid diagram goes in a `mermaid` code block. A plan without that opening comes
   back to you.
+  <!-- implements: spec-summaries/guidance/the-guide-says-how-to-write-a-plan-that-is-read-in-one-go -->
 - **A plan is read in one go**, on a phone:
   - Each checklist line is one short sentence, at most 160 characters. Names of files, rules and
     tests go in the details.

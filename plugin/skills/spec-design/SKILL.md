@@ -234,6 +234,7 @@ test mark is not proven, and a changed file that no mark covers holds back the d
    rules and events each point makes true (point 1:
    `billing/refunds/more-than-what-is-left-is-refused`, `billing/Order/refund-part`), so the
    implementer and the validator tie each point to its evidence. The points themselves never do.
+   <!-- implements: spec-summaries/guidance/the-guide-says-how-to-write-a-plan-that-is-read-in-one-go -->
 3. The plan's card opens with your summary, so the plan starts after it and never repeats it.
    Write the plan to be read in one go: one short sentence per checklist line (at most 160
    characters, with the names of rules, files and tests in the details), what you chose without
