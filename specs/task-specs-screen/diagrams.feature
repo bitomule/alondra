@@ -77,6 +77,14 @@ Feature: The map of a Probata project draws its specs as diagrams
     Then it holds a diagram with the boxes "billing" and "ledger", an arrow "depends on" from "billing" to "ledger", and an arrow "Entries: post, posted, entries" from "billing" to "ledger"
     And the node "billing" holds the same diagram, with only the arrows that leave or reach "billing"
 
+  @id:boundary-and-state-without-mark @bazel
+  Scenario: A boundary or a state that changes carries no mark, and its change is read in the files
+    Given the plan also adds the operation "close" to the boundary "Entries", and adds to "Order" the final state "cancelled" with the event "cancel" from "placed"
+    When its map is built in English
+    Then the arrow of "Entries" and the boxes of "billing" and "ledger" in the diagram of components hold no mark and no word of change
+    And in the diagram of "Order" the box "cancelled" holds no mark and no word of change
+    And the group "Files" holds the file that declares "Entries" and the file that declares "Order", each with its changed lines
+
   @id:linked-components @bazel
   Scenario: Only what is linked to a touched component is drawn
     Given the untouched component "shipping" depends on "billing", the untouched component "search" is linked to neither, and "ledger" also names as a consumer "the accountant's program", outside the project

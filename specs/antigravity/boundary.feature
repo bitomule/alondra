@@ -6,9 +6,7 @@ Feature: What the Antigravity integration depends on
   "/usage" report. It makes no call to Google of its own: the check of a Gemini
   API key against Google's public Gemini API, which the decision allows, is not
   built. Its host and the hook "agy" runs for it send what a node changed to the
-  Alondra daemon on 127.0.0.1, for the change notice. It reaches the rest of
-  Alondra through the provider port the engine drives, the host protocol every
-  agent host speaks, and the accounts, usage and views every provider shares.
+  Alondra daemon on 127.0.0.1, for the change notice.
 
   @id:reaches-google-only-through-agy @agent
   Scenario: Nothing in the integration calls a Google endpoint itself

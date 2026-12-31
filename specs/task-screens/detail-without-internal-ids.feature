@@ -56,3 +56,16 @@ Feature: The detail of a task names things by their title
     Given a task with the pull request #693 from the branch "fix-crash" into "main"
     When the pull request's view is shown in Spanish
     Then it has the fact "Rama" with the value "fix-crash"
+
+  @id:no-branch-in-the-detail
+  Scenario Outline: The detail of a task with a pull request does not name its branch
+    Given a task with the pull request #693 from the branch "fix-crash" into "main"
+    When the task's detail is shown on <client> in Spanish
+    Then it lists the pull request #693
+    And no text of the detail contains "fix-crash", and none of its facts is labelled "Rama"
+
+    Examples:
+      | client |
+      | TUI    |
+      | iPhone |
+      | Mac    |
