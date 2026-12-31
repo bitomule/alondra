@@ -110,6 +110,18 @@ pub fn settings_file(profile: Option<&Path>, user_home: &Path) -> PathBuf {
     profile.unwrap_or(user_home).join(".claude.json")
 }
 
+/// When the session of the account whose [`settings_file`] holds `bytes` last worked: Claude reads
+/// the user's profile with it on every sign-in, and writes there when it did.
+pub fn session_worked_at(bytes: &[u8]) -> Option<crate::Millis> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Settings { oauth_account: Option<Profile> }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Profile { profile_fetched_at: Option<crate::Millis> }
+    serde_json::from_slice::<Settings>(bytes).ok()?.oauth_account?.profile_fetched_at
+}
+
 /// What `claude auth status --json` says of a folder's sign-in. Never logged: it names the user.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct AuthStatus {

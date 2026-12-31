@@ -1425,6 +1425,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordAccounts { .. }
         | Command::RecordAccountUsage { .. }
         | Command::RecordAccountPolicyRefused { .. }
+        | Command::RecordSessionWorked { .. }
         | Command::RecordDistribution { .. }
         | Command::ChangeAccounts { .. }
         | Command::InterruptTurn { .. }

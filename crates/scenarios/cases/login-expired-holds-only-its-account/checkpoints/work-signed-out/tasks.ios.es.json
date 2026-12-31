@@ -25,47 +25,99 @@
     },
     {
       "collapsed": false,
-      "count": 2,
+      "count": 3,
       "id": "active",
       "items": [
         {
           "children": [
             {
-              "badges": [
-                {
-                  "text": "Te necesita",
-                  "tone": "warning"
-                },
-                {
-                  "elapsed": {
-                    "since": "2026-11-15T09:00:10.000+00:00"
-                  },
-                  "text": "desde las 09:00",
-                  "tone": "neutral"
-                }
-              ],
               "children": [
                 {
-                  "depth": 0,
-                  "icon": "notice",
-                  "id": "activity",
+                  "badges": [
+                    {
+                      "text": "Te necesita",
+                      "tone": "warning"
+                    },
+                    {
+                      "elapsed": {
+                        "since": "2026-11-15T09:00:10.000+00:00"
+                      },
+                      "text": "desde las 09:00",
+                      "tone": "neutral"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "Inicia sesión en la cuenta de Claude Work en el Mac"
+                    }
+                  ],
+                  "depth": 2,
+                  "icon": "action",
+                  "id": "t2",
+                  "link": {
+                    "key": "task:t2",
+                    "kind": "view"
+                  },
                   "struck": false,
-                  "title": "Inicia sesión en la cuenta de Claude Work en el Mac · Add the CSV export"
+                  "subtitle": "Te necesita",
+                  "title": "Add the PDF export",
+                  "trailing": {
+                    "kind": "count",
+                    "value": 1
+                  }
+                },
+                {
+                  "badges": [
+                    {
+                      "text": "Te necesita",
+                      "tone": "warning"
+                    },
+                    {
+                      "elapsed": {
+                        "since": "2026-11-15T09:00:10.000+00:00"
+                      },
+                      "text": "desde las 09:00",
+                      "tone": "neutral"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "depth": 0,
+                      "icon": "notice",
+                      "id": "activity",
+                      "struck": false,
+                      "title": "Espera a que inicies sesión en Claude"
+                    }
+                  ],
+                  "depth": 2,
+                  "icon": "action",
+                  "id": "t3",
+                  "link": {
+                    "key": "task:t3",
+                    "kind": "view"
+                  },
+                  "struck": false,
+                  "subtitle": "Te necesita",
+                  "title": "Add the print view",
+                  "trailing": {
+                    "kind": "count",
+                    "value": 0
+                  }
                 }
               ],
               "depth": 1,
-              "icon": "action",
-              "id": "t2",
-              "link": {
-                "key": "task:t2",
-                "kind": "view"
-              },
+              "icon": "mission",
+              "id": "group:00000000-0000-4000-8000-000000000002",
               "struck": false,
-              "subtitle": "Te necesita",
-              "title": "Add the PDF export",
+              "title": "Add the CSV export",
               "trailing": {
-                "kind": "count",
-                "value": 1
+                "at": "2026-11-15T09:00:10.000+00:00",
+                "format": "relative",
+                "kind": "time"
               }
             }
           ],
@@ -76,7 +128,7 @@
           "title": "Bandeja",
           "trailing": {
             "kind": "text",
-            "text": "1"
+            "text": "2"
           },
           "type": "row"
         },
@@ -198,7 +250,7 @@
       {
         "id": "tasks",
         "label": "Tareas",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
@@ -208,7 +260,7 @@
       {
         "id": "needs_you",
         "label": "en bandeja",
-        "value": 1
+        "value": 2
       },
       {
         "id": "queued",

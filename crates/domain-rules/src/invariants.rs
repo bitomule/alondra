@@ -29,12 +29,36 @@ pub(crate) fn assert_hold(before: &DomainState, actor: &Actor, envelope: &Comman
     let earlier = invariants::violations(before);
     let broken: Vec<String> = invariants::violations(next).into_iter().filter(|why| !earlier.contains(why)).collect();
     assert!(broken.is_empty(), "{:?} left the domain broken:\n{}", envelope.command, broken.join("\n"));
+    assert_listed_can_be_answered(next, envelope);
     if decides(&envelope.command)
         && let Ok((again, _)) = crate::rules::prepare_transition(next, actor, envelope)
     {
         assert!(again == *next, "{:?}, applied a second time, changed the state again", envelope.command);
     }
 }
+
+/// Every question or request this command wrote and Waiting for You lists takes the user's answer:
+/// its options may ask for more than a press, but the card itself is never what refuses it.
+fn assert_listed_can_be_answered(next: &DomainState, envelope: &CommandEnvelope) {
+    let written: Vec<&Interaction> = next.interactions.values()
+        .filter(|card| card.revision == next.revision && card.recipient == Recipient::User && matches!(card.payload, InteractionPayload::Question { .. } | InteractionPayload::ActionRequest { .. }))
+        .collect();
+    if written.is_empty() { return; }
+    let listed: std::collections::BTreeSet<InteractionId> = inbox_items(next).into_iter().filter(|item| item.pending)
+        .map(|item| { let InboxSubject::Interaction { interaction_id, .. } = item.subject; interaction_id }).collect();
+    for card in written.into_iter().filter(|card| listed.contains(&card.id)) {
+        let (InteractionPayload::Question { options, .. } | InteractionPayload::ActionRequest { options, .. }) = &card.payload else { continue };
+        for option in options {
+            let answer = CommandEnvelope { command: Command::AnswerQuestion { attachments: vec![], interaction_id: card.id.clone(), option_id: option.id.clone(), inputs: Default::default() },
+                command_id: "answers-a-listed-card".into(), expected_revision: next.revision, ..envelope.clone() };
+            let refused = crate::rules::prepare_transition(next, &Actor::User { user_id: "user".into() }, &answer).err();
+            assert!(!refused.as_ref().is_some_and(|why| CLOSED_CARD.contains(&why.code.as_str())), "{:?} left card {} in Waiting for You, and answering {} is refused: {refused:?}", envelope.command, card.id, option.id);
+        }
+    }
+}
+
+/// The refusals of a card that takes no answer at all.
+const CLOSED_CARD: [&str; 6] = ["question_already_answered", "withdrawn", "task_not_active", "not_found", "forbidden", "invalid_action_for_kind"];
 
 #[cfg(test)]
 static DECLARED: std::sync::LazyLock<std::collections::BTreeSet<(String, String, String)>> =
