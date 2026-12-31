@@ -2,7 +2,7 @@
 //! changed, and otherwise ends.
 use super::*;
 use crate::merge_lapse_tests::{PUSHED, accepted, feedback, observed};
-use crate::several_prs_tests::{FIRST_HEAD, PUBLIC, exec, must, node, pr, result, user, user_writes};
+use crate::several_prs_tests::{FIRST_HEAD, PUBLIC, at_work, exec, must, node, pr, register, result, user, user_writes};
 
 fn hand_back() -> Command {
     feedback(Instruction::Conflicts, Some(MergeFailure { number: 17, reason: "its checks failed".into() }))
@@ -108,7 +108,7 @@ fn a_state_read_again_keeps_the_acceptance() {
     assert!(read.merge_authorizations[&"go".into()].stands());
 }
 
-// spec: delivery-card/changed-since-accepted/the-agents-words-keep-their-limits
+// spec: delivery-card/changed-since-accepted/the-agent-s-words-keep-their-limits
 #[test]
 fn the_agents_words_keep_their_limits() {
     let note = |pull_request: &str, what: &str| ChangedNote { pull_request: pull_request.into(), what: what.into() };
@@ -127,4 +127,54 @@ fn the_agents_words_keep_their_limits() {
         assert_eq!((error.code.as_str(), error.subject.as_deref()), ("changed_since_accepted_invalid", Some(field)));
         assert!(!s.interactions.contains_key(&"again".into()));
     }
+}
+
+const STOREFRONT: &str = "github.com/acme/storefront#6";
+const STOREFRONT_HEAD: &str = "6666666666666666666666666666666666666666";
+
+fn both() -> Vec<DeliveryTarget> {
+    vec![pr(PUBLIC, FIRST_HEAD), pr(STOREFRONT, STOREFRONT_HEAD)]
+}
+
+/// Both pull requests delivered together, those in `accepted` accepted in that order, and the first handed back.
+fn two_delivered(accepted: &[(&str, &str, &str)]) -> DomainState {
+    let mut s = at_work();
+    register(&mut s, "bitomule/alondra", 17, FIRST_HEAD);
+    register(&mut s, "acme/storefront", 6, STOREFRONT_HEAD);
+    must(&mut s, node(), result("final", both(), true));
+    for (id, pr_id, head) in accepted {
+        must(&mut s, user(), Command::AuthorizeMerge {
+            authorization_id: (*id).into(), presentation_id: "final".into(), pr_id: (*pr_id).into(), expected_head: (*head).into(),
+            method: MergeMethod::Squash, despite_pending_message: false,
+        });
+    }
+    must(&mut s, Actor::System, Command::SubmitFeedback { attachments: vec![], presentation_id: "final".into(), targets: vec![pr(PUBLIC, FIRST_HEAD)],
+        body: "Look again".into(), instruction: Instruction::Conflicts, merge_failure: Some(MergeFailure { number: 17, reason: "its checks failed".into() }) });
+    must(&mut s, node(), result("again", both(), true));
+    s
+}
+
+// spec: merge-queue/standing-acceptance/each-pull-request-of-a-delivery-keeps-its-own-acceptance
+#[test]
+fn each_pull_request_of_a_delivery_keeps_its_own_acceptance() {
+    let s = two_delivered(&[("go", PUBLIC, FIRST_HEAD)]);
+    assert!(go(&s).stands());
+    let index = ReadIndex::build(&s);
+    let offering_merge: Vec<_> = index.cards().into_iter()
+        .filter(|item| item.available_actions.iter().any(|action| action.kind == "authorize_merge" && action.enabled))
+        .map(|item| {
+            let InboxSubject::Interaction { pr_id, .. } = &item.subject;
+            pr_id.clone()
+        }).collect();
+    assert_eq!(offering_merge, [Some(STOREFRONT.into())]);
+    assert!(!card_says_what_changed(&s, "again"));
+}
+
+// spec: merge-queue/standing-acceptance/an-acceptance-that-stands-again-keeps-its-place-in-the-queue
+#[test]
+fn an_acceptance_that_stands_again_keeps_its_place_in_the_queue() {
+    let s = two_delivered(&[("go", PUBLIC, FIRST_HEAD), ("go-later", STOREFRONT, STOREFRONT_HEAD)]);
+    let later = &s.merge_authorizations[&"go-later".into()];
+    assert!(go(&s).stands() && later.stands());
+    assert!(go(&s).at_revision < later.at_revision, "the queue merges in the order of the revision of each acceptance");
 }

@@ -2,7 +2,7 @@ use super::*;
 use crate::domain_api::changed_note_refusal;
 use alondra_domain_model::{CardSpec, ChangedNote, Compared, Difference, SinceAccepted};
 
-// spec: delivery-card/changed-since-accepted/a-changed-delivery-without-the-agents-words-is-refused
+// spec: delivery-card/changed-since-accepted/a-changed-delivery-without-the-agent-s-words-is-refused
 // spec: delivery-card/changed-since-accepted/who-needs-no-words
 #[tokio::test]
 async fn only_a_change_git_can_name_asks_for_the_agents_words() {

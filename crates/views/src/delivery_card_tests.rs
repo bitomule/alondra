@@ -846,7 +846,7 @@ fn the_card_of_an_accepted_pull_request_says_what_changed_since() {
     }
 }
 
-// spec: delivery-card/changed-since-accepted/the-card-without-the-agents-words-or-without-a-comparison
+// spec: delivery-card/changed-since-accepted/the-card-without-the-agent-s-words-or-without-a-comparison
 #[test]
 fn without_words_or_a_comparison_the_card_says_what_alondra_knows() {
     let (state, live) = delivered_changed(changed(&["x", "y"], 0, &[]), None);
