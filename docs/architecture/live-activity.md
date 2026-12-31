@@ -20,12 +20,17 @@ when the count drops ([push fields](push-fields.md)).
 - **The widget extension** opens the envelopes when it draws and adds them up. It reads the key
   from a file in the App Group it shares with the app, because the process that draws a Live
   Activity has no Keychain (see below).
-- **The app** writes the Macs it is connected to in the clear, as `reports`. It keeps the sealed
-  reports of every other Mac, so a foreground update never loses their counts.
+- **The app** writes the Mac on screen in the clear, as `reports`, only in the foreground and once
+  that Mac confirms the queue shown. It keeps the sealed reports of every other Mac, so a foreground
+  update never loses their counts. In the background it asks no Mac for its counts: a push that wakes
+  it to deliver a waiting answer leaves the Live Activity as it is.
 
 An activity stays known to the relay until APNs takes its end, and a sweep at start and once a
-minute picks up what no report will: a push lost to a restart, a failed end, or the reports of a
-revoked Mac that could not be forgotten when it was revoked. One started for an app closed by
+minute picks up what no report will: a push lost to a restart, an update or an end Apple failed to
+take, an Inbox that grew and still waits for its priority 10, or the reports of a revoked Mac that
+could not be forgotten when it was revoked. What changes while an activity has no update token goes
+out when the phone registers it. iOS may start the app with no window to hand over that token; the
+app then reads its saved pairings and registers it. One started for an app closed by
 force has no update token, so it cannot be ended; nothing starts on top of it until it rotates. A
 start the relay recorded but stopped before APNs answered counts as never sent when the relay
 starts again, so it does not hold the next start for hours. A
@@ -76,7 +81,7 @@ delivers when it suits it. Limits are per phone, so a second Mac does not double
 | What | Limit |
 |---|---|
 | Priority 5, every update that is not urgent | at most one a minute |
-| Priority 10 | only when the Inbox grew, frequent updates are on and it is outside quiet hours; at most one every 5 min |
+| Priority 10 | only when the Inbox grew, frequent updates are on and it is outside quiet hours; at most one every 5 min. When the Inbox grows sooner, the update goes with priority 5 and the latest counts go again with priority 10 once the 5 min end |
 | Start | at most one every 10 min, never in quiet hours; rotation at 7 h 45 min |
 | Start, end, priority 10 | wait 2 s, so reports that arrive together go as one push |
 | Stale date | 30 min after the last push |
@@ -94,6 +99,9 @@ active. It approximates the counts from task states, and takes quiet hours as 23
 | Pushes, worst hour | 44 | 33 |
 | Priority 10, mean | 3.0 | 1.4 |
 | Priority 10, worst hour | 13 | 7 |
+
+The replay predates sending the priority 10 that had to wait. Over 7 hours of one night's real sends,
+that raises priority 10 from 24 to 31 pushes, and leaves priority 5 at 103.
 
 An update with one Mac takes 792 bytes with fixture ids, and a real envelope about 800 bytes, so
 four fit in Apple's 4,096. The silent push cannot carry this: Apple suggests no more than two or

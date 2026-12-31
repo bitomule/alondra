@@ -133,6 +133,42 @@ private final class Harness {
         #expect(harness.host.ends.isEmpty)
     }
 
+    private func closedAppWithAnInboxOf1(thenPushed inbox: Int) async -> Harness {
+        let harness = Harness()
+        await harness.foreground()
+        await harness.report(1)
+        await harness.background()
+        harness.now += 17 * 60
+        runningWithPush(harness, macs: ["mac-a"])
+        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: inbox, waiting: 0, working: 0),
+                                         measuredAt: harness.now.addingTimeInterval(-180))]
+        harness.host.calls = []
+        return harness
+    }
+
+    // spec: phone-push/live-activity-current/an-app-woken-in-the-background-leaves-the-counts-of-the-push
+    @Test func anAppWokenInTheBackgroundLeavesTheCountsOfThePush() async {
+        let harness = await closedAppWithAnInboxOf1(thenPushed: 4)
+        await harness.report(1, live: true)
+        harness.now += 3
+        await harness.report(1, live: false)
+        harness.controller.reconcile()
+        await harness.controller.settled()
+        #expect(harness.host.calls.isEmpty)
+    }
+
+    // spec: phone-push/live-activity-current/an-app-back-in-the-foreground-writes-the-counts-the-mac-confirms
+    @Test func anAppBackInTheForegroundWritesTheCountsTheMacConfirms() async throws {
+        let harness = await closedAppWithAnInboxOf1(thenPushed: 4)
+        await harness.foreground()
+        await harness.report(1, live: false)
+        #expect(harness.host.calls.isEmpty, "the Mac has not confirmed them yet")
+        await harness.report(2, live: true)
+        guard case .update("pushed", let state) = try #require(harness.host.calls.last) else { Issue.record("no update"); return }
+        #expect(state.reports.map(\.counts.inbox) == [2])
+        #expect(state.macs.isEmpty)
+    }
+
     @Test func neverStartsWithLiveActivitiesTurnedOff() async {
         let harness = Harness()
         harness.host.activitiesEnabled = false
