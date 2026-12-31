@@ -10,7 +10,7 @@ foundation_crate(
     crate_name = "alondra_foundation",
     version = "0.1.0",
     test_visibility = ["//crates/memory-budget:__pkg__", "//crates/engine-doubles:__pkg__", "//crates/machine-model:__pkg__", "//crates/provider-conformance:__pkg__"],
-    deps = all_crate_deps(normal = True),
+    deps = all_crate_deps(normal = True) + ["//crates/language:language"],
 )
 
 low_opt_rust_test(
@@ -23,7 +23,7 @@ low_opt_rust_test(
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
     env = {"HOME": "."},
     version = "0.1.0",
-    deps = all_crate_deps(normal = True, normal_dev = True),
+    deps = all_crate_deps(normal = True, normal_dev = True) + ["//crates/language:language"],
 )
 
 low_opt_rust_test(
@@ -45,7 +45,7 @@ low_opt_rust_test(
     srcs = ["tests/outside.rs"],
     edition = "2024",
     version = "0.1.0",
-    deps = [":foundation"] + all_crate_deps(normal = True),
+    deps = [":foundation"] + all_crate_deps(normal = True) + ["//crates/language:language"],
 )
 
 low_opt_rust_test(

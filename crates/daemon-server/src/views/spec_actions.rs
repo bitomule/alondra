@@ -12,7 +12,7 @@ use alondra_engine_ports::kept_images::HomeImages;
 use std::path::Path;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, DataEpoch, DomainError, DomainState, TaskId};
 use alondra_view_model::action_id::{ActionId, Verb};
-use alondra_view_model::probata_words;
+use alondra_spec_help::words;
 use serde_json::{json, Value};
 
 fn field<'a>(request: &'a ActionRequest, name: &str) -> &'a str {
@@ -255,7 +255,7 @@ fn refused(lang: Lang, code: &str, message: &str) -> Value {
 /// The refusal of an edit Probata cannot read: each error with its file and line, in the user's language.
 fn unreadable_edit(problems: &[SpecProblem], lang: Lang) -> Value {
     let found = problems.iter().map(|problem| {
-        let message = probata_words::problem(&problem.code, &problem.message, lang);
+        let message = words::problem(&problem.code, &problem.message, lang);
         format!("\n{}", SpecProblem { message, ..problem.clone() }.located())
     }).collect::<String>();
     let intro = if lang == Lang::Es { "Tu edición no se puede aplicar: Probata no puede leerla" } else { "Your edit cannot be applied: Probata cannot read it" };

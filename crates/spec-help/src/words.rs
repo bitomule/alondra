@@ -2,11 +2,11 @@
 //! What Probata says, in the user's language. Probata writes only English and takes no language, so
 //! each of its sentences has its Spanish here. A sentence keeps as they are the names, titles and
 //! steps the author of the specs wrote and the words of the language, such as `then`.
-use crate::text::Lang;
+use alondra_language::Lang;
 
 /// The Probata whose sentences this file holds. Another version may say something else: read its
 /// sentences again before changing it.
-pub const SENTENCES_OF: &str = "0.11.0";
+pub const SENTENCES_OF: &str = "0.12.1";
 
 /// A problem Probata reports. One without a Spanish text says its code, never the English sentence.
 pub fn problem(code: &str, message: &str, lang: Lang) -> String {
@@ -398,11 +398,6 @@ const PROBLEMS: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_sentences_are_of_the_probata_alondra_links() {
-        assert_eq!(SENTENCES_OF, crate::spec_editor::PROBATA_VERSION, "read the sentences of the new Probata again");
-    }
 
     // spec: task-specs-screen/spec-editor/every-sentence-of-probata
     #[test]

@@ -13,6 +13,7 @@ WORKSPACE_DEPS = [
     "//crates/core:alondra_core",
     "//crates/host:host",
     "//crates/domain-model:domain_model",
+    "//crates/spec-help:spec_help",
     "//crates/view-model:view_model",
 ]
 
@@ -42,6 +43,7 @@ incremental_rust_test(
         "//fixtures/cli",
         "//fixtures/client-v2",
         "//fixtures/markdown",
+        "//fixtures/spec-help",
         "//fixtures/views:all",
         "//fixtures/views:card_catalog",
         "//fixtures/views:cards",
