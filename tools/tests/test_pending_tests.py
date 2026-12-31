@@ -3,10 +3,14 @@
 """What the check of a pull request, a release and a beta test: the real list of tests without a pass, over
 a repository and a ledger of its own, with a Bazel stood in by a script that answers its queries."""
 import contextlib
+import importlib.machinery
 import importlib.util
 import io
 import os
+import platform
+import re
 from pathlib import Path
+from xml.etree import ElementTree
 import subprocess
 import sys
 import tempfile
@@ -155,6 +159,30 @@ class PendingTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn(TEST, self.tested())
 
+    # spec: ci/linux-tests/a-pass-recorded-on-a-mac-counts-on-linux
+    def test_a_fingerprint_is_the_same_on_a_mac_and_on_linux(self):
+        path = str(ROOT / "extensions/bazel/probata-bazel")
+        loader = importlib.machinery.SourceFileLoader("probata_bazel", path)
+        extension = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(extension)
+        root = ElementTree.fromstring(f'<query><rule class="sh_test" name="{TEST}" location="BUILD.bazel:1:1">'
+                                      '<rule-input name="//:refund_test.sh"/></rule></query>')
+        found = []
+        for name, system in (("darwin", "Darwin"), ("linux", "Linux")):
+            with patch.object(sys, "platform", name), patch.object(platform, "system", lambda: system):
+                found.append(extension.fingerprints(root, [TEST], []))
+        self.assertEqual(found[0], found[1])
+
+    # spec: ci/linux-tests/a-test-tagged-manual-never-runs
+    # spec: ci/mac-tests-before-publishing/a-mac-test-tagged-manual-never-runs-before-publishing
+    def test_neither_platform_asks_for_a_test_tagged_manual(self):
+        for name in ("linux", "mac"):
+            self.assertRegex(pending.expression(name), "except .*" + re.escape(pending.MANUAL))
+        pattern = pending.MANUAL.split('"')[1]
+        for tags in ("[manual]", "[exclusive, manual]", "[manual, local]"):
+            self.assertRegex(tags, pattern)
+        self.assertNotRegex("[manual-run]", pattern)
+
     # spec: ci/linux-tests/nothing-left-to-run-passes-without-testing
     def test_nothing_left_tests_nothing(self):
         self.record_a_pass()
@@ -200,7 +228,7 @@ class PendingTests(unittest.TestCase):
                 self.assertEqual(self.run_step()[0], 0)
             self.assertEqual("--config=pull-request" in self.calls.read_text(), cached)
 
-    # spec: ci/buildbuddy/check-survives-buildbuddy
+    # spec: ci/buildbuddy/tests-survive-buildbuddy
     def test_a_lister_buildbuddy_fails_to_build_is_built_and_tested_without_it(self):
         key = self.folder / "key"
         key.write_text("AbC123\n")
