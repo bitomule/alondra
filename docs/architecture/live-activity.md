@@ -11,7 +11,7 @@ the clear when the count drops ([push fields](push-fields.md)).
 
 ## Who does what
 
-- **Each Mac** (`crates/daemon-server/src/activity_push.rs`, and when in its `schedule.rs`) seals its counts for each phone in an
+- **Each Mac** (`crates/daemon-server/src/activity_push.rs`; its `schedule.rs` says when) seals its counts for each phone in an
   envelope of kind `activity`, and posts it to `/v1/mac/activity` with three flags in the clear:
   `active`, `may_start` (the phone is outside its quiet hours) and `urgent` (the Inbox grew).
   Changes settle for 5 s, or for 1 s from the moment the Inbox grows: the notification of that card is
