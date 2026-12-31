@@ -631,8 +631,10 @@ edit over the task's commit for the preview and again when it is applied
 (`crates/daemon-server/src/spec_editor.rs`). Applying while the plan waits changes the draft;
 afterwards it is an amendment born approved, marked as the user's, written and checked at delivery
 like any other (`crates/domain-rules/src/rules/spec_edit_rules.rs`). The terminal editor
-(`crates/cli-tui/src/tui/spec_editor.rs`) links the Probata library for problems, completion,
-explanations and definitions while the user writes.
+(`crates/cli-tui/src/tui/spec_editor.rs`) edits each element as a sheet, with the text of the file as
+the advanced view, and links the Probata library for problems, completion, explanations and
+definitions while the user writes. Reading and writing a sheet, and the commands that add, rename and
+take out, are `crates/spec-sheet`: pure text that the daemon shares.
 
 That help needs the same Probata on both sides. `PROBATA_VERSION` is written twice, in
 `crates/view-model/src/spec_editor.rs` (what the terminal and the daemon say) and in

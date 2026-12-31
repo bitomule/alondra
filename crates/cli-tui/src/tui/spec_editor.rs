@@ -173,6 +173,8 @@ pub(super) struct Editor {
     pub sheet: Option<Box<Sheet>>,
     /// The sheet the file opens as once it arrives.
     wanted_sheet: Option<Wanted>,
+    /// The sheet of something just added starts on the field after its title.
+    after_title: bool,
     /// The sheet whose text view is open, to go back to with F2.
     behind: Option<Box<Sheet>>,
     /// Why this file has no sheet, said over its text.
@@ -247,7 +249,7 @@ impl Editor {
             open, task: task.to_owned(), epoch: epoch.to_owned(), files: vec![], current: None, wanted: (path.to_owned(), line, at_end),
             parts: None, arrived: 0, probata: PROBATA_VERSION.to_owned(), own_probata: PROBATA_VERSION, task_over: false, back: vec![], completions: None, picker: None,
             find: None, generation: 1, checked: 0, checking: false, problems: vec![], specs: None, explanation: None, note: None,
-            top: 0, left: 0, area: Rect::default(), sheet: None, wanted_sheet: None, behind: None, reason: None, warnings: vec![],
+            top: 0, left: 0, area: Rect::default(), sheet: None, wanted_sheet: None, after_title: false, behind: None, reason: None, warnings: vec![],
             specs_dir: "specs".into(), text_was: None, next: None, node: None,
         }
     }
@@ -354,7 +356,7 @@ impl Editor {
         }
         let (_, diagnostics) = probata::analyze(&[(path.to_owned(), text.to_owned())]);
         diagnostics.into_iter().find(|found| found.file == path && matches!(found.code, "G001" | "P001" | "P002" | "G011"))
-            .map(|found| found.pos.line.max(1))
+            .map(|found| alondra_spec_help::unreadable_line(path, text, found.pos.line.max(1)))
     }
 
     fn open_sheet(&mut self) {
@@ -372,6 +374,12 @@ impl Editor {
         match spec_sheet::open(&path, &text, &wanted, Self::unreadable(&path, &text).is_some()) {
             Ok(mut sheet) => {
                 sheet.prepare();
+                if std::mem::take(&mut self.after_title)
+                    && let Some(key) = sheet.places(&[]).get(1).copied()
+                {
+                    sheet.key = key;
+                    sheet.col = sheet.value(key).map_or(0, |value| value.chars().count());
+                }
                 self.sheet = Some(Box::new(sheet));
                 self.describe_sheet();
                 if let Some(line) = self.next.take() {
@@ -862,7 +870,7 @@ impl App {
                 KeyCode::Char('z' | 'y') if control => {
                     let Some(editor) = self.spec.editor.as_mut() else { return Flow::Go };
                     let Some(sheet) = editor.sheet.as_mut() else { return Flow::Go };
-                    if let Some(text) = sheet.back(key.code == KeyCode::Char('y')) {
+                    if let Some((text, title)) = sheet.back(key.code == KeyCode::Char('y')) {
                         let path = sheet.path.clone();
                         if let Some(at) = editor.position(&path) {
                             editor.files[at].buffer = buffer_of(&text);
@@ -872,6 +880,7 @@ impl App {
                             if let Some(sheet) = editor.sheet.as_mut() {
                                 let key = (sheet.key, sheet.col);
                                 sheet.reread(&text, line);
+                                sheet.title = title;
                                 (sheet.key, sheet.col) = key;
                             }
                         }
@@ -935,7 +944,7 @@ impl App {
         let Some(sheet) = editor.sheet.as_mut() else { return };
         match done {
             Ok(done) => {
-                sheet.remember(false);
+                sheet.remember_rename();
                 let mut moved = None;
                 for (path, new) in done.changes {
                     match (editor.files.iter().position(|file| file.path == path), new) {
@@ -978,10 +987,9 @@ impl App {
                 editor.node = node;
             }
             Err(refused) => {
-                let lang = crate::i18n::lang();
                 sheet.name_error = Some(match refused {
                     commands::Refused::Taken => tr!("Another one here already has that name", "Aquí ya hay otro con ese nombre").to_owned(),
-                    refused => refused.message(if lang == crate::i18n::Lang::Es { alondra_core::text::Lang::Es } else { alondra_core::text::Lang::En }).to_owned(),
+                    refused => refused.message(crate::i18n::lang()).to_owned(),
                 });
             }
         }
@@ -1078,7 +1086,7 @@ impl App {
                 self.spec.open_node = Some((preview_key(&task), node));
             }
             self.spec.preview_after_saving = Some(task.clone());
-            self.notice(tr!("Saving your edit…", "Guardando tu edición…"));
+            self.pending(tr!("Saving your edit…", "Guardando tu edición…"));
             if self.spec.saves.is_empty() {
                 self.spec.preview_after_saving = None;
                 self.open_spec_preview(&task);
@@ -1506,7 +1514,11 @@ impl App {
         let Ok(action) = ActionId::parse(action_id) else { return };
         match open {
             SpecOpen::Editor { path, line } => {
+                let added = action.extra.as_deref().is_some_and(|extra| extra.starts_with("add"));
                 self.open_spec_sheet(&action.subject, &path, Wanted { what: What::Any, line, locked: false, start: None });
+                if let Some(editor) = self.spec.editor.as_mut() {
+                    editor.after_title = added;
+                }
             }
             SpecOpen::Preview { node } => {
                 self.spec.open_node = Some((preview_key(&action.subject), node));

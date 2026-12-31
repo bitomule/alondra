@@ -19,6 +19,7 @@ crossterm.workspace = true
 image.workspace = true
 libc.workspace = true
 mmdflux.workspace = true
+probata = { git = "https://github.com/bitomule/probata", rev = "bb90b5c96d29f498a4675d135b1d5d5e8a762410", default-features = false }
 # implements: task-specs-screen
 pulldown-cmark = { version = "0.13.4", default-features = false }
 ratatui.workspace = true
@@ -32,6 +33,5 @@ url = "2.5.7"
 alondra-domain-rules.workspace = true
 alondra-client-transport.workspace = true
 alondra-views.workspace = true
-probata = { git = "https://github.com/bitomule/probata", rev = "bb90b5c96d29f498a4675d135b1d5d5e8a762410", default-features = false }
 proptest.workspace = true
 tempfile.workspace = true

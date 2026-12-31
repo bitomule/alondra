@@ -23,6 +23,29 @@ pub struct Decision {
     eol: String,
 }
 
+/// The headings every decision is written under.
+const USUAL: [&str; 2] = ["Context", "Decision"];
+
+impl Section {
+    /// A section the file does not hold yet.
+    fn unwritten(heading: &str) -> Section {
+        Section { heading: heading.to_owned(), lines: vec![], heading_raw: String::new(), before: vec![], after: vec![], read: vec![], raws: vec![] }
+    }
+
+    /// Writes the section at the end of `out`, a blank line apart from what is there.
+    fn add(&self, eol: &str, out: &mut String) {
+        if !out.ends_with(&format!("{eol}{eol}")) {
+            out.push_str(eol);
+        }
+        out.push_str(&format!("## {}{eol}{eol}", self.heading));
+        let end = self.lines.iter().rposition(|line| !line.is_empty()).map_or(0, |at| at + 1);
+        for line in &self.lines[..end] {
+            out.push_str(line);
+            out.push_str(eol);
+        }
+    }
+}
+
 fn front_matter(text: &str) -> usize {
     let mut at = 0;
     let mut lines = text.split_inclusive('\n');
@@ -77,6 +100,13 @@ impl Decision {
             section.lines = section.raws.iter().map(|line| line.trim_end_matches(['\r', '\n']).to_owned()).collect();
             section.read = section.lines.clone();
         }
+        if head_end > 0 && preamble.trim().is_empty() && sections.iter().all(|section| USUAL.contains(&section.heading.as_str())) {
+            for (at, heading) in USUAL.into_iter().enumerate() {
+                if !sections.iter().any(|section| section.heading == heading) {
+                    sections.insert(at.min(sections.len()), Section::unwritten(heading));
+                }
+            }
+        }
         let title = title_of(head);
         Decision { read_title: title.clone(), title, head: head.to_owned(), preamble, sections, eol: eol.to_owned() }
     }
@@ -86,6 +116,16 @@ impl Decision {
         out.push_str(&self.preamble);
         let eol = &self.eol;
         for (at, section) in self.sections.iter().enumerate() {
+            let followed = self.sections[at + 1..].iter().any(|next| !next.heading_raw.is_empty());
+            if section.heading_raw.is_empty() {
+                if section.lines.iter().any(|line| !line.is_empty()) {
+                    section.add(eol, &mut out);
+                    if followed {
+                        out.push_str(eol);
+                    }
+                }
+                continue;
+            }
             out.push_str(&section.heading_raw);
             section.before.iter().for_each(|line| out.push_str(line));
             if section.lines == section.read {
@@ -102,7 +142,7 @@ impl Decision {
                     out.push_str(line);
                     out.push_str(eol);
                 }
-                if section.after.is_empty() && at + 1 < self.sections.len() {
+                if section.after.is_empty() && followed {
                     out.push_str(eol);
                 }
             }

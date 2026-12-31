@@ -76,8 +76,9 @@ impl Checked {
     pub fn of(sources: &[(String, String)]) -> Self {
         let (model, diagnostics) = probata::analyze(sources);
         let said = |found: probata::diag::Diagnostic| {
-            let line = found.pos.line.max(1);
             let text = sources.iter().find(|(path, _)| *path == found.file).map_or("", |(_, text)| text);
+            let line = found.pos.line.max(1);
+            let line = if found.code == "G001" { unreadable_line(&found.file, text, line) } else { line };
             let element = element_at(&model, &found.file, declaration_after_tags(text, line));
             Problem { path: found.file, line, code: found.code.to_owned(), message: found.message, element }
         };
@@ -125,6 +126,26 @@ impl Checked {
     pub fn elements(&self) -> Result<Value, String> {
         probata::graph::graph(&self.model, None, None)
     }
+}
+
+/// The line from which a `.feature` cannot be read: the one after the longest start of the file
+/// that can. `reported`, Gherkin's own, stands when no start holding the feature can be read.
+pub fn unreadable_line(path: &str, text: &str, reported: u32) -> u32 {
+    if !path.ends_with(".feature") {
+        return reported;
+    }
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let Some(feature) = lines.iter().position(|line| line.trim_start().starts_with("Feature:")) else { return reported };
+    let readable = |count: &usize| {
+        let (_, found) = probata::analyze(&[(path.to_owned(), lines[..*count].concat())]);
+        !found.iter().any(|found| found.file == path && found.code == "G001")
+    };
+    let Some(read) = (feature + 1..lines.len()).rev().find(readable) else { return reported };
+    let skipped = lines[read..].iter().take_while(|line| {
+        let line = line.trim();
+        line.is_empty() || line.starts_with(['#', '@'])
+    });
+    (read + skipped.count() + 1) as u32
 }
 
 /// The tags over a scenario belong to it: a problem on one is looked up on the line they lead to.

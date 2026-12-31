@@ -54,7 +54,7 @@ Feature: Receipts
 ";
 const DECISION_TEXT: &str = "---\ntitle: Hold the payment\n---\n## Context\n\nThe shop holds it.\n";
 
-fn file(path: &str, text: &str) -> SpecFileText {
+pub(super) fn file(path: &str, text: &str) -> SpecFileText {
     SpecFileText { path: path.into(), text: text.into(), from: format!("from-{path}"), edited: false, stale: false, removed: false }
 }
 
@@ -62,19 +62,19 @@ fn project() -> Vec<SpecFileText> {
     vec![file(REFUNDS, REFUNDS_TEXT), file(PROJECT, PROJECT_TEXT), file(RECEIPTS, RECEIPTS_TEXT), file(DECISION, DECISION_TEXT)]
 }
 
-fn part(part: usize, parts: usize, files: Vec<SpecFileText>) -> SpecFilesPart {
+pub(super) fn part(part: usize, parts: usize, files: Vec<SpecFileText>) -> SpecFilesPart {
     SpecFilesPart {
         protocol: VIEWS_PROTOCOL, data_epoch: "epoch".into(), task: "t-1".into(), part, parts, edit_version: None,
         probata: PROBATA_VERSION.into(), specs_dir: "specs".into(), read_only: false, files,
     }
 }
 
-fn deliver(app: &mut App, files: SpecFilesPart) {
+pub(super) fn deliver(app: &mut App, files: SpecFilesPart) {
     let open = app.spec.editor.as_ref().expect("the editor is open").open;
     app.on_msg(Msg::SpecPart { open, result: Ok(Box::new(files)) });
 }
 
-fn release(app: &mut App) {
+pub(super) fn release(app: &mut App) {
     while !app.spec.held.is_empty() {
         for job in std::mem::take(&mut app.spec.held) {
             app.on_msg(Msg::SpecChecked(Box::new(job.run())));
@@ -98,23 +98,23 @@ fn editing(line: u32, at_end: bool) -> App {
     app
 }
 
-fn control(app: &mut App, key: char) -> Flow {
+pub(super) fn control(app: &mut App, key: char) -> Flow {
     app.on_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL))
 }
 
-fn path(app: &App) -> String {
+pub(super) fn path(app: &App) -> String {
     app.spec.editor.as_ref().and_then(|editor| editor.file()).map(|file| file.path.clone()).expect("a file is on screen")
 }
 
-fn text(app: &App) -> String {
+pub(super) fn text(app: &App) -> String {
     app.spec.editor.as_ref().and_then(|editor| editor.file()).map(|file| file.text()).expect("a file is on screen")
 }
 
-fn line(app: &App, row: usize) -> String {
+pub(super) fn line(app: &App, row: usize) -> String {
     text(app).split('\n').nth(row).unwrap_or_default().to_owned()
 }
 
-fn cursor(app: &App) -> (usize, usize) {
+pub(super) fn cursor(app: &App) -> (usize, usize) {
     app.spec.editor.as_ref().and_then(|editor| editor.file()).map(|file| file.cursor()).expect("a file is on screen")
 }
 
@@ -131,11 +131,11 @@ fn requests(app: &App) -> usize {
     app.spawned.borrow().len() + app.posted.borrow().len()
 }
 
-fn sent(app: &App) -> Vec<Value> {
+pub(super) fn sent(app: &App) -> Vec<Value> {
     app.posted.borrow().iter().map(|(_, request)| request.clone()).collect()
 }
 
-fn confirm(app: &mut App, version: u64) {
+pub(super) fn confirm(app: &mut App, version: u64) {
     let id = app.spec.saves.iter().find(|save| save.sending).expect("a save is on its way").id;
     app.on_msg(Msg::SpecSaved { id, result: Ok(json!({"outcome": "applied", "stamp": "Saved", "revision": version, "edit_version": version})) });
 }
@@ -927,13 +927,14 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
 
 // spec: task-specs-screen/edits-on-the-map/add-inside
 #[test]
-fn a_command_that_asks_to_open_the_editor_opens_it_at_the_end_of_that_line() {
+fn a_command_that_asks_to_open_the_editor_opens_the_sheet_of_that_line() {
     let mut app = opened(Lang::En);
     let request = json!({"command_id": "views:1", "action_id": "spec_text:t-1@0~add"});
     let reply = view_action_result(json!({"outcome": "applied", "stamp": "Added", "open": {"kind": "editor", "path": REFUNDS, "line": 6}}));
     app.on_msg(Msg::ViewAction { request, result: reply });
     deliver(&mut app, part(0, 1, project()));
-    assert_eq!((path(&app).as_str(), cursor(&app)), (REFUNDS, (5, "  Scenario: Refund in full".len())));
+    let title = app.spec.editor.as_ref().and_then(|editor| editor.sheet.as_ref()).map(|sheet| sheet.title.clone());
+    assert_eq!((path(&app).as_str(), title.as_deref()), (REFUNDS, Some("Refund in full")));
 }
 
 // spec: task-specs-screen/edits-on-the-map/rename-refused
@@ -1087,7 +1088,6 @@ fn what_a_large_map_shortened_is_edited_from_the_map() {
     for (id, key, title, wanted) in [
         (TWO, 'R', "Two refunds at once", json!(["spec_text:t-1@1~rename-shortened", null, TWO, "Two refunds at once"])),
         (KEPT, 'R', "Hold it for a day", json!(["spec_text:t-1@1~replace-shortened", null, KEPT, "Hold it for a day"])),
-        (PARTIAL, 'a', "Refund twice", json!(["spec_text:t-1@1~add-shortened", "scenario", PARTIAL, "Refund twice"])),
         (LEDGER, 'a', "Refund twice", json!(["spec_text:t-1@1~add-shortened", "spec", LEDGER, "Refund twice"])),
     ] {
         let mut app = shortened_on(id);
@@ -1101,6 +1101,15 @@ fn what_a_large_map_shortened_is_edited_from_the_map() {
         press(&mut app, KeyCode::Enter);
         assert_eq!(json!(asked(&app)), wanted, "{id}");
     }
+
+    let mut app = shortened_on(PARTIAL);
+    press(&mut app, KeyCode::Char('a'));
+    press(&mut app, KeyCode::Char('6'));
+    deliver(&mut app, part(0, 1, project()));
+    type_text(&mut app, "Refund twice");
+    let written = text(&app);
+    assert_eq!(path(&app), REFUNDS);
+    assert!(written.rsplit("Scenario:").next().is_some_and(|last| last.trim() == "Refund twice"), "{written}");
 
     let mut app = shortened_on(TWO);
     press(&mut app, KeyCode::Char('x'));

@@ -231,6 +231,8 @@ impl App {
         epoch: String,
     ) -> Flow {
         let action = self.with_starts(action);
+        // A key takes the only option of an action at once; the starts that replace it ask again.
+        let option = option.filter(|chosen| action.options.iter().any(|offered| offered.id == chosen.id));
         let option = option.or_else(|| only_option(&action));
         if action.enabled && option.is_none() && action.option_id.is_none() && !action.options.is_empty() {
             self.card_menu = Some(super::view_render::option_menu(&action));

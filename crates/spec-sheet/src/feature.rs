@@ -84,26 +84,22 @@ impl Table {
         self.rows.iter_mut().for_each(|row| row.raw = None);
     }
 
-    fn widths(&self) -> Vec<usize> {
-        let mut widths = vec![0; self.rows.iter().map(|row| row.cells.len()).max().unwrap_or(0)];
-        for row in &self.rows {
-            for (at, cell) in row.cells.iter().enumerate() {
+    fn render(&self, eol: &str, out: &mut String) {
+        let written: Vec<Vec<String>> = self.rows.iter().map(|row| row.cells.iter().map(|cell| escaped(cell)).collect()).collect();
+        let mut widths = vec![0; written.iter().map(Vec::len).max().unwrap_or(0)];
+        for cells in &written {
+            for (at, cell) in cells.iter().enumerate() {
                 widths[at] = widths[at].max(cell.chars().count());
             }
         }
-        widths
-    }
-
-    fn render(&self, eol: &str, out: &mut String) {
-        let widths = self.widths();
-        for row in &self.rows {
+        for (row, cells) in self.rows.iter().zip(&written) {
             row.lead.iter().for_each(|line| out.push_str(line));
             match &row.raw {
                 Some(raw) => out.push_str(raw),
                 None => {
                     out.push_str(&self.indent);
                     out.push('|');
-                    for (cell, width) in row.cells.iter().zip(&widths) {
+                    for (cell, width) in cells.iter().zip(&widths) {
                         let pad = width.saturating_sub(cell.chars().count());
                         out.push_str(&format!(" {cell}{} |", " ".repeat(pad)));
                     }
@@ -116,8 +112,27 @@ impl Table {
 
 fn cells(line: &str) -> Vec<String> {
     let inner = line.trim().trim_start_matches('|');
-    let inner = inner.strip_suffix('|').unwrap_or(inner);
-    inner.split('|').map(|cell| cell.trim().to_owned()).collect()
+    let escaped_end = inner.strip_suffix('|').is_some_and(|before| (before.len() - before.trim_end_matches('\\').len()) % 2 == 1);
+    let inner = inner.strip_suffix('|').filter(|_| !escaped_end).unwrap_or(inner);
+    let mut cells = vec![String::new()];
+    let mut signs = inner.chars().peekable();
+    while let Some(sign) = signs.next() {
+        let cell = cells.last_mut().expect("never empty");
+        match sign {
+            '|' => cells.push(String::new()),
+            '\\' => match signs.next_if(|next| matches!(next, '\\' | '|' | 'n')) {
+                Some('n') => cell.push('\n'),
+                Some(next) => cell.push(next),
+                None => cell.push(sign),
+            },
+            _ => cell.push(sign),
+        }
+    }
+    cells.iter().map(|cell| cell.trim_matches([' ', '\t']).to_owned()).collect()
+}
+
+fn escaped(cell: &str) -> String {
+    cell.replace('\\', "\\\\").replace('|', "\\|").replace('\n', "\\n")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,6 +200,9 @@ pub struct Element {
     background: Option<(Vec<String>, String)>,
     pub steps: Vec<Step>,
     pub examples: Option<Examples>,
+    /// The column whose header is empty while its name is written over, and the name the steps
+    /// still call it by.
+    renaming: Option<(usize, String)>,
     /// Blank and comment lines after the last thing.
     tail: Vec<String>,
     suffix: String,
@@ -287,7 +305,7 @@ impl Element {
             prefix: lines[..start].concat(),
             before: lines[start..at].iter().map(|line| (*line).to_owned()).collect(),
             title_raw: Some(lines[at].to_owned()), keyword: keyword.to_owned(), title: title.to_owned(),
-            notes: vec![], background: None, steps: vec![], examples: None, tail: vec![],
+            notes: vec![], background: None, steps: vec![], examples: None, renaming: None, tail: vec![],
             suffix: lines[end..].concat(), indent: indent_of(lines[at]), eol: eol.to_owned(),
         };
         element.read(&lines[at + 1..end]);
@@ -352,7 +370,9 @@ impl Element {
                 }
                 continue;
             }
-            if let Some((keyword, text)) = step_keyword(line) {
+            // A feature or rule has steps only in its background: before it such a line is prose.
+            let has_steps = self.kind == Kind::Scenario || self.background.is_some();
+            if let Some((keyword, text)) = step_keyword(line).filter(|_| has_steps) {
                 phase = match keyword {
                     "Given" => Phase::Given,
                     "When" => Phase::When,
@@ -552,11 +572,19 @@ impl Element {
 
     /// Renames a column of the cases, and it in every step.
     pub fn rename_column(&mut self, column: usize, name: &str) {
-        let Some(old) = self.examples.as_ref().and_then(|examples| examples.table.rows.first()).and_then(|row| row.cells.get(column)).cloned() else { return };
+        let Some(header) = self.examples.as_ref().and_then(|examples| examples.table.rows.first()).and_then(|row| row.cells.get(column)).cloned() else { return };
+        let old = match self.renaming.take() {
+            Some((at, old)) if at == column && header.is_empty() => old,
+            _ => header,
+        };
         if let Some(examples) = self.examples.as_mut() {
             examples.table.set_cell(0, column, name.to_owned());
         }
-        if old.is_empty() || name.is_empty() {
+        if name.is_empty() {
+            self.renaming = Some((column, old));
+            return;
+        }
+        if old.is_empty() {
             return;
         }
         let (from, to) = (format!("<{old}>"), format!("<{name}>"));

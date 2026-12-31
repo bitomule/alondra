@@ -8,3 +8,5 @@ pub mod commands;
 pub mod decision;
 pub mod feature;
 pub mod machine;
+#[cfg(test)]
+mod reading_tests;

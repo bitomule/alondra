@@ -2,7 +2,7 @@
 //! What Probata reports on the element of a sheet, in plain words, beside its field and with the
 //! ways to put it right.
 use alondra_spec_sheet::feature::Phase;
-use alondra_view_model::probata_words;
+use alondra_spec_help::words as probata_words;
 
 use alondra_spec_help::Problem;
 use super::spec_sheet::{step_field, Doc, Fix, Issue, Key, Sheet};
@@ -66,10 +66,10 @@ fn issue(sheet: &Sheet, problem: &Problem, said: String) -> Option<Issue> {
             let label = if phase == Phase::Then { tr!("Write the outcome", "Escribir el resultado") } else { tr!("Write the action", "Escribir la acción") };
             at(field, None, vec![fix(label, Fix::Write(phase))])
         }
-        "P095" if !matches!(sheet.doc, Doc::Decision(_)) => {
-            let wanted = quoted(message).filter(|_| message.contains("decision")).map(str::to_owned);
+        "P096" if !matches!(sheet.doc, Doc::Decision(_)) && quoted(message).is_some_and(|said| said.starts_with("rests on ")) => {
+            let wanted = quoted(message).and_then(|said| said.strip_prefix("rests on "));
             let rests = sheet.rests();
-            let index = rests.iter().position(|rest| wanted.as_deref().is_some_and(|wanted| rest == wanted || wanted.ends_with(&format!("/{rest}"))))
+            let index = rests.iter().position(|rest| wanted.is_some_and(|wanted| rest == wanted || wanted.ends_with(&format!("/{rest}"))))
                 .or_else(|| rests.iter().position(|rest| sheet.decision_title(rest).is_none()))?;
             let mut fixes = vec![];
             if let Some(id) = nearest(&rests[index], sheet.decisions.iter().map(|(id, _)| id.as_str())) {
@@ -78,7 +78,8 @@ fn issue(sheet: &Sheet, problem: &Problem, said: String) -> Option<Issue> {
             }
             fixes.push(fix(tr!("Choose another decision", "Elegir otra decisión"), Fix::ChooseDecision(index)));
             fixes.push(fix(tr!("Take it out", "Quitarla"), Fix::DropDecision(index)));
-            at(10, Some(Key::Rest(index)), fixes)
+            let said = tr!("There is no decision with that name", "No hay ninguna decisión con ese nombre").to_owned();
+            Some(Issue { at: Some(Key::Rest(index)), field: 10, said, fixes })
         }
         "P123" if message.contains("judged") || message.contains("non-empty") => at(8, None, vec![fix(tr!("Write what to look at", "Escribir qué se mira"), Fix::AddCriteria)]),
         "P124" if message.contains("judged") || message.contains("non-empty") => at(9, None, vec![fix(tr!("Write the file", "Escribir el fichero"), Fix::AddEvidence)]),

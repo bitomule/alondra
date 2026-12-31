@@ -199,6 +199,8 @@ impl Pick {
 #[derive(Clone)]
 struct Snapshot {
     text: String,
+    /// The title as written, which the text of an existing element only holds once it renamed it.
+    title: String,
     key: Key,
     col: usize,
 }
@@ -277,12 +279,16 @@ pub(super) fn open(path: &str, text: &str, wanted: &Wanted, unreadable: bool) ->
     if wanted.what == What::Component {
         return Err(tr!("A component is edited as text; its specs and decisions have a sheet", "Un componente se edita como texto; sus specs y decisiones tienen ficha").into());
     }
-    if unreadable {
-        return Err(tr!("This file has an error that keeps it from being read: correct it here", "Este fichero tiene un error que impide leerlo: corrígelo aquí").into());
-    }
     let language = text.lines().next().and_then(|line| line.trim_start().strip_prefix("# language:")).map(str::trim);
     if path.ends_with(".feature") && language.is_some_and(|language| language != "en") {
         return Err(tr!("Specs with keywords in another language are edited as text", "Las specs con las palabras clave en otro idioma se editan como texto").into());
+    }
+    if unreadable {
+        return Err(tr!("This file has an error that keeps it from being read: correct it here", "Este fichero tiene un error que impide leerlo: corrígelo aquí").into());
+    }
+    let mut wanted = wanted.clone();
+    if path.ends_with(".feature") {
+        wanted.line += text.lines().skip(wanted.line.saturating_sub(1) as usize).take_while(|line| above_a_title(line)).count() as u32;
     }
     let none = || tr!("This has no sheet: it is edited as text", "Esto no tiene ficha: se edita como texto").to_owned();
     let doc = if path.ends_with(".md") {
@@ -295,7 +301,7 @@ pub(super) fn open(path: &str, text: &str, wanted: &Wanted, unreadable: bool) ->
         let line = all.iter().rev().find(|(line, ..)| *line <= wanted.line).or_else(|| all.first()).map(|(line, ..)| *line).ok_or_else(none)?;
         Doc::Element(Box::new(Element::open(text, line).ok_or_else(none)?))
     };
-    Ok(Sheet::over(path, text, doc, wanted))
+    Ok(Sheet::over(path, text, doc, &wanted))
 }
 
 impl Sheet {
@@ -329,7 +335,7 @@ impl Sheet {
 
     /// A step back to the text as it was before what was written in the text view.
     pub fn remember_text(&mut self, text: String) {
-        self.undo.push(Snapshot { text, key: self.key, col: self.col });
+        self.undo.push(Snapshot { text, title: self.title.clone(), key: self.key, col: self.col });
         self.redo.clear();
         self.coalescing = None;
     }
@@ -578,9 +584,14 @@ impl Sheet {
             Doc::Machine(machine) => {
                 for at in 0..machine.states.len() {
                     places.push(Key::State(at));
+                    for (n, issue) in issues.iter().enumerate().filter(|(_, issue)| issue.at == Some(Key::State(at))) {
+                        places.extend((0..issue.fixes.len()).map(|fix| Key::Fix(n, fix)));
+                    }
                 }
                 places.push(Key::AddState);
-                fixes(&mut places, 11);
+                for (n, issue) in issues.iter().enumerate().filter(|(_, issue)| issue.field == 11 && !matches!(issue.at, Some(Key::State(_)))) {
+                    places.extend((0..issue.fixes.len()).map(|fix| Key::Fix(n, fix)));
+                }
                 for at in 0..machine.events.len() {
                     places.extend((0..4).map(|column| Key::Event(at, column)));
                 }
@@ -742,8 +753,10 @@ impl Sheet {
                     element.set_values("criteria", &[]);
                     element.set_values("evidence", &[]);
                 }
-                if JUDGMENTS.contains(&value) && self.element().is_some_and(|element| element.values("criteria").is_empty()) {
-                    self.key = Key::AddCriteria;
+                if JUDGMENTS.contains(&value) && element.values("criteria").is_empty() {
+                    element.set_values("criteria", &[String::new()]);
+                    self.key = Key::Criteria(0);
+                    self.col = 0;
                 }
             }
             Ask::Rest(at) => self.set_rest(at, Some(value)),
@@ -1180,22 +1193,29 @@ impl Sheet {
     pub fn remember(&mut self, typed: bool) {
         let same = typed && self.coalescing == Some(self.key);
         if !same {
-            self.undo.push(Snapshot { text: self.text(), key: self.key, col: self.col });
+            self.undo.push(Snapshot { text: self.text(), title: self.title.clone(), key: self.key, col: self.col });
             self.redo.clear();
         }
         self.coalescing = typed.then_some(self.key);
     }
 
-    /// The whole text as it was before the last change, or after the one undone.
-    pub fn back(&mut self, redo: bool) -> Option<String> {
-        let now = Snapshot { text: self.text(), key: self.key, col: self.col };
+    /// Keeps the text and the old name to go back to before a rename.
+    pub fn remember_rename(&mut self) {
+        self.undo.push(Snapshot { text: self.text(), title: self.title_was.clone(), key: self.key, col: self.col });
+        self.redo.clear();
+        self.coalescing = None;
+    }
+
+    /// The whole text and the title as they were before the last change, or after the one undone.
+    pub fn back(&mut self, redo: bool) -> Option<(String, String)> {
+        let now = Snapshot { text: self.text(), title: self.title.clone(), key: self.key, col: self.col };
         let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
         let found = from.pop()?;
         to.push(now);
         self.key = found.key;
         self.col = found.col;
         self.coalescing = None;
-        Some(found.text)
+        Some((found.text, found.title))
     }
 
     /// Reads the file again, after the text view or a command wrote it. The history stays.
@@ -1289,7 +1309,7 @@ impl Sheet {
             }
             return Entered::Nothing;
         }
-        self.name_error = self.name_error.take().filter(|_| self.key == Key::Title);
+        self.name_error = self.name_error.take().filter(|_| self.key == Key::Title || self.renamed().is_some());
         match key.code {
             KeyCode::Up if alt => self.changing(false, |sheet| sheet.move_line(false)),
             KeyCode::Down if alt => self.changing(false, |sheet| sheet.move_line(true)),
@@ -1351,12 +1371,12 @@ impl Sheet {
 
     /// Remembers the text as it is, then makes a change; nothing is remembered when nothing changed.
     fn changing(&mut self, typed: bool, change: impl FnOnce(&mut Sheet) -> Entered) -> Entered {
-        let before = (self.text(), self.key, self.col, self.coalescing);
+        let before = (self.text(), self.key, self.col, self.coalescing, self.title.clone());
         let outcome = change(self);
         if matches!(outcome, Entered::Changed) {
             let same = typed && before.3 == Some(self.key);
             if !same {
-                self.undo.push(Snapshot { text: before.0, key: before.1, col: before.2 });
+                self.undo.push(Snapshot { text: before.0, title: before.4, key: before.1, col: before.2 });
                 self.redo.clear();
             }
             self.coalescing = typed.then_some(self.key);
@@ -1420,11 +1440,22 @@ pub(super) enum Entered {
     Text(u32),
 }
 
-/// Where the element of a sheet is in the file, counted from 1: the first line and the last.
+/// A line of tags or a comment, which belongs to the title under it.
+fn above_a_title(line: &str) -> bool {
+    line.trim_start().starts_with(['@', '#'])
+}
+
+/// Where the element of a sheet is in the file, counted from 1: the first line, its tags included,
+/// and the last.
 pub(super) fn lines_of(text: &str, title_line: u32) -> (u32, u32) {
+    let lines: Vec<&str> = text.lines().collect();
+    let start = |title: u32| {
+        let above = &lines[..(title.saturating_sub(1) as usize).min(lines.len())];
+        title - above.iter().rev().take_while(|line| above_a_title(line)).count() as u32
+    };
     let all = feature::outline(text);
-    let next = all.iter().find(|(line, ..)| *line > title_line).map_or(u32::MAX, |(line, ..)| *line);
-    (title_line, next.saturating_sub(1))
+    let next = all.iter().find(|(line, ..)| *line > title_line).map_or(u32::MAX, |(line, ..)| start(*line));
+    (start(title_line), next.saturating_sub(1))
 }
 
 /// What the sheet of the editor on screen needs from the checked project.

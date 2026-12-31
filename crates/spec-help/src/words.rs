@@ -27,6 +27,7 @@ pub fn plain(code: &str, message: &str, lang: Lang) -> Option<String> {
         "P123" if message.contains("judged") || message.contains("non-empty") => said("What whoever reviews it looks at is missing", "Falta decir en qué se fija quien lo revisa"),
         "P124" if message.contains("judged") || message.contains("non-empty") => said("Which capture to look at is missing", "Falta decir qué captura hay que mirar"),
         "P122" => if lang == Lang::Es { format!("No hay ninguna columna «{}» en los casos", named()) } else { format!("The cases have no column “{}”", named()) },
+        "P096" if named().starts_with("rests on ") => said("There is no decision with that name", "No hay ninguna decisión con ese nombre"),
         "P070" => said("Another one here already has that name", "Aquí ya hay otro con ese nombre"),
         "P065" => said("The state it starts in is missing", "Falta decir en qué estado empieza"),
         "P066" => if lang == Lang::Es { format!("No hay ningún estado «{}»", named()) } else { format!("There is no state “{}”", named()) },

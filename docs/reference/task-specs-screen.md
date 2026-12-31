@@ -32,7 +32,7 @@ project. A client that does not announce the capability `spec_map` keeps getting
 before.
 
 ## Very large changes
-<!-- section: task-specs-screen.large-maps-overview explains: task-specs-screen.large-maps, task-specs-screen.probata-map, decision:a-probata-map-is-read-and-edited -->
+<!-- section: task-specs-screen.large-maps-overview explains: task-specs-screen.large-maps, task-specs-screen.probata-map, decision:specs-are-edited-as-sheets -->
 
 In a project Probata reads, a changed file shows the lines that change with three lines around them,
 and a new or removed one is shown whole. A screen holds at most 744 KB. When the map of a change
@@ -102,30 +102,67 @@ what to edit is gone. Once the plan is approved, no node of the map can be edite
 Probata reads is edited differently, as the next two sections say.
 
 ## Commands on a Probata map
-<!-- section: task-specs-screen.edits-on-the-map-overview explains: task-specs-screen.edits-on-the-map, decision:a-probata-map-is-read-and-edited -->
+<!-- section: task-specs-screen.edits-on-the-map-overview explains: task-specs-screen.edits-on-the-map, decision:specs-are-edited-as-sheets -->
 
 In a project Probata reads, the map is edited from the plan until the task ends, by a client that
-announces `spec_editor` (the terminal; the iPhone and Mac apps have no editor). What a node offers
+announces `spec_editor` (the terminal; the iPhone and Mac apps do not edit yet). What a node offers
 follows the file it comes from:
 
 | Key | Command | Where |
 |---|---|---|
-| e | Open its file in the editor | a component, spec, scenario, decision or file |
-| a | Add the smallest new piece and open the editor on it | the components group, a component, a spec |
+| e | Open its sheet, or its file as text when it has none | a component, spec, scenario, decision or file |
+| a | Add the smallest new piece and open its sheet | the components group, a component, a spec |
 | R | Rename it and its references in the specs | a component, spec, scenario, or a decision the task adds |
 | R | Replace with a new decision that supersedes it | a decision the project already had |
 | x | Take it out, after asking | a component, spec, scenario, or a decision the task adds |
 
 Every command writes into one edit of the task that Alondra keeps apart from its specs until the
 user applies or discards it. The preview (v from a card or the map that says an edit waits) is a
-map of what the edit changes, with the diff of each file, or one line per error that opens the
-editor there. It applies with p, after saying what applying will do, and discards with X. When the
+map of what the edit changes, with the diff of each file, or one line per error, named by its
+scenario, that opens the editor there. It applies with p, after saying what applying will do, and discards with X. When the
 edit cannot be applied yet, the button is disabled and says why.
 
-## The terminal editor of spec files
-<!-- section: task-specs-screen.spec-editor-overview explains: task-specs-screen.spec-editor, decision:a-probata-map-is-read-and-edited -->
+## The sheet of an element
+<!-- section: task-specs-screen.spec-sheet-overview explains: task-specs-screen.spec-sheet, task-specs-screen.state-sheet, decision:specs-are-edited-as-sheets -->
 
-The editor shows one spec file with line numbers and colours, and under it the problem of the
+In the terminal, e on a spec, a scenario, a decision or a state machine turns the panel where it is
+read into its sheet, so that writing a spec asks for no syntax: the title, what it is about, when,
+then, the cases, how it is checked and the decisions it rests on, each in its own field, with lists
+where there is a choice. In a narrow terminal the sheet takes the whole panel. A state machine is a
+table of from, what happens and to, with its drawing beside it.
+
+The sheet keeps nothing of its own: it is read from the text of the file and each change rewrites
+only the lines of what changed (`crates/spec-sheet`, a library without screen, disk or network,
+which the daemon shares). What it does not write, such as diagrams and other tags, is listed under
+"Also has" and stays. A title written over an element renames it, with everything in the specs that
+cites it. Adding a scenario starts by choosing what is to be described, and a new sheet left without
+writing leaves nothing.
+
+A problem is said beside its field in plain words with a way to put it right, and Ctrl+N goes to the
+next one. One that Alondra has no words for is said as Probata says it. Component and project
+settings, files written with the keywords of another language, state machines that do not exist yet
+and files that cannot be read open as text, saying why.
+
+| Keys | What they do |
+|---|---|
+| Arrows, Home, End, PgUp, PgDn | Move |
+| Tab, Shift+Tab | Next or previous field |
+| Enter | New line or row, open a list or take a way out |
+| Backspace, Del | Delete; on an empty line, take it out |
+| Alt+Up, Alt+Down | Move the line |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+N | Next thing to put right |
+| Space | In a list of several, mark it |
+| F2 | The text of the file, and back |
+| Ctrl+P | Save and see the preview |
+| Esc | Close a list, else save and see the change on the map |
+| Ctrl+C | Save and quit |
+| F1 | These keys |
+
+## The terminal editor of spec files
+<!-- section: task-specs-screen.spec-editor-overview explains: task-specs-screen.spec-editor, decision:specs-are-edited-as-sheets -->
+
+The text of a file is the advanced view, one key (F2) away from its sheet. It shows one spec file with line numbers and colours, and under it the problem of the
 cursor's line or the explanation of the name there. It checks, completes and explains with the
 Probata library the terminal links, over the whole project with the user's text laid over it, in a
 thread of its own: writing never waits and sends nothing to Alondra. Completion and explanations
@@ -151,6 +188,7 @@ Probata means reading its sentences again: a test fails until `SENTENCES_OF` nam
 | Ctrl+P | Save and see the preview |
 | Esc | Close a list or a search, else save and go back |
 | Ctrl+C | Save and quit |
+| F2 | Back to the sheet it was opened from |
 | F1 | These keys |
 
 The text reaches Alondra only on leaving the editor or asking for the preview. A save that does not

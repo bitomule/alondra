@@ -116,7 +116,7 @@ pub(super) fn sheet_keys() -> Vec<(&'static str, &'static str)> {
         ("Alt+↑↓", tr!("move the line", "mover la línea")),
         ("Ctrl+Z / Ctrl+Y", tr!("undo and redo", "deshacer y rehacer")),
         ("Ctrl+N", tr!("next thing to put right", "siguiente cosa por arreglar")),
-        ("Space", tr!("in a list of several: mark it", "en una lista de varias: marcar")),
+        (tr!("Space", "Espacio"), tr!("in a list of several: mark it", "en una lista de varias: marcar")),
         ("F2", tr!("the text of the file, and back", "el texto del fichero, y volver")),
         ("Ctrl+P", tr!("save and see the preview of your edit", "guardar y ver la vista previa de tu edición")),
         ("F1", tr!("these keys", "estas teclas")),

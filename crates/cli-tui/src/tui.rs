@@ -100,6 +100,9 @@ mod spec_map_tests;
 #[cfg(test)]
 #[path = "tui/tests/spec_editor.rs"]
 mod spec_editor_tests;
+#[cfg(test)]
+#[path = "tui/tests/spec_sheet.rs"]
+mod spec_sheet_tests;
 
 #[cfg(test)]
 #[path = "tui/tests/shell.rs"]

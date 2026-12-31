@@ -10,6 +10,7 @@ use ratatui::Frame;
 
 use super::md::{self, str_width, truncate};
 use super::palette::{ACCENT, DIM, TEXT};
+use super::spec_colors::TABLE;
 use super::spec_sheet::{spaced, step_field, Doc, Issue, Key, Pick, Row, Sheet, Start};
 
 struct Page<'a> {
@@ -19,6 +20,30 @@ struct Page<'a> {
     lines: Vec<Line<'static>>,
     rows: Vec<Row>,
     cursor: Option<(usize, usize)>,
+}
+
+/// What each character of a line is, for the columns of the cases it names.
+#[derive(Clone, Copy, PartialEq)]
+enum Sign {
+    Text,
+    /// The `<` and `>` around a column, which the sheet does not show.
+    Hidden,
+    Column,
+}
+
+fn signs(value: &str, columns: &[String]) -> Vec<Sign> {
+    let mut found = vec![Sign::Text; value.chars().count()];
+    for column in columns.iter().filter(|column| !column.is_empty()) {
+        let written = format!("<{column}>");
+        for (byte, _) in value.match_indices(&written) {
+            let at = value[..byte].chars().count();
+            let end = at + written.chars().count() - 1;
+            found[at..=end].fill(Sign::Column);
+            found[at] = Sign::Hidden;
+            found[end] = Sign::Hidden;
+        }
+    }
+    found
 }
 
 /// The pieces of `text`, by characters, that fit a row of `width` columns each.
@@ -65,6 +90,14 @@ impl Page<'_> {
         }
     }
 
+    fn signs(&self, key: Key, value: &str) -> Vec<Sign> {
+        let columns = match (key, self.sheet.element().and_then(|element| element.examples.as_ref())) {
+            (Key::Step(_), Some(examples)) => examples.table.rows.first().map(|row| row.cells.clone()).unwrap_or_default(),
+            _ => vec![],
+        };
+        signs(value, &columns)
+    }
+
     /// A place the cursor writes in, in as many rows as it takes.
     fn input(&mut self, key: Key, prefix: &str, hint: &str, style: Style) {
         let value = self.sheet.value(key).unwrap_or_default();
@@ -78,11 +111,20 @@ impl Page<'_> {
             self.place(Row { key, from: 0, to: 0, x: indent, y });
             return;
         }
+        let signs = self.signs(key, &value);
         for (n, (from, to)) in wrapped(&value, space).into_iter().enumerate() {
-            let piece: String = value.chars().skip(from).take(to - from).collect();
             let lead = if n == 0 { format!(" {marker}{prefix} ") } else { " ".repeat(indent) };
             let y = self.lines.len();
-            self.lines.push(Line::from(vec![Span::styled(lead, Style::new().fg(ACCENT)), Span::styled(piece, style)]));
+            let mut pieces: Vec<(String, Sign)> = vec![];
+            for (c, sign) in value.chars().zip(&signs).skip(from).take(to - from).filter(|(_, sign)| **sign != Sign::Hidden) {
+                match pieces.last_mut() {
+                    Some((piece, same)) if same == sign => piece.push(c),
+                    _ => pieces.push((c.to_string(), *sign)),
+                }
+            }
+            let mut spans = vec![Span::styled(lead, Style::new().fg(ACCENT))];
+            spans.extend(pieces.into_iter().map(|(piece, sign)| Span::styled(piece, if sign == Sign::Column { style.fg(TABLE) } else { style })));
+            self.lines.push(Line::from(spans));
             let last = to >= value.chars().count();
             self.place(Row { key, from, to: if last { to } else { to - 1 }, x: indent, y });
         }
@@ -91,7 +133,9 @@ impl Page<'_> {
     fn place(&mut self, row: Row) {
         if row.key == self.sheet.key && self.sheet.col >= row.from && self.sheet.col <= row.to {
             let text = self.sheet.value(row.key).unwrap_or_default();
-            let width = str_width(&text.chars().skip(row.from).take(self.sheet.col - row.from).collect::<String>());
+            let signs = self.signs(row.key, &text);
+            let before = text.chars().zip(signs).skip(row.from).take(self.sheet.col - row.from).filter(|(_, sign)| *sign != Sign::Hidden);
+            let width = str_width(&before.map(|(c, _)| c).collect::<String>());
             self.cursor = Some((row.x + width, row.y));
         }
         self.rows.push(row);
@@ -109,7 +153,11 @@ impl Page<'_> {
     }
 
     fn problems(&mut self, field: u16) {
-        for (n, issue) in self.issues.iter().enumerate().filter(|(_, issue)| issue.field == field) {
+        self.problems_where(|issue| issue.field == field);
+    }
+
+    fn problems_where(&mut self, mine: impl Fn(&Issue) -> bool) {
+        for (n, issue) in self.issues.iter().enumerate().filter(|(_, issue)| mine(issue)) {
             self.note(&format!("⚠ {}", issue.said), Style::new().fg(Color::Yellow));
             for (at, (label, _)) in issue.fixes.iter().enumerate() {
                 self.button(Key::Fix(n, at), "  →", label, Style::new().fg(TEXT));
@@ -117,35 +165,45 @@ impl Page<'_> {
         }
     }
 
-    fn table(&mut self, rows: &[Vec<String>], key: impl Fn(usize, usize) -> Key) {
+    fn table(&mut self, rows: &[Vec<String>], key: impl Fn(usize, usize) -> Option<Key>) {
         let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
         if columns == 0 {
             return;
         }
         let room = (self.width.saturating_sub(6 + columns * 3) / columns).max(3);
-        let widths: Vec<usize> = (0..columns).map(|at| rows.iter().map(|row| row.get(at).map_or(0, |cell| str_width(cell))).max().unwrap_or(0).clamp(3, room)).collect();
+        // The cell being written needs a place for the cursor after its last character.
+        let taken = |row: usize, column: usize| rows[row].get(column).map_or(0, |cell| str_width(cell)) + usize::from(key(row, column) == Some(self.sheet.key));
+        let widths: Vec<usize> = (0..columns).map(|at| (0..rows.len()).map(|row| taken(row, at)).max().unwrap_or(0).clamp(3, room)).collect();
         for (at, row) in rows.iter().enumerate() {
             let y = self.lines.len();
             let mut spans = vec![Span::raw("     ")];
             let mut x = 5;
+            let mut written_here = false;
             for (column, width) in widths.iter().enumerate() {
                 let cell = row.get(column).map(String::as_str).unwrap_or_default();
                 let key = key(at, column);
-                let selected = key == self.sheet.key;
+                let selected = key == Some(self.sheet.key);
+                written_here |= selected;
                 let skip = if selected { self.sheet.col.saturating_sub(width.saturating_sub(1)) } else { 0 };
                 let shown: String = if selected { cell.chars().skip(skip).take(*width).collect() } else { truncate(cell, *width) };
                 let pad = " ".repeat(width.saturating_sub(str_width(&shown)));
-                let style = if selected { Style::new().add_modifier(Modifier::UNDERLINED | Modifier::BOLD) } else if at == 0 { Style::new().fg(TEXT).add_modifier(Modifier::BOLD) } else { Style::new().fg(TEXT) };
+                let head = if matches!(key, Some(Key::Case(..))) { TABLE } else { TEXT };
+                let style = if selected { Style::new().add_modifier(Modifier::UNDERLINED | Modifier::BOLD) } else if at == 0 { Style::new().fg(head).add_modifier(Modifier::BOLD) } else { Style::new().fg(TEXT) };
                 if selected {
                     let width = str_width(&shown.chars().take(self.sheet.col - skip).collect::<String>());
                     self.cursor = Some((x + width, y));
                 }
                 spans.push(Span::styled(shown, style));
                 spans.push(Span::styled(format!("{pad} │ "), Style::new().fg(DIM)));
-                self.rows.push(Row { key, from: skip, to: cell.chars().count(), x, y });
+                if let Some(key) = key {
+                    self.rows.push(Row { key, from: skip, to: cell.chars().count(), x, y });
+                }
                 x += width + 3;
             }
             self.lines.push(Line::from(spans));
+            if written_here && self.sheet.cell_error {
+                self.note(tr!("A cell cannot hold bars", "Una celda no puede llevar barras"), Style::new().fg(Color::Yellow));
+            }
         }
     }
 }
@@ -189,7 +247,7 @@ fn element_page(page: &mut Page<'_>) {
             page.input(Key::Step(at), "•", hint, Style::new().fg(TEXT));
             if let Some(table) = &step.table {
                 let rows: Vec<Vec<String>> = table.rows.iter().map(|row| row.cells.clone()).collect();
-                page.table(&rows, |row, column| Key::Cell(at, row, column));
+                page.table(&rows, |row, column| Some(Key::Cell(at, row, column)));
             }
         }
         if *phase != Phase::When || element.steps_of(*phase).is_empty() {
@@ -201,7 +259,7 @@ fn element_page(page: &mut Page<'_>) {
     if let Some(examples) = &element.examples {
         page.heading(tr!("Cases", "Casos"));
         let rows: Vec<Vec<String>> = examples.table.rows.iter().map(|row| row.cells.clone()).collect();
-        page.table(&rows, Key::Case);
+        page.table(&rows, |row, column| Some(Key::Case(row, column)));
         if sheet.start == Some(Start::Limit) {
             for hint in [tr!("just at the limit", "justo en el límite"), tr!("just over it", "justo por encima")] {
                 page.note(&format!("‹{hint}›"), Style::new().fg(DIM));
@@ -283,17 +341,17 @@ fn machine_page(page: &mut Page<'_>) {
         if !marks.is_empty() {
             page.note(&format!("  {}", marks.join(" · ")), Style::new().fg(DIM));
         }
+        page.problems_where(|issue| issue.at == Some(Key::State(at)));
     }
     page.button(Key::AddState, "", tr!("+ another state", "+ otro estado"), Style::new().fg(DIM));
-    page.problems(11);
+    page.problems_where(|issue| issue.field == 11 && !matches!(issue.at, Some(Key::State(_))));
     page.blank();
     page.heading(tr!("What can happen", "Qué puede pasar"));
     let head = [tr!("What happens", "Qué pasa"), tr!("From", "Desde"), tr!("Ends in", "Queda en"), tr!("Only if", "Solo si")];
     let rows: Vec<Vec<String>> = std::iter::once(head.map(str::to_owned).to_vec()).chain(machine.events.iter().map(|event| {
         vec![spaced(&event.name), event.from.iter().map(|from| spaced(from)).collect::<Vec<_>>().join(", "), spaced(&event.to), event.guard.clone()]
     })).collect();
-    page.table(&rows, |row, column| if row == 0 { Key::AddState } else { Key::Event(row - 1, column) });
-    page.rows.retain(|found| found.key != Key::AddState || found.x != 5 || found.to == 0);
+    page.table(&rows, |row, column| (row > 0).then(|| Key::Event(row - 1, column)));
     page.button(Key::AddEvent, "", tr!("+ another thing that can happen", "+ otra cosa que puede pasar"), Style::new().fg(DIM));
     page.problems(12);
     page.blank();
@@ -348,7 +406,8 @@ pub(super) fn draw(f: &mut Frame, sheet: &mut Sheet, issues: &[Issue], notice: O
     page.problems(u16::MAX);
     if !matches!(sheet.doc, Doc::Machine(_)) {
         page.heading(tr!("Title", "Título"));
-        page.input(Key::Title, "", tr!("a title", "un título"), Style::new().fg(TEXT).add_modifier(Modifier::BOLD));
+        let hint = if sheet.start == Some(Start::Blank) { "" } else { tr!("a title", "un título") };
+        page.input(Key::Title, "", hint, Style::new().fg(TEXT).add_modifier(Modifier::BOLD));
         if let Some(error) = &sheet.name_error {
             page.note(&format!("⚠ {error}"), Style::new().fg(Color::Yellow));
         }
@@ -370,9 +429,6 @@ pub(super) fn draw(f: &mut Frame, sheet: &mut Sheet, issues: &[Issue], notice: O
             }
         }
         Doc::Machine(_) => machine_page(&mut page),
-    }
-    if sheet.cell_error {
-        page.note(tr!("A cell cannot hold bars", "Una celda no puede llevar barras"), Style::new().fg(Color::Yellow));
     }
     if let Some(at) = sheet.confirm
         && let Doc::Machine(machine) = &sheet.doc
