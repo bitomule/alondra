@@ -230,10 +230,17 @@ test mark is not proven, and a changed file that no mark covers holds back the d
    `propose_amendment` take the same files. Alondra reads them with the spec engine over your
    worktree and refuses the call with every problem by file and line: fix them all and send the
    whole set again.
-2. Then present the plan through plan mode. Its checklist names the rules and events each point
-   makes true (`billing/refunds/more-than-what-is-left-is-refused`, `billing/Order/refund-part`),
-   so the implementer and the validator tie each point to its evidence.
-3. The plan's card opens with your summary, so the plan starts after it and never repeats it. A
+2. Then present the plan through plan mode. Its details, after the last checklist line, name the
+   rules and events each point makes true (point 1:
+   `billing/refunds/more-than-what-is-left-is-refused`, `billing/Order/refund-part`), so the
+   implementer and the validator tie each point to its evidence. The points themselves never do.
+   <!-- implements: spec-summaries/guidance/the-guide-says-how-to-write-a-plan-that-is-read-in-one-go -->
+3. The plan's card opens with your summary, so the plan starts after it and never repeats it.
+   Write the plan to be read in one go: one short sentence per checklist line (at most 160
+   characters, with the names of rules, files and tests in the details), what you chose without
+   asking the user in a `> [!IMPORTANT]` callout before the checklist (left out when there is
+   nothing, and never what they decided), and how it is done, how it is checked and its limits
+   after the last checklist line, which Alondra shows folded. A
    button opens the specs: the user asks for changes on
    a rule there or edits them, and approves the exact set.
    Comments come back to you as the request for changes: propose the specs again, then present the
@@ -304,4 +311,4 @@ when it has one, and the specs already there show the rest.
 - **Pictures** beside the feature, cited with `@diagram:<file>.mmd` or `@mockup:<file>` (PNG or
   JPEG up to 2 MB, sent with `source`).
 - **Cite code by file and symbol**, never by a line number: `spec_validate` lists one that does, under `lint`.
-- The plan names scenarios as `billing.partial/part`.
+- The details of the plan, never its checklist lines, name scenarios as `billing.partial/part`.

@@ -41,6 +41,18 @@ Feature: The card of a stacked pull request says where it sits
       | 2      | English  | Squash and merge          |
       | 2      | Spanish  | Squash y merge            |
 
+  @id:method-in-the-language-of-the-card @bazel
+  Scenario Outline: The merge button names its method in the language of the card
+    Given the repository of pull request 2 allows only the merge method "<method>"
+    When the card of pull request 2 is drawn in <language>
+    Then its merge button reads "<button>"
+
+    Examples:
+      | method | language | button           |
+      | squash | Spanish  | Squash y merge   |
+      | rebase | Spanish  | Rebase y merge   |
+      | rebase | English  | Rebase and merge |
+
   @id:queued-line @bazel
   Scenario Outline: An accepted card that waits for the one below says so
     Given the user accepted pull request 3 and pull request 2 is open

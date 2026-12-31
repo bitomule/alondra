@@ -7,7 +7,7 @@ pub(crate) fn inbox_items(state: &DomainState) -> Vec<InboxItem> {
 }
 
 pub(crate) use prs::{answered_while_its_turn_waits, two_open_prs};
-pub(crate) use mcp::{waiting_for_a_connector_after_a_restart, waiting_for_linear};
+pub(crate) use mcp::{many_waiting_for_linear, waiting_for_a_connector_after_a_restart, waiting_for_linear};
 
 mod prs {
     use alondra_domain_rules::Apply as _;
@@ -170,6 +170,19 @@ pub(crate) fn waiting_for_linear() -> DomainState {
     let mut s = signed_out();
     must(&mut s, node("a"), wait("t", "linear"));
     must(&mut s, node("b"), wait("u", "linear"));
+    s
+}
+
+/// As [`waiting_for_linear`], with `count` tasks that wait, named "Task m0" onwards.
+pub(crate) fn many_waiting_for_linear(count: usize) -> DomainState {
+    let mut s = world();
+    for n in 0..count {
+        let (task, agent) = (format!("m{n}"), format!("n{n}"));
+        must(&mut s, Actor::System, Command::RegisterAgent { agent_id: agent.as_str().into(), name: agent.clone(), at: 0 });
+        sdk_turn(&mut s, &task, &agent);
+        must(&mut s, Actor::System, report(&task, vec![server("linear", McpStatus::NeedsAuth)]));
+        must(&mut s, node(&agent), wait(&task, "linear"));
+    }
     s
 }
 

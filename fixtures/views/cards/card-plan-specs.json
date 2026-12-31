@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v065613bb9a0c1337",
+  "version": "v8c750a3da92df99f",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
@@ -76,6 +76,7 @@
           "need": "Review the plan",
           "title_is_separate": true,
           "why": "- Split the lexer\n- Add tests",
+          "opened_why": "",
           "meta": "Build a feature",
           "content_row": {
             "kind": "plan",
@@ -187,28 +188,6 @@
           "text": "1 component · 1 spec · 1 scenario: 1 new",
           "truncated": false,
           "commentable": false
-        },
-        {
-          "type": "actions",
-          "actions": [
-            {
-              "id": "",
-              "label": "Edit the specs",
-              "style": "plain",
-              "role": "neutral",
-              "presentation": "button",
-              "input": {
-                "kind": "none"
-              },
-              "attachments": false,
-              "enabled": true,
-              "link": {
-                "kind": "view",
-                "key": "task_specs:t-1"
-              },
-              "resolves_card": false
-            }
-          ]
         }
       ]
     },

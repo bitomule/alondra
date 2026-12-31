@@ -325,6 +325,36 @@ fn a_problem_shows_on_its_line_and_ctrl_n_goes_to_the_next_one() {
     assert!(!screen.contains("1 error"), "{screen}");
 }
 
+// spec: task-specs-screen/spec-editor/problems-in-every-kind-of-file
+#[test]
+fn a_problem_also_shows_in_a_toml_file_and_in_a_decision() {
+    const COMPONENT: &str = "specs/billing/refunds.toml";
+    let mut files = project();
+    files.push(file(COMPONENT, "# What billing rests on.\n"));
+    for (path, at, mistake, names) in [
+        (PROJECT, 1, "surprise = true", "surprise"),
+        (COMPONENT, 1, "depends = [\"nobody\"]", "nobody"),
+        (DECISION, 2, "supersedes: nobody", "nobody"),
+    ] {
+        for lang in [Lang::En, Lang::Es] {
+            let mut app = editing_with(lang, path, at, true, files.clone());
+            assert!(problems(&app).is_empty(), "{path}: {:?}", problems(&app));
+            app.on_paste(&format!("\n{mistake}"));
+            assert_eq!(line(&app, at as usize), mistake, "{path}");
+            release(&mut app);
+
+            assert_eq!(problems(&app), [(path.to_owned(), at + 1)], "{path}");
+            let message = app.spec.editor.as_ref().unwrap().problems[0].said(lang);
+            assert!(message.contains(names), "{path}: {message}");
+            assert_eq!(cursor(&app).0, at as usize, "{path}: the cursor is on the line it wrote");
+            let screen = rendered(&mut app, 200, 45);
+            assert!(screen.contains("1 error"), "{path}: {screen}");
+            assert!(screen.lines().any(|row| row.contains('!') && row.contains(mistake)), "{path}: {screen}");
+            assert!(screen.contains(&format!("! {message}")), "{path}: {message}\n{screen}");
+        }
+    }
+}
+
 // spec: task-specs-screen/spec-editor/one-check-per-change
 #[test]
 fn writing_never_waits_for_a_check_and_only_the_latest_text_is_checked_after_it() {

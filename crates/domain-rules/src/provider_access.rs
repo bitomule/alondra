@@ -25,16 +25,14 @@ pub(crate) fn probe_provider(domain: &mut DomainState, provider: Provider, hold:
     Ok(Some(probe.task))
 }
 /// The user answered a hold's card: its task goes on as the probe, told what they wrote on the
-/// card as a message of theirs the node has yet to answer. False for any other card.
+/// card as a message of theirs the node has yet to answer; one an earlier credential of its
+/// account left behind as well, since nothing else may end it. False for any other card.
 pub(crate) fn settle_claude_card(domain: &mut DomainState, card: &InteractionId, written: Option<&str>, lifecycles: &mut Lifecycles) -> Result<bool, DomainError> {
     if domain.claude_hold(card).is_none() {
         return Ok(false);
     }
-    if domain.interactions.get(card).is_some_and(|card| !domain.current_hold_credentials(card)) {
-        return Err(DomainError::new("account_credentials_changed", "This node belongs to an earlier sign-in and stays paused. Create a new node for the current account credentials."));
-    }
     let written = written.map(str::trim).filter(|text| !text.is_empty());
-    let Some(held) = domain.claude_held().into_iter().find(|held| held.card == *card) else {
+    let Some(held) = domain.claude_held().into_iter().chain(domain.stale_holds()).find(|held| held.card == *card) else {
         if written.is_some() {
             return Err(DomainError::new(CLOSING, "This task is closing, so what you wrote reaches no node. Send it as a new request."));
         }
@@ -73,16 +71,17 @@ pub(crate) fn leave_limit(domain: &mut DomainState, task: &TaskId, card: &Intera
 /// to another provider.
 /// The card is withdrawn and the next node, on `to`, starts with what already waits for it, or
 /// with an input of its own when nothing does. A hold `to` would share, or an account that
-/// cannot take the work, keeps the task where it is.
+/// cannot take the work, keeps the task where it is; one an earlier credential left ends with any move.
 pub(crate) fn leave_hold_for_the_move(domain: &mut DomainState, task: &TaskId, to: &AccountKey, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
     if let Some(card) = domain.tools_blocked_card(task).filter(|_| refuses_work_off_a_hold(domain, task, to).is_none()) {
         domain.retire(&card);
         let record = domain.end_of_pause(task, &card, lifecycles)?;
         return domain.decide(lifecycles, task, record);
     }
-    let Some(held) = domain.claude_held().into_iter().find(|held| held.task == *task) else { return Ok(()) };
+    let stale = domain.stale_holds().into_iter().find(|held| held.task == *task);
+    let Some(held) = domain.claude_held().into_iter().find(|held| held.task == *task).or_else(|| stale.clone()) else { return Ok(()) };
     let from = AccountKey::new(held.provider, held.account.clone());
-    let left = match held.hold {
+    let left = stale.is_some() || match held.hold {
         ProviderHold::Outage => from.provider != to.provider,
         ProviderHold::Usage | ProviderHold::SignedOut => from != *to,
     };

@@ -2,7 +2,7 @@
 @decision:spec-engine-documents/three-levels-only-specs-rule
 @decision:spec-engine/component-boundaries @bazel
 Feature: The packet is everything a fresh implementer receives
-  The packet of a component is one text, built only from committed files,
+  The packet of a component is one text, built only from the files of the project,
   that a new agent can work from with no earlier conversation. The specs in
   it are the source of truth; everything else in it is context.
 

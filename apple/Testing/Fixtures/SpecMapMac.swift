@@ -363,13 +363,17 @@ final class SpecMapMac: @unchecked Sendable {
     private func card(_ item: Object) -> Object {
         var card = item
         guard let taking else { return card }
-        guard takesRequests else { card["actions"] = nil; card["reply"] = nil; return card }
+        guard takesRequests else {
+            card["actions"] = Self.list(card["actions"]).filter { ($0["id"] as? String ?? "").isEmpty }
+            card["reply"] = nil
+            return card
+        }
         var button = Self.list(Self.list(cardExample["sections"]).flatMap { Self.list($0["items"]) }.first { $0["type"] as? String == "card" }?["actions"]).first ?? [:]
         let others = Self.list(card["actions"]).filter { ($0["id"] as? String ?? "").isEmpty }
         let (id, label, send, drop, dropID): (String, String, String, String, String) = switch taking {
         case .approve: ("accept:i-1@1", spanish ? "Aprobar" : "Approve", spanish ? "Enviarlos en vez de aprobar" : "Send them instead of approving", spanish ? "Aprobar y descartarlos" : "Approve and drop them", "drop")
         case .done: ("accept:i-3@1", spanish ? "Dar por hecha" : "Mark as done", spanish ? "Enviarlos en vez de darla por hecha" : "Send them instead of marking it done", spanish ? "Darla por hecha y descartarlos" : "Mark as done and drop them", "drop")
-        case .merge: ("merge:i-3@1~abcdef12", "Squash and merge", spanish ? "Enviarlos en vez de hacer merge" : "Send them instead of merging", spanish ? "Hacer merge y descartarlos" : "Merge and drop them", "drop_squash")
+        case .merge: ("merge:i-3@1~abcdef12", spanish ? "Squash y merge" : "Squash and merge", spanish ? "Enviarlos en vez de hacer merge" : "Send them instead of merging", spanish ? "Hacer merge y descartarlos" : "Merge and drop them", "drop_squash")
         }
         button["id"] = id
         button["label"] = label

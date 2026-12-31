@@ -405,12 +405,6 @@
               "text": "Review the result",
               "truncated": false,
               "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Guardado en `<scenario>/home/files/results/t2/d2.md`",
-              "truncated": false,
-              "type": "markdown"
             }
           ]
         },
@@ -433,6 +427,19 @@
             }
           ],
           "title": "Contexto"
+        },
+        {
+          "collapsed": true,
+          "id": "kept",
+          "items": [
+            {
+              "commentable": false,
+              "text": "Guardado en `<scenario>/home/files/results/t2/d2.md`",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Dónde se guarda el informe"
         }
       ],
       "status": {

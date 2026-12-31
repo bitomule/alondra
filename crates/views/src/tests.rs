@@ -1356,7 +1356,7 @@ fn pull_request_views_match_goldens() {
 
 /// `ALONDRA_GOLDEN_OUT=<dir>` writes there what the views render now when it differs from the golden
 /// (and from the file already in `<dir>`), to review and copy over the goldens, and compares nothing.
-fn assert_golden(filename: &str, view: &View, expected: &str) {
+pub(crate) fn assert_golden(filename: &str, view: &View, expected: &str) {
     if let Ok(dir) = std::env::var("ALONDRA_GOLDEN_OUT") {
         let committed: serde_json::Value = serde_json::from_str(expected).unwrap();
         if serde_json::to_value(view).unwrap() != committed {
@@ -3016,6 +3016,31 @@ fn a_final_delivery_shows_each_point_of_the_approved_plan_with_its_evidence() {
     assert_eq!(view.sections.iter().position(|section| section.id == "plan"), Some(2), "the plan comes after the card and its specs");
     let without = render(&golden_fixture(), &live, Client::Tui, Lang::En, "card:hf-weekly-2026-09-30", "");
     assert!(without.sections.iter().all(|section| section.id != "plan"), "a delivery without an approved plan shows no plan");
+}
+
+// spec: delivery-card/folded-parts/the-approved-plan-is-open-only-when-a-point-is-pending
+#[test]
+fn the_approved_plan_of_a_delivery_is_open_only_while_a_point_is_pending() {
+    let mut state = checklist_delivery_fixture();
+    for (folded, title) in [(true, "Approved plan · 3 of 3 done"), (false, "Approved plan · 2 of 3 done")] {
+        let view = render(&state, &golden_live(), Client::Mac, Lang::En, "card:hf-weekly-2026-09-30", "");
+        let plan = view.sections.iter().find(|section| section.id == "plan").expect("the plan");
+        assert_eq!((plan.collapsed, plan.title.as_deref()), (folded, Some(title)));
+        state.checklist_marks.get_mut(&"hf-weekly-2026-09-30".into()).expect("the marks").pop();
+    }
+}
+
+// spec: delivery-card/folded-parts/where-the-report-is-kept-and-the-history-are-folded-at-the-end
+#[test]
+fn where_the_report_is_kept_and_the_history_of_a_delivery_sent_back_are_folded_at_the_end() {
+    let mut state = proposed_plan_fixture();
+    let delivery = state.interactions.get_mut(&"result-1".into()).unwrap();
+    let InteractionPayload::Delivery { feedback, .. } = &mut delivery.payload else { panic!("a delivery") };
+    feedback.push(alondra_domain_model::Feedback { target: Default::default(), reply_window_start: None, merge_failure: None,
+        attachments: vec![], user_id: "u".into(), body: "Say how long it takes".into(), at_revision: 1, instruction: alondra_domain_model::Instruction::Reply });
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:result-1", "");
+    let last: Vec<(&str, bool)> = view.sections.iter().rev().take(2).rev().map(|section| (section.id.as_str(), section.collapsed)).collect();
+    assert_eq!(last, [("kept", true), ("history", true)], "{view:?}");
 }
 
 /// Only a destructive action asks "are you sure?": merging, accepting, approving and answering are
@@ -8704,6 +8729,25 @@ fn mcp_card(client: Client, lang: Lang) -> (DomainState, Card) {
     let view = render(&state, &LiveSnapshot::default(), client, lang, &format!("card:{card}"), "");
     let Item::Card(card) = view.sections[0].items[0].clone() else { panic!("the MCP wait's card") };
     (state, card)
+}
+
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
+#[test]
+fn every_task_that_waits_for_a_server_is_named_in_the_opened_card() {
+    let state = crate::domain_fixtures::many_waiting_for_linear(8);
+    let card = state.mcp_waiting()[0].card.clone();
+    for (client, lang) in [Client::Tui, Client::Ios, Client::Mac].into_iter().flat_map(|client| [(client, Lang::En), (client, Lang::Es)]) {
+        let view = render(&state, &LiveSnapshot::default(), client, lang, &format!("card:{card}"), "");
+        let shown = serde_json::to_string(&view).unwrap();
+        for n in 0..8 {
+            assert!(shown.contains(&format!("- Task m{n}")), "{client:?} {lang:?} lists task {n}: {shown}");
+            assert_eq!(shown.matches(&format!("Task m{n}")).count(), 1, "{client:?} {lang:?} names task {n} once: {shown}");
+        }
+        let Item::Card(card) = &view.sections[0].items[0] else { panic!("the MCP wait's card") };
+        let why = card.why.as_deref().unwrap();
+        let ending = if lang == Lang::En { "every waiting task goes on by itself." } else { "las tareas que esperan siguen solas." };
+        assert!(why.ends_with(ending), "{client:?} {lang:?} says how many more there are: {why}");
+    }
 }
 
 #[test]

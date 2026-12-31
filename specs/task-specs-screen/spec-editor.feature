@@ -77,6 +77,18 @@ Feature: The terminal edits the spec files of a Probata project
     And Ctrl+N goes to the next problem, also when it is in another file
     And writing the "Then" again removes the mark and the count
 
+  @id:problems-in-every-kind-of-file @bazel
+  Scenario Outline: A problem also shows in a ".toml" file and in a decision
+    Given <file> open in the editor
+    When the user writes <mistake> in it
+    Then the line Probata reports is marked, its message is under the text while the cursor is on that line, and the header counts the problem
+
+    Examples:
+      | file                                              | mistake                                                       |
+      | "specs/probata.toml"                              | a key Probata does not know                                   |
+      | "specs/billing/refunds.toml"                      | that it depends on "nobody", a component that does not exist  |
+      | the decision "specs/billing/adr/hold-payments.md" | in its header, that it supersedes "nobody", which does not exist |
+
   @id:one-check-per-change @bazel
   Scenario: Writing never waits for a check
     Given a check that is held until the test releases it

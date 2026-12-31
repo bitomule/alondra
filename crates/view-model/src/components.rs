@@ -361,6 +361,8 @@ pub struct Tab {
 #[serde(rename_all = "snake_case")]
 pub enum SectionStyle {
     List,
+    /// A box around the whole section, for what the reader must not miss.
+    Callout,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct More {
@@ -406,6 +408,12 @@ pub struct Card {
     /// Why, and whom it holds back; the same text as `subtitle`. Markdown: whole in a detail, on one line in a list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// The line under a plan card's message: how many things its agent chose without asking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<String>,
+    /// What the opened card of a plan says where the face says `why`, which the sections below repeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_why: Option<String>,
     /// One line: who sent it and where ("node · project"). The age is in `timestamps`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<String>,

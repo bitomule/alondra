@@ -76,13 +76,27 @@ fn a_plan_card_shows_the_whole_summary_of_its_specs_and_no_path() {
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(proposed);
     let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
     let shown = texts(&view, "summary");
-    let parts = ["*The agent's explanation, not taken from the specs*", "Alondra reads GitHub more often", "| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |", "push --> read", "With 4 calls an hour", "It also adjusts which files the spec covers"];
+    let parts = ["Alondra reads GitHub more often", "| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |", "push --> read", "With 4 calls an hour", "It also adjusts which files the spec covers"];
     let found: Vec<_> = parts.iter().map(|part| shown.find(part).unwrap_or_else(|| panic!("{part}: {shown}"))).collect();
     assert!(found.is_sorted() && !shown.contains("specs/billing"), "{found:?} {shown}");
     let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
     assert_eq!(&ids[..3], ["card", "summary", "content"], "{ids:?}");
     let detail = serde_json::to_string(&view.sections[1..]).unwrap();
     assert_eq!(detail.matches("Alondra reads GitHub more often").count(), 1, "{detail}");
+}
+
+// spec: card-reading/plan-detail/with-specs-their-summary-opens-the-card
+#[test]
+fn with_specs_their_summary_opens_the_card_and_the_plan_follows() {
+    let mut state = amended_plan(0);
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(summary());
+    let plan = "Today it opens blank.\n\n- [ ] Shorten long code\n\n## How\n\nWith one walk.\n";
+    state.interactions.get_mut(&"i-1".into()).unwrap().card.content.as_mut().unwrap().body = plan.into();
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:i-1", "");
+    let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).filter(|id| ["summary", "content", "plan_work", "plan_detail_1", "specs"].contains(id)).collect();
+    assert_eq!(ids, ["summary", "content", "plan_work", "plan_detail_1", "specs"], "{view:?}");
+    let shown = serde_json::to_string(&view).unwrap();
+    assert_eq!(shown.matches(r#""key":"task_specs:t-1""#).count(), 1, "{shown}");
 }
 
 fn faster_search() -> SpecSummary {
@@ -164,16 +178,16 @@ fn a_result_stored_before_summaries_reads_as_it_did() {
     assert!(serde_json::to_string(&view).unwrap().contains("\"accept:"), "{view:?}");
 }
 
-// spec: spec-summaries/agents-words/marked
+// spec: spec-summaries/agents-words/the-summary-of-a-plan-is-not-marked
 #[test]
-fn a_plan_card_opens_by_saying_whose_words_its_summary_is_and_counts_after_the_plan() {
+fn the_summary_of_a_plan_is_not_marked_and_its_count_follows_the_plan() {
     let mut state = amended_plan(0);
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(summary());
-    for (lang, line) in [(Lang::En, "*The agent's explanation, not taken from the specs*"), (Lang::Es, "*Explicación del agente, no sale de las specs*")] {
+    for (lang, line) in [(Lang::En, "The agent's explanation, not taken from the specs"), (Lang::Es, "Explicación del agente, no sale de las specs")] {
         let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
         let shown = texts(&view, "summary");
-        assert!(shown.trim_start().starts_with(&format!("{line}\n\n**Alondra reads GitHub more often")), "{shown}");
-        assert_eq!(serde_json::to_string(&view.sections).unwrap().matches(line).count(), 1, "{view:?}");
+        assert!(shown.trim_start().starts_with("**Alondra reads GitHub more often"), "{shown}");
+        assert!(!serde_json::to_string(&view.sections).unwrap().contains(line), "{view:?}");
         let order: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
         assert!(order.iter().position(|id| *id == "content") < order.iter().position(|id| *id == "specs"), "{order:?}");
         assert!(texts(&view, "specs").contains("spec"), "the count of the specs is after the plan: {view:?}");

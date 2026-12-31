@@ -17,3 +17,11 @@ Feature: What the merge queue may reach
     Then the test's runner ran with the task's worktree as its working directory
     And the only branch pushed is "refunds"
     And the task's worktree has nothing left to commit
+
+  @id:reading-a-commit-writes-nothing-in-the-project
+  Scenario: Reading what a commit changes leaves the project's repository as it was
+    Given the project's repository on the branch "main" at a known commit, with a changed file, a file git does not follow and its list of worktrees
+    And a commit of the branch "refunds" that changes 2 files
+    When Alondra reads what that commit changes
+    Then it reads those 2 files
+    And the repository is on the same branch at the same commit, every file in it has the same contents, and its list of worktrees is the same

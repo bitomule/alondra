@@ -62,3 +62,10 @@ Feature: A task held by a usage limit says which event lets it go on
     When the card of the hold is read in Spanish
     Then its explanation reads "Las tareas que van por Codex esperan a que se reinicie el límite o a que el medidor de uso diga que la cuenta vuelve a tener margen. Entonces Alondra prueba una; cuando Codex responda, siguen todas."
     And in English it reads "The tasks that run through Codex wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Codex answers, every waiting task goes on."
+
+  @id:card-names-the-account
+  Scenario: With several accounts of the provider the card names the held one
+    Given one task held by the usage limit of the Claude account "Trabajo" on a Mac with two Claude accounts
+    When the card of the hold is read in Spanish
+    Then its explanation reads "Las tareas que van por Claude (Trabajo) esperan a que se reinicie el límite o a que el medidor de uso diga que la cuenta vuelve a tener margen. Entonces Alondra prueba una; cuando Claude responda, siguen todas."
+    And in English it reads "The tasks that run through Claude (Trabajo) wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Claude answers, every waiting task goes on."

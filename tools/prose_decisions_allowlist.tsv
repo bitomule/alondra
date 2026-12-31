@@ -315,6 +315,8 @@ crates/cli-tui/src/tui/md/mermaid.rs	let (says, to) = match rest.strip_prefix('|
 crates/cli-tui/src/tui/md/mermaid.rs	None => match rest.trim().split_once(" : ") {	format	the label Mermaid writes after a colon on an arrow of a state diagram the terminal draws
 crates/system/src/shared_files.rs	settings.insert(name.to_ascii_lowercase(), value.to_ascii_lowercase());	format	git config --list -z: names and booleans of git settings compare without case
 crates/system/src/shared_files.rs	let checked: Vec<&Vec<u8>> = plain.iter().filter(|path| every_text || text.contains(*path)).collect();	format	a file path looked up in the set of paths git check-attr -z marks as text
+crates/domain-model/src/plan_opening.rs	Part::Paragraph(text) if !text.starts_with(['<', '[', '|']) => Some(text),	format	Markdown: an HTML block, a link or a table row is not a paragraph of the opening
+crates/views/src/card.rs	let said = |text: &str| text.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();	display	a first line that only repeats the title of its box is not drawn twice
 crates/daemon-server/src/spec_commands.rs	Some(key.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase())	format	key of a spec's description line, which Probata reads in any case
 crates/spec-help/src/words.rs	if let Some(title) = detail.strip_prefix("decision: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
 crates/spec-help/src/words.rs	if let Some((kind, boundary)) = detail.split_once(" of boundary ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it

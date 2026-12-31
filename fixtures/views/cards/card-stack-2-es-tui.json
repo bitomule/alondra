@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-2",
   "client": "tui",
-  "version": "v96ab799a7d235370",
+  "version": "vb9005cac35b2ad7d",
   "cursor": "cursor-1",
   "title": "Use the parser",
   "status": {
@@ -174,19 +174,6 @@
           "type": "notice",
           "text": "En cola: se fusiona después de #2",
           "tone": "info"
-        },
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Build a feature",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

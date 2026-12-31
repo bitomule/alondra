@@ -2055,6 +2055,7 @@ pub(crate) fn apply(
                 return fail("invalid_input", "An account's reserve is above 0");
             }
             record_accounts(domain, accounts);
+            domain.release_stale_sign_ins(lifecycles)?;
             domain.account_reserve = *reserve;
             domain.account_usage.retain(|usage| seen.contains(&(usage.provider, usage.account.clone())));
         }

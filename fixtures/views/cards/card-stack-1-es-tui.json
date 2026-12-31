@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "tui",
-  "version": "v7d1ba4ac59ad6398",
+  "version": "v51639d9980bee8b6",
   "cursor": "cursor-1",
   "title": "Add the parser",
   "status": {
@@ -185,19 +185,6 @@
           "type": "notice",
           "text": "Este repositorio no tiene CI: GitHub no comprobó nada",
           "tone": "neutral"
-        },
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Build a feature",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

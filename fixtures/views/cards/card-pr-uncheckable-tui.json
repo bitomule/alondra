@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:github.com/example/repo#12",
   "client": "tui",
-  "version": "vc800fff1e1953684",
+  "version": "v16ad278743746b90",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -168,26 +168,6 @@
             {
               "name": "Unit tests",
               "state": "pass"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Restore the native review experience",
-              "link": {
-                "kind": "view",
-                "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
-              }
             }
           ]
         }
