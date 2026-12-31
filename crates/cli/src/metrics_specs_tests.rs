@@ -47,13 +47,46 @@ fn a_period_that_is_not_one_is_refused_before_asking_the_daemon() {
     assert!(path("1y").unwrap_err().to_string().contains("1y is not a period"));
 }
 
+fn implemented_by(model: &str, id: String) -> SddRecord {
+    let mut record = record(&id, SpecsLevel::Full);
+    record.stages[0].model = Some(model.into());
+    record
+}
+
+/// The lines of the table under `title`: its header, and each row with the lines under it.
+fn table_under<'a>(text: &'a str, title: &str) -> Vec<&'a str> {
+    text.lines().skip_while(|line| !line.starts_with(title)).skip(1).take_while(|line| !line.is_empty()).collect()
+}
+
+// spec: sdd-record/query/readable-text
 #[test]
-fn the_text_reads_as_two_tables_and_says_when_a_group_is_too_small() {
-    crate::i18n::set_for_this_thread(Lang::En);
-    let text = render(&sample(&[record("a", SpecsLevel::Full), record("b", SpecsLevel::Light)]));
-    for expected in ["By specs", "By implementer model", "Cost (median)", "Cost (average)", "Validation rounds (average)", "Rework (share of tasks)", "$1.00", "full: 1 task, fewer than 20: not enough to compare"] {
-        assert!(text.contains(expected), "{expected} missing from\n{text}");
+fn the_text_reads_as_two_tables_and_says_only_of_the_small_group_that_it_is_too_small() {
+    let mut records: Vec<SddRecord> = (0..19).map(|at| implemented_by("opus", format!("few-{at}"))).chain((0..20).map(|at| implemented_by("sonnet", format!("enough-{at}")))).collect();
+    for record in &mut records[..19] {
+        record.specs = SpecsLevel::Light;
     }
-    crate::i18n::set_for_this_thread(Lang::Es);
-    assert!(render(&sample(&[record("a", SpecsLevel::Full)])).contains("Coste (mediana)"));
+    for (lang, titles, named, too_few) in [
+        (Lang::En, ["By specs", "By implementer model"], ["(median", "(average)"], "19 tasks, fewer than 20: not enough to compare"),
+        (Lang::Es, ["Por specs", "Por modelo del implementador"], ["(mediana", "(media)"], "19 tareas, menos de 20: no bastan para comparar"),
+    ] {
+        crate::i18n::set_for_this_thread(lang);
+        let text = render(&sample(&records));
+        for (title, small, large) in [(titles[0], "light", "full"), (titles[1], "opus", "sonnet")] {
+            let lines = table_under(&text, title);
+            assert_eq!(lines.len(), 4, "a header, two rows and one line under the small one:\n{text}");
+            for word in named {
+                assert!(lines[0].contains(word), "{word} missing from {}", lines[0]);
+            }
+            let columns = |line: &str| line.trim().split("  ").filter(|cell| !cell.trim().is_empty()).map(|cell| cell.trim().to_owned()).collect::<Vec<_>>();
+            assert_eq!(columns(lines[0]).len(), 11, "{}", lines[0]);
+            for (group, tasks) in [(small, "19"), (large, "20")] {
+                let rows: Vec<_> = lines[1..].iter().map(|line| columns(line)).filter(|row| row.len() > 1 && row[0] == group).collect();
+                assert_eq!(rows.len(), 1, "one row for {group}:\n{text}");
+                assert_eq!((rows[0].len(), rows[0][1].as_str(), rows[0][2].as_str()), (11, tasks, "$1.00"));
+            }
+            let row = lines.iter().position(|line| line.trim_start().starts_with(&format!("{small} "))).expect("the small group's row");
+            assert_eq!(lines[row + 1].trim(), format!("{small}: {too_few}"));
+        }
+        assert_eq!(text.matches(too_few).count(), 2, "one line for each comparison:\n{text}");
+    }
 }

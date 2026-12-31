@@ -50,6 +50,11 @@ exports_files(
 exports_files([".bazelrc", ".bazeliskrc", ".gitignore", "MODULE.bazel.lock", "docs/running-tests.md"], visibility = ["//tools:__pkg__"])
 
 exports_files(
+    ["docs/reference/antigravity.md"],
+    visibility = ["//agent-host:__pkg__"],
+)
+
+exports_files(
     ["docs/architecture/push-fields.md"],
     visibility = ["//crates/relay:__pkg__"],
 )
