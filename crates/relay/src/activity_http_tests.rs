@@ -40,6 +40,7 @@ mod activity_http_tests {
     fn start_token() -> String { "aa".repeat(80) }
     fn update_token() -> String { "bb".repeat(80) }
     fn dead_token() -> String { "dd".repeat(80) }
+    fn failing_token() -> String { "ee".repeat(80) }
 
     impl Fixture {
         async fn new() -> Self {
@@ -53,11 +54,13 @@ mod activity_http_tests {
                     let captured = captured.clone();
                     let answering = answering.clone();
                     async move {
-                        let dead = token == dead_token();
+                        let (dead, failing) = (token == dead_token(), token == failing_token());
                         captured.lock().unwrap().push(Pushed { token, headers, body });
                         drop(answering.lock().await);
                         if dead {
                             (StatusCode::GONE, Json(json!({"reason":"Unregistered"}))).into_response()
+                        } else if failing {
+                            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"reason":"InternalServerError"}))).into_response()
                         } else {
                             StatusCode::OK.into_response()
                         }
@@ -155,6 +158,14 @@ mod activity_http_tests {
         async fn report(&self, mac: &str, phone: &str, active: bool, may_start: bool, urgent: bool) -> StatusCode {
             let envelope = self.envelope(mac, phone, "activity", now_ms() + 120_000, self.mac_key(mac));
             self.send(mac, &json!({"device_id": phone, "envelope": envelope, "active": active, "may_start": may_start, "urgent": urgent})).await.0
+        }
+
+        async fn fate(&self, may_start: bool) -> Value {
+            let envelope = self.envelope("mac-1", "client-a", "activity", now_ms() + 120_000, self.mac_key("mac-1"));
+            let body = json!({"device_id": "client-a", "envelope": envelope, "active": true, "may_start": may_start, "urgent": false});
+            let (status, answer) = self.send("mac-1", &body).await;
+            assert_eq!(status, StatusCode::ACCEPTED);
+            answer["live_activity"].clone()
         }
 
         fn take_pushed(&self) -> Vec<Pushed> {
@@ -458,6 +469,63 @@ mod activity_http_tests {
         assert_eq!(f.server.activity.phone(PHONE_ID).unwrap().live, None);
     }
 
+    // spec: phone-push/live-activity-sends/relay-says-what-became
+    #[tokio::test]
+    async fn the_answer_to_a_report_says_where_the_live_activity_stands() {
+        let f = Fixture::new().await;
+        assert_eq!(f.fate(false).await, json!({"state": "held"}), "no phone registered the pairing");
+        assert_eq!(f.register("client-a", registration(None)).await, StatusCode::NO_CONTENT);
+        assert_eq!(f.fate(false).await, json!({"state": "no_activity"}), "quiet hours: nothing may start");
+
+        f.at(10_000);
+        assert_eq!(f.fate(true).await, json!({"state": "no_update_token", "last_push": {"push": "start", "result": "delivered", "seconds_ago": 0}}));
+        f.at(3 * 60_000);
+        assert_eq!(f.fate(true).await["state"], "no_update_token", "started, and its token never arrived");
+        assert_eq!(f.take_pushed().len(), 1, "only the start went out");
+
+        assert_eq!(f.register("client-a", registration(Some(update_token()))).await, StatusCode::NO_CONTENT);
+        f.at(4 * 60_000);
+        assert_eq!(f.fate(true).await["state"], "sent");
+        assert_eq!(f.take_pushed().len(), 1);
+        f.at(4 * 60_000 + 30_000);
+        let waiting = f.fate(true).await;
+        assert_eq!((&waiting["state"], &waiting["last_push"]["seconds_ago"]), (&json!("waiting"), &json!(30)));
+        assert!(f.take_pushed().is_empty());
+    }
+
+    // spec: phone-push/live-activity-sends/last-push-answer
+    #[tokio::test]
+    async fn the_answer_to_a_report_carries_what_apple_said() {
+        for (token, result) in [(update_token(), "delivered"), (dead_token(), "dead_token"), (failing_token(), "failed")] {
+            let f = Fixture::new().await;
+            assert_eq!(f.fate(false).await["state"], "held");
+            assert_eq!(f.register("client-a", registration(None)).await, StatusCode::NO_CONTENT);
+            assert_eq!(f.register("client-a", registration(Some(token))).await, StatusCode::NO_CONTENT);
+            assert_eq!(f.fate(false).await["last_push"], json!({"push": "update", "result": result, "seconds_ago": 0}));
+            f.at(20_000);
+            assert_eq!(f.fate(false).await["last_push"], json!({"push": "update", "result": result, "seconds_ago": 20}));
+        }
+    }
+
+    // spec: phone-push/live-activity-sends/token-only-as-fingerprint
+    #[tokio::test]
+    async fn the_answer_to_a_report_tells_tokens_apart_without_giving_them() {
+        let f = Fixture::new().await;
+        assert_eq!(f.register("client-a", registration(None)).await, StatusCode::NO_CONTENT);
+        assert_eq!(f.fate(false).await["state"], "no_activity");
+        let mut seen = Vec::new();
+        for token in [update_token(), "bc".repeat(80), update_token()] {
+            assert_eq!(f.register("client-a", registration(Some(token.clone()))).await, StatusCode::NO_CONTENT);
+            let fate = f.fate(true).await;
+            let print = fate["token"].as_str().unwrap().to_owned();
+            assert!(print.len() == 8 && print.bytes().all(|b| b.is_ascii_hexdigit()), "{print}");
+            assert!(!fate.to_string().contains(&token) && !token.contains(&print));
+            seen.push(print);
+        }
+        assert_ne!(seen[0], seen[1]);
+        assert_eq!(seen[0], seen[2], "the same token keeps its fingerprint");
+    }
+
     /// Real envelopes are about 800 bytes, so 4 KB holds the newest four, not the eight the
     /// design estimated; the rest are counted in `omitted`.
     #[tokio::test]
@@ -490,6 +558,7 @@ mod activity_http_tests {
             urgent_pending: false,
             unsent: false,
             start_unanswered: false,
+            answered: None,
         };
         for push in [activity::Send::Start, activity::Send::Update { priority: 10 }, activity::Send::End] {
             let size = |state: &Value| serde_json::to_vec(&activity::payload(&push, state, T)).unwrap().len();

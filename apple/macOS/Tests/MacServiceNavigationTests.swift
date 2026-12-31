@@ -204,6 +204,18 @@ struct MacServiceNavigationTests {
     }
 
     @Test
+    func aCardTheAppCannotReadAsksForAnUpdateAndDoesNotBlameTheMac() async throws {
+        let store = TestStore(initialState: MacPresentationFeature.State()) { MacPresentationFeature() } withDependencies: {
+            $0.viewsClient.load = { _, _ in throw ViewsClientError.unreadable }
+            $0.viewsClient.openScreen = { _, _ in }
+        }
+        store.exhaustivity = .off
+        await store.send(.select(.viewKey("card:a")))
+        await store.skipReceivedActions()
+        #expect(store.state.viewError == String(localized: "This version of the app can’t show this. Update the app."))
+    }
+
+    @Test
     func aFailedLoadKeepsWhatWasShownAndReportsTheError() async throws {
         let store = try makeStore(waiting: ["a"], selected: "card:a")
         await store.send(.viewFailed("card:a", "offline"))

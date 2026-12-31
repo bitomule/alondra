@@ -14,6 +14,9 @@ use std::sync::Arc;
 
 const DAY: i64 = 24 * HOUR;
 
+#[path = "setbacks_tests.rs"]
+mod setbacks;
+
 struct Server {
     _home: crate::test_support::Directory,
     base: String,

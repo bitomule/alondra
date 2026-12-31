@@ -67,9 +67,13 @@ played in process, with the daemon's runtime restarted over the same doubled hos
 (`sdk_owner::codex_tests`). The real `alondra` and `alondrad` run in the root, in
 `//crates/alondrad:binary_smoke_test`.
 A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
-which a GitHub runner does not allow) is `manual` and has a runner of its own in `specs/probata.toml`
-(`speed`): no wildcard and no CI runs it, `alondra spec run` runs it on a Mac when a file of the crates
-it measures changed, and a release refuses a commit whose ledger lacks its result.
+which a GitHub runner does not allow) is `manual`: no wildcard, no CI and no suite of the specs runs it.
+`make mac-checks` runs it, together with the builds of both apps (`//apple:ios_app_build_test`,
+`//apple:mac_app_build_test`). Run it once before delivering, with `run_command` for an agent Alondra
+runs, and again only if the code changes after it; a change of documentation only does not need it.
+Nothing asks for it: not a delivery, not an update with `main`, not a release. Bazel serves an
+unchanged result from its cache. Another checkout takes what is compiled from the shared cache and
+runs the three tests once more, which takes seconds.
 
 ## Iterating without blocking the queue
 <!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->

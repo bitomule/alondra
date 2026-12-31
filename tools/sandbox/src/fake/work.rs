@@ -92,7 +92,7 @@ pub fn perform(fakes: &Fakes, worker: &Worker, step: &Step) -> Option<Result<mcp
                 "number": number, "head": head, "base": "main", "allowed_methods": ["squash"],
             }))
         })(),
-        Step::Deliver { need, pr, is_final } => (|| -> Result<mcp::Reply> {
+        Step::Deliver { need, pr, is_final, decided } => (|| -> Result<mcp::Reply> {
             let targets = match pr {
                 Some(_) => json!([{"kind": "pull_request", "head": git(dir, &["rev-parse", "HEAD"])?}]),
                 None => json!([{"kind": "text", "text": need}]),
@@ -104,6 +104,7 @@ pub fn perform(fakes: &Fakes, worker: &Worker, step: &Step) -> Option<Result<mcp
             });
             if *is_final {
                 arguments["summary"] = crate::sandbox::plain_summary("The sandbox changes are ready.");
+                arguments["own_decisions"] = json!(decided);
             }
             // Alondra learns a pushed head from GitHub a moment later, and a slow git or GitHub
             // keeps it checking past its answer; a node told so sends the same card again, as the

@@ -215,8 +215,8 @@ impl Disk for Disks {
     fn space(&self, path: &Path) -> Option<Space> {
         disk::space(path)
     }
-    fn volume(&self, path: &Path) -> Option<alondra_engine_ports::disk::Volume> {
-        disk::volume(path)
+    fn mount(&self, path: &Path) -> Option<PathBuf> {
+        disk::mount(path)
     }
     fn links(&self, folder: &Path) -> Vec<PathBuf> {
         disk::links(folder)
@@ -272,6 +272,9 @@ impl Worktrees for GitWorktrees {
     }
     fn uncommitted_files_of_alondras_worktree<'a>(&'a self, dir: &'a Path) -> Git<'a, Result<Option<usize>, String>> {
         Box::pin(worktree::uncommitted_files_of_alondras_worktree(dir))
+    }
+    fn made_at(&self, dir: &Path) -> Option<alondra_core::model::Millis> {
+        worktree::made_at(dir)
     }
     fn unsaved<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>> {
         Box::pin(worktree::unsaved(top))
@@ -413,6 +416,13 @@ mod tests {
         alondra_engine_doubles::contract::relocation(&GitWorktrees { claude_home: PathBuf::new }, &git_repository);
         alondra_engine_doubles::contract::final_checks(&GitWorktrees { claude_home: PathBuf::new }, &git_repository, &slow_status, &alondra_domain_rules::Rules);
         let git = |dir: &std::path::Path, args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
+        alondra_engine_doubles::contract::made_elsewhere(&GitWorktrees { claude_home: PathBuf::new }, &git_repository, &alondra_engine_doubles::contract::Agents {
+            make_worktree: &|repo, dir| {
+                let branch = format!("worktree-{}", dir.file_name().unwrap().to_str().unwrap());
+                assert!(git(repo, &["worktree", "add", "-q", "-b", &branch, dir.to_str().unwrap()]).status.success());
+            },
+            branch_exists: &|repo, branch| git(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).status.success(),
+        });
         alondra_engine_doubles::contract::saved_work(&GitWorktrees { claude_home: PathBuf::new }, &alondra_engine_doubles::contract::Saving {
             task_worktree: &worktree::testing::task_worktree,
             local_commit: &|dir| assert!(git(dir, &["commit", "-q", "--allow-empty", "-m", "fix"]).status.success()),

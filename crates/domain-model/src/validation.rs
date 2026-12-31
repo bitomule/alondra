@@ -310,6 +310,9 @@ pub struct ValidationRound {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<crate::PrId>,
     pub items: Vec<RoundItem>,
+    /// What the implementer says it decided without asking, for the delivery of this round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_decisions: Option<Vec<crate::OwnDecision>>,
     /// Files the branch changed outside the components of the task's specs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scope: Vec<String>,
@@ -464,7 +467,7 @@ pub struct DeliveredValidation {
     pub sections: Vec<DeliveredSection>,
     /// What Probata read of the delivered commit, with the state of each scenario.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probata: Option<Box<crate::ProbataMap>>,
+    pub probata: Option<crate::KeptMap>,
 }
 
 /// Everything a task knows of its validation.

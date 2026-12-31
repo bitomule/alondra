@@ -282,7 +282,8 @@ private struct Fixture {
     init(address: Bool = true, lookupAnswers: Bool = true, known: IrohMacAddress? = nil, journal: EnvelopeJournal? = nil, quickSlack: Duration = .seconds(8),
          lingerAfterUse: Duration = .seconds(60), retryDelays: [Duration] = [.milliseconds(10)],
          dialTimeout: Duration = .seconds(10), attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)],
-         silenceLimit: Duration = .seconds(30), connectWait: Duration = .seconds(5)) async throws {
+         silenceLimit: Duration = .seconds(30), connectWait: Duration = .seconds(5),
+         stayAwake: @escaping IrohCarrier.StayAwake = { {} }) async throws {
         self.journal = journal
         let time = time
         dialer = FakeDialer(mac: mac, time: time)
@@ -299,7 +300,7 @@ private struct Fixture {
             },
             prepare: { _ in prepared.increment() },
             connectWait: connectWait, dialTimeout: dialTimeout, attemptTimeouts: attemptTimeouts,
-            lingerAfterUse: lingerAfterUse, retryDelays: retryDelays, silenceLimit: silenceLimit, now: time.now)
+            lingerAfterUse: lingerAfterUse, stayAwake: stayAwake, retryDelays: retryDelays, silenceLimit: silenceLimit, now: time.now)
         session = DirectSession(macID: "mac-1", deviceID: "phone-1", signing: mac.device, agreement: mac.deviceAgreement,
             macSigning: mac.macSigning.publicKey, macAgreement: mac.macAgreement.publicKey, carrier: carrier,
             journal: journal, now: { UInt64(Date().timeIntervalSince1970 * 1000) }, requestClock: .running,
@@ -705,6 +706,58 @@ struct IrohCarrierTests {
         #expect(slept.isClosed)
         #expect(f.events.all.contains(.released))
         #expect(f.dialer.endpointsDialed == [0, 1])
+    }
+
+    /// The app stays awake until this returns, so the Mac hears the connection close.
+    // spec: phone-connection/saved-data/background-is-not-connected
+    @Test func leavingEndsOnceTheRequestInUseEndsAndTheConnectionIsClosed() async throws {
+        let f = try await Fixture(lingerAfterUse: .milliseconds(20))
+        await f.carrier.start()
+        _ = try await f.session.perform(f.read())
+        let link = try #require(f.dialer.last)
+        await f.mac.then(.stall)
+        let session = f.session, carrier = f.carrier, read = try f.read(), left = Counter()
+        let waiting = Task { try await session.perform(read) }
+        try await waitUntil { await f.mac.requests == 2 }
+        await carrier.stop()
+        let leaving = Task { await carrier.untilReleased(); left.increment() }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(!link.isClosed)
+        #expect(left.value == 0)
+        waiting.cancel()
+        await leaving.value
+        #expect(link.isClosed)
+        #expect(await !carrier.isConnected)
+    }
+
+    @Test func comingBackEndsTheWaitToLeave() async throws {
+        let f = try await Fixture()
+        _ = try await f.session.perform(f.read())
+        let carrier = f.carrier, left = Counter()
+        let leaving = Task { await carrier.untilReleased(); left.increment() }
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(left.value == 0)
+        await carrier.start()
+        await leaving.value
+        #expect(await carrier.isConnected)
+    }
+
+    // spec: phone-connection/saved-data/background-is-not-connected
+    @Test func aRequestInTheBackgroundKeepsTheAppAwakeUntilItsConnectionIsClosed() async throws {
+        let held = Counter(), closedWhenLetGo = Mutex<[Bool]>([]), dialer = Mutex<FakeDialer?>(nil)
+        let f = try await Fixture(lingerAfterUse: .milliseconds(20), stayAwake: {
+            held.increment()
+            return { closedWhenLetGo.withLock { $0.append(dialer.withLock { $0?.last?.isClosed } ?? false) } }
+        })
+        dialer.withLock { $0 = f.dialer }
+        _ = try await f.session.perform(f.read())
+        #expect(held.value == 1)
+        try await waitUntil { closedWhenLetGo.withLock { !$0.isEmpty } }
+        #expect(closedWhenLetGo.withLock { $0 } == [true])
+
+        await f.carrier.start()
+        _ = try await f.session.perform(f.read())
+        #expect(held.value == 1, "in front, iOS keeps the app running by itself")
     }
 
     @Test func aMoveInTheBackgroundOpensNothing() async throws {

@@ -21,6 +21,13 @@ public struct ScreenFeature: Sendable {
         /// is the connection state's to say.
         public static var failure: String { String(localized: "Couldn’t load this from your Mac. Try again.") }
 
+        /// What it says when the app is what cannot read the answer, so nobody looks for the fault in the Mac.
+        public static var unreadable: String { String(localized: "This version of the app can’t show this. Update the app.") }
+
+        public static func failure(for error: any Error) -> String {
+            error as? ViewsClientError == .unreadable ? unreadable : failure
+        }
+
         public enum Phase: Equatable, Sendable {
             case loading
             case loaded
@@ -69,6 +76,8 @@ public struct ScreenFeature: Sendable {
                         }
                     } catch ViewsClientError.missingView {
                         return await send(.missing)
+                    } catch ViewsClientError.unreadable {
+                        return await send(.failed(State.unreadable))
                     } catch is CancellationError where Task.isCancelled {
                         return
                     } catch {

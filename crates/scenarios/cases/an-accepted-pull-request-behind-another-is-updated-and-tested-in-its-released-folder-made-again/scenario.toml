@@ -54,6 +54,10 @@ path = "src/refund.rs"
 text = "// implements: billing\nfn refund() {}\n"
 
 [[step.base]]
+path = "src/receipt.rs"
+text = "// implements: billing\nfn receipt() {}\n"
+
+[[step.base]]
 path = "src/shipping.rs"
 text = "// implements: shipping\nfn charge() {}\n"
 
@@ -139,6 +143,10 @@ message = "Charge heavy parcels"
 [[step.files]]
 path = "src/shipping.rs"
 text = "// implements: shipping\nfn charge(grams: u32) {}\n"
+
+[[step.files]]
+path = "src/receipt.rs"
+text = "// implements: billing\nfn receipt(grams: u32) {}\n"
 
 [[step]]
 do = "github"
@@ -241,7 +249,7 @@ state = "merged"
 check = "worktree_file"
 task = "t2"
 path = "../ran.log"
-text = "t1 invoices/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\n"
+text = "t1 invoices/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\n"
 
 [[step.expect]]
 check = "node_told"

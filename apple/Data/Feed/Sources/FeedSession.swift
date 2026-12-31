@@ -119,7 +119,15 @@ public actor FeedSession {
     private(set) var generation: UInt64 = 0
     private var feedTask: Task<Void, Never>?
     private var opening = 0
+    /// A view asked for a poll while others were still opening.
+    private var restartOwed = false
+    /// The open views whose current version this app cannot read: kept out of the poll, which would
+    /// name them as changed without end, until the connection is retried or they open again.
+    private var unreadable: Set<String> = []
     private var probeTask: Task<Void, Never>?
+    /// The app is in the background: nothing is asked on this session's own account until `wake()`.
+    private var resting = false
+    private var probeOwed = false
     /// The Mac may hold changes this device has not heard of: the next poll is answered at once.
     private var behind = false
     private var askingAtOnce = false
@@ -167,7 +175,7 @@ public actor FeedSession {
         subscribers[id] = continuation
         continuation.yield(snapshot)
         continuation.onTermination = { [weak self] _ in Task { await self?.removeSubscriber(id) } }
-        restartFeed()
+        startFeedIfStopped()
         return stream
     }
 
@@ -178,7 +186,7 @@ public actor FeedSession {
         eventSubscribers[id] = continuation
         continuation.yield(.snapshot(snapshot))
         continuation.onTermination = { [weak self] _ in Task { await self?.removeEventSubscriber(id) } }
-        restartFeed()
+        startFeedIfStopped()
         return stream
     }
 
@@ -405,6 +413,7 @@ public actor FeedSession {
                     versions[request.key] = nil
                 } else {
                     documents[request.key] = document
+                    unreadable.remove(request.key)
                     if openKeys.contains(request.key) { saved?.keep(document, at: now()) }
                     versions[request.key] = document.version
                     keepEmbedded(document.firstCards.filter { $0.dataEpoch == document.dataEpoch }, from: request.key)
@@ -587,6 +596,7 @@ public actor FeedSession {
         } catch {
             settle()
             close(lease)
+            if restartOwed { restartFeedWhenOpensSettle() }
             if !(error is CancellationError), Self.isTransient(error) { probeUntilAnswered() }
             throw error
         }
@@ -595,7 +605,8 @@ public actor FeedSession {
     /// Views opening one after another send one poll for all of them: only the last one to finish
     /// loading restarts it, instead of each cutting the poll the one before it started.
     private func restartFeedWhenOpensSettle() {
-        if opening == 0 { restartFeed() }
+        restartOwed = opening > 0
+        if !restartOwed { restartFeed() }
     }
 
     /// Puts what this device kept of `key` in place, for the poll to confirm it or name it as changed.
@@ -650,6 +661,7 @@ public actor FeedSession {
         guard leases.removeValue(forKey: lease.id) != nil else { return }
         guard !openKeys.contains(lease.key) else { return }
         cancelLoads(lease.key)
+        unreadable.remove(lease.key)
         versions.removeValue(forKey: lease.key); documents.removeValue(forKey: lease.key)
         keepEmbedded([], from: lease.key)
         publish(reset: false)
@@ -674,6 +686,7 @@ public actor FeedSession {
         reconnectionSubscribers.removeAll()
     }
 
+    var reconnectionListeners: Int { reconnectionSubscribers.count }
     public var openViewKeys: [String] { openKeys.sorted() }
     public func currentSnapshot() -> FeedSnapshot { snapshot }
     func heldDocument(_ key: String) -> ViewDocument? { documents[key] }
@@ -720,16 +733,44 @@ public actor FeedSession {
         stopFeedIfUnobserved()
     }
 
+    /// The app went to the background. The poll waiting on the Mac ends, so its connection can close;
+    /// what the screens hold is kept, and what they are still reading finishes.
+    public func rest() async {
+        guard active, !resting else { return }
+        resting = true
+        behind = true
+        probeOwed = probeTask != nil
+        let ending = [feedTask, probeTask]
+        generation &+= 1; feedTask = nil; probeTask = nil
+        for task in ending { task?.cancel() }
+        for task in ending { await task?.value }
+    }
+
+    /// The app is back: asks at once what changed meanwhile.
+    public func wake() {
+        guard active, resting else { return }
+        resting = false
+        restartFeed()
+        if probeOwed { probeUntilAnswered() }
+        probeOwed = false
+    }
+
     private func stopFeedIfUnobserved() {
         if subscribers.isEmpty && eventSubscribers.isEmpty {
             generation &+= 1; feedTask?.cancel(); feedTask = nil
         }
     }
 
+    /// Listening adds no view to the poll. Cutting it would drop the reads of what just changed, and
+    /// a screen that listens again on every answer would keep the poll asking without end.
+    private func startFeedIfStopped() {
+        if feedTask == nil { restartFeed() }
+    }
+
     private func restartFeed() {
         generation &+= 1; feedTask?.cancel(); feedTask = nil
         scheduleRecovery()
-        guard active, !openKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
+        guard active, !resting, !openKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
         guard case .known = offer else { return learnOffer() }
         probeTask?.cancel(); probeTask = nil
         let currentGeneration = generation
@@ -747,6 +788,7 @@ public actor FeedSession {
     /// With no view open there is no poll to notice that the Mac answers again, so what failed to
     /// open would wait for good: asks until it answers.
     private func probeUntilAnswered() {
+        guard !resting else { probeOwed = true; return }
         guard active, feedTask == nil, probeTask == nil else { return }
         probeTask = Task { [weak self] in
             var failures = 1
@@ -776,6 +818,7 @@ public actor FeedSession {
     }
 
     private func runFeed(generation current: UInt64) async {
+        defer { if generation == current { feedTask = nil } }
         var failures = 0
         while !Task.isCancelled, generation == current, !openKeys.isEmpty,
               (!subscribers.isEmpty || !eventSubscribers.isEmpty) {
@@ -824,7 +867,7 @@ public actor FeedSession {
                 } else if priorStatus != reply.status || priorEpoch != reply.dataEpoch {
                     publish(reset: false)
                 }
-                let missing = openKeys.filter { versions[$0] == nil }.sorted()
+                let missing = openKeys.filter { versions[$0] == nil && !unreadable.contains($0) }.sorted()
                 if !missing.isEmpty { try await refresh(missing, generation: current) }
                 guard !Task.isCancelled, generation == current else { return }
                 scheduleRecovery()
@@ -948,6 +991,18 @@ public actor FeedSession {
         let wasMissing = versions[key] == nil
         do { _ = try await load(key, known: versions[key], priority: .background) }
         catch FeedError.missingView { return }
+        catch is CancellationError where !Task.isCancelled {
+            // Its screen closed meanwhile: the others still have to be read.
+            return
+        } catch where FeedError.isUnreadable(error) {
+            guard generation == current, openKeys.contains(key) else { return }
+            unreadable.insert(key)
+            documents[key] = nil; versions[key] = nil
+            saved?.forget(key)
+            emit(.stale([key]))
+            publish(reset: false)
+            return
+        }
         guard !Task.isCancelled, generation == current, openKeys.contains(key) else { return }
         if wasMissing, documents[key] != nil { emit(.stale([key])) }
     }
@@ -1038,6 +1093,7 @@ public actor FeedSession {
         epochGeneration &+= 1
         restartRecovery()
         cursor = nil; feedOwnsCursor = false
+        unreadable.removeAll()
         versions.removeAll(); documents.removeAll(); embedded.removeAll()
         resetLoads()
         emit(.reset)
@@ -1054,6 +1110,7 @@ public actor FeedSession {
             task.cancel()
             offer = .unknown
         }
+        unreadable.removeAll()
         restartRecovery(); resetLoads(); restartFeed()
         guard active else { return }
         announceReconnection()

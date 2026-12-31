@@ -593,6 +593,8 @@ pub struct PeerLauncher {
     pub seen: Arc<Mutex<Seen>>,
     pub activity: Activity,
     pub hosts: Hosts,
+    /// How long, in real time, the provider's command line takes to answer nothing.
+    pub probe_takes: std::time::Duration,
 }
 
 /// The processes of every host a peer started, to end when the run that started them ends.
@@ -652,7 +654,7 @@ impl PeerLauncher {
 
     /// A peer whose hosts announce `capabilities` in their hello: what the provider's real host announces.
     pub fn declaring(capabilities: &'static [&'static str], transcripts: Vec<Transcript>) -> Self {
-        Self { notices: Mutex::default(), app_server: false, capabilities, transcripts: Mutex::new(transcripts.into()), ids: Arc::default(), seen: Arc::default(), activity: Activity::default(), hosts: Hosts::default() }
+        Self { notices: Mutex::default(), app_server: false, capabilities, transcripts: Mutex::new(transcripts.into()), ids: Arc::default(), seen: Arc::default(), activity: Activity::default(), hosts: Hosts::default(), probe_takes: std::time::Duration::ZERO }
     }
 }
 
@@ -675,6 +677,7 @@ impl HostLauncher for PeerLauncher {
     /// The provider's command line is a file that only stands where it would be: it runs nothing and
     /// answers no probe, as a file that cannot be executed fails to.
     fn run(&self, run: alondra_agent_runtime::owned_host::ProbeRun) -> std::io::Result<alondra_agent_runtime::owned_host::ProbeOutput> {
+        std::thread::sleep(self.probe_takes);
         Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("{} cannot be executed", run.command.get_program().to_string_lossy())))
     }
 

@@ -29,7 +29,7 @@ BETA_GROUP := Internal Pilot,Private Pilot
 APPLE_VERSION = $(shell sed -n 's/^ *version = "\(.*\)".*/\1/p' tools/shared.bzl)
 APPLE_BUILD = $(shell sed -n 's/^ *build_number = "\(.*\)".*/\1/p' tools/shared.bzl)
 
-.PHONY: agent-sdk tools beta beta-status ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
+.PHONY: agent-sdk tools beta beta-status ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals mac-checks
 
 build:
 	bazelisk build //crates/... //apple:AlondraMac
@@ -56,6 +56,13 @@ device-console: device
 
 test:
 	bazelisk test //crates/... --run_under=//tools:test_tmpdir
+
+# What only a Mac checks and no suite of the specs runs: both apps compile and every view and action
+# fits its CPU budget. Run it once before delivering a change to code. It compiles this repository's
+# Rust from scratch, as a release does, so every checkout takes what it compiles from the shared cache.
+mac-checks:
+	bazelisk test //apple:ios_app_build_test //apple:mac_app_build_test //crates/views:views_budget_test \
+		--//bazel/incremental=false --modify_execution_info='^(Rustc|RustcLink)$$=-no-cache'
 
 
 SNAPSHOT_TARGET := //apple/Testing/Snapshots:AlondraSnapshotTests
@@ -394,7 +401,7 @@ e2e-allow-always:
 	$(SDK_HOST_ENV) python3 tools/e2e_allow_always.py $(call exe,//crates/alondrad) $(call exe,//crates/alondra) \
 		$(call exe,//crates/relay:alondra-relay) $(call exe,//tools/sandbox:alondra-sandbox)
 
-# A turn that ends on a message to the orchestrator reads «Esperando al orquestador» in the real TUI
+# A turn that ends on a message to the orchestrator reads as Alondra preparing its next step in the real TUI
 # in tmux, with no card for the user (tools/e2e_turn_end_wait.py). E2E_CAPTURES=<dir> keeps each screen.
 e2e-turn-end-wait:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)

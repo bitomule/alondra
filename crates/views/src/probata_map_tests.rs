@@ -116,7 +116,7 @@ pub(super) fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
     let methods = |last: &str| Some(SpecContent::Text(format!("[method.unit]\nfar = 1\nshard = 1\nkeep = 2\nkeep = 3\nspeed = \"{last}\"\n")));
     let files: SpecFiles = [(PARTIAL_FILE.to_owned(), Some(SpecContent::Text("Feature: Partial refunds\n".into()))), (REMOVED_FILE.to_owned(), None), ("specs/probata.toml".to_owned(), methods("new"))].into();
     let before: SpecFiles = [(PARTIAL_FILE.to_owned(), None), (REMOVED_FILE.to_owned(), Some(SpecContent::Text(REMOVED_TEXT.into()))), ("specs/probata.toml".to_owned(), methods("old"))].into();
-    (files, SpecCheck { mode: specs::SpecMode::Committed, before, dirs: probata_dirs(), probata: map.map(Box::new), ..SpecCheck::default() })
+    (files, SpecCheck { mode: specs::SpecMode::Committed, before, dirs: probata_dirs(), probata: map.map(Into::into), ..SpecCheck::default() })
 }
 
 /// Task t-1, whose plan i-1 waits with the Probata reading of its proposal.
@@ -140,8 +140,8 @@ pub(super) fn delivered_with(delivered: Option<ProbataMap>) -> DomainState {
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     let approved = task.specs.approved.as_mut().unwrap();
     approved.dirs = probata_dirs();
-    approved.probata = Some(Box::new(map()));
-    task.validation.delivered[0].probata = delivered.map(Box::new);
+    approved.probata = Some(map().into());
+    task.validation.delivered[0].probata = delivered.map(Into::into);
     state
 }
 
@@ -816,7 +816,7 @@ fn deciding(lang: Lang) -> DomainState {
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.proposed_decisions.push(ProposedDecision {
         id: "never-exceeds".into(), title: "A refund never exceeds what is left".into(), card: "i-2".into(),
         files: [("specs/billing/adr/never-exceeds.md".to_owned(), Some(SpecContent::Text("An order **never** pays back more than it took.\n".into())))].into(), before: Default::default(),
-        dirs: probata_dirs(), mode: specs::SpecMode::Committed, summary: Some(summary(lang)), probata: Some(Box::new(map_of(unchanged))), probata_joined: None,
+        dirs: probata_dirs(), mode: specs::SpecMode::Committed, summary: Some(summary(lang)), probata: Some(map_of(unchanged).into()), probata_joined: None,
     });
     asking(&mut state, SpecCard::Decision { task: "t-1".into(), id: "never-exceeds".into() });
     state
@@ -931,4 +931,23 @@ fn without_a_change_of_dependencies_the_map_has_no_dependency_diagram() {
     assert!(map.nodes.iter().all(|node| dependency_diagram(&map, &node.id).is_none()));
     let billing = node(&map, "component:billing");
     assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Facts { items } if items[0].value == "ledger")));
+}
+
+// spec: daemon-memory/spec-maps/a-map-saved-by-an-earlier-version-draws-the-same
+#[test]
+fn a_map_saved_by_an_earlier_version_draws_the_same() {
+    for (state, card, read) in [(waiting(), "card:i-1", map()), (delivered_state("passed"), "card:i-3", map())] {
+        let task = &state.tasks[&"t-1".into()];
+        let (specs, validation) = (serde_json::to_value(&task.specs).unwrap(), serde_json::to_value(&task.validation).unwrap());
+        // Earlier versions saved the map itself, as an object.
+        let saved = specs["draft"]["check"]["probata"].as_object().or_else(|| specs["approved"]["probata"].as_object()).expect("a map saved as an object");
+        assert_eq!(saved.keys().collect::<Vec<_>>(), serde_json::to_value(&read).unwrap().as_object().unwrap().keys().collect::<Vec<_>>());
+        let mut opened = state.clone();
+        let task = opened.tasks.get_mut(&"t-1".into()).unwrap();
+        task.specs = serde_json::from_value(specs).unwrap();
+        task.validation = serde_json::from_value(validation).unwrap();
+        let map = drawn(&opened, Lang::En, card);
+        assert_eq!(map, drawn(&state, Lang::En, card));
+        node(&map, &format!("scenario:{AT_ONCE}"));
+    }
 }

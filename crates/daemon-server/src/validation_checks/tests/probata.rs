@@ -61,7 +61,7 @@ fn at_c1(found: ProbataReading) -> (Repo, String) {
 }
 
 fn ready(repo: &Repo, state: &DomainState) -> Result<(String, Vec<alondra_domain_model::ValidationItem>), DomainError> {
-    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
     stamp_with(repo, &CommitReadings::default(), state, &mut command, &Tips::new())?;
     let Command::ReadyForValidation { head, mut items, .. } = command else { unreachable!() };
     items.sort_by(|a, b| a.subject.cmp(&b.subject));
@@ -83,7 +83,7 @@ fn round_at(head: &str, found: &ProbataReading, pending: &[&str]) -> DomainState
     }
     let items = listed.into_iter().map(|item| RoundItem { state: if pending.contains(&item.subject.as_str()) { ValidationState::Running } else { ValidationState::Met },
         subject: item.subject, kind: item.kind, inputs: item.inputs, reason: None, rejected: false }).collect();
-    task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), pr: None, items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
+    task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), pr: None, items, own_decisions: None, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
     state_with(task)
 }
 
@@ -302,7 +302,7 @@ fn decided(decision: DecisionFields, option: &str) -> DomainState {
 fn an_accepted_decision_joins_the_map_the_task_keeps() {
     let accepted = decided(deciding("billing/refund-what-is-left", &[]), alondra_domain_model::spec_card::APPROVE);
     let approved = accepted.tasks[&TaskId::from(TASK)].specs.approved.as_ref().unwrap();
-    let kept = &approved.probata.as_ref().expect("the task keeps Probata's reading").views;
+    let kept = &approved.probata.as_ref().expect("the task keeps Probata's reading").read().views;
     assert_eq!((&kept["proposed"], &kept["base"]), (&serde_json::json!([RECORD]), &serde_json::json!(sha('0'))));
 }
 

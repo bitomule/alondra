@@ -19,7 +19,7 @@ make tui-sandbox SESSION=review    # a seeded one-Mac sandbox with its TUI in tm
 make tui-sandbox-stop SESSION=review  # end that tmux session and remove its sandbox
 make e2e-doc-review                # a document reviewed in the real TUI (tmux): the node gets the comments
 make e2e-doc-links                 # a README with HTML in the real TUI (tmux): v opens its links and images
-make e2e-turn-end-wait             # a turn that ends on a message to the orchestrator waits for it, in the real TUI (tmux)
+make e2e-turn-end-wait             # a turn that ends on a message to the orchestrator puts no card for the user, in the real TUI (tmux)
 make e2e-turn-end-wait TO_USER=1   # the same with a question to the user: no card says the task stopped
 bazelisk run //tests/sandbox:doc_review  # the same, opt-in through Bazel
 ```
@@ -161,7 +161,7 @@ that its working task has a native session and positive simulated tokens recorde
   - R1: a task reopened with every slot taken waits in the queue saying why, then starts with a new node.
 - `accounts` (after `local`, over the direct listener), with the default account and Trabajo, added
   through `PUT /settings/accounts`:
-  - A1: a new task starts on the account with the most margin: Trabajo at 10 % of its week, then
+  - A1: a new task starts on the account whose quota would be lost first: Trabajo at 10 % of its week, then
     the default once Claude reports Trabajo at 90 %.
   - A2: the default account's turn is refused for its usage limit: its task waits on its card, the
     Mac does not wait, and a new task starts on Trabajo.

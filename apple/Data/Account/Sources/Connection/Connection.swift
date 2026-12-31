@@ -36,6 +36,8 @@ public actor Connection {
     /// The paired Mac's ID; nil for the Mac this app runs on.
     public nonisolated let macID: String?
     private var active = true
+    /// Whether the app is in the foreground: it may come back while it is still leaving.
+    private var live = false
     /// What was measured, written in order apart from the requests, and all of it before the connection ends.
     private let measured: AsyncStream<ConnectionMeasurement>.Continuation
     private let keepingMeasurements: Task<Void, Never>
@@ -43,11 +45,13 @@ public actor Connection {
     /// A Mac paired on the local network talks only directly. One paired with an account is
     /// reached over its iroh endpoint (with `irohDialer`), and directly only once Local Network
     /// access is allowed. `savedScreens` is where a device that keeps its last screens has them.
+    /// Without `opensAtOnce` it connects only for each request, until `goLive()`.
     public init(approved: ApprovedServicePairing, auth: AuthSession, storageDirectory: URL? = nil,
                 measurements: ConnectionMeasurements? = nil,
                 localNetworkAllowed: @escaping @Sendable () -> Bool = { LocalNetworkAccess.standard.allowed },
                 irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)? = nil,
-                accountTransport: (any HTTPTransport)? = nil, savedScreens: URL? = nil) async throws {
+                accountTransport: (any HTTPTransport)? = nil, savedScreens: URL? = nil,
+                opensAtOnce: Bool = true, stayAwake: @escaping IrohCarrier.StayAwake = { {} }) async throws {
         let signing = try P256.Signing.PrivateKey(rawRepresentation: approved.signingPrivateKey)
         let agreement = try P256.KeyAgreement.PrivateKey(rawRepresentation: approved.agreementPrivateKey)
         let macSigning = try approved.macSigningPublicKey()
@@ -87,7 +91,7 @@ public actor Connection {
                 }, prepare: { mac in
                     try await account.bindIrohNode(identity)
                     route.admitted(by: mac.relay)
-                })
+                }, stayAwake: stayAwake)
             iroh = RoutedSession.Iroh(session: DirectSession(macID: approved.macID, deviceID: approved.deviceID,
                 signing: signing, agreement: agreement, macSigning: macSigning, macAgreement: macAgreement,
                 iroh: carrier, journal: journal), carrier: carrier)
@@ -104,7 +108,7 @@ public actor Connection {
         if let carrier = iroh?.carrier {
             await follow(carrier)
             // Open the live connection before the first request; the background closes it.
-            await carrier.start()
+            if opensAtOnce { await carrier.start() }
         }
     }
 
@@ -177,16 +181,28 @@ public actor Connection {
     /// The app came to the foreground: open the live connection to this Mac.
     public func goLive() async {
         guard active else { return }
+        live = true
         await (operations as? RoutedSession)?.goLive()
+        if live { await viewsFeed.wake() }
         accountCheckTask?.cancel()
         accountCheckTask = Task { [weak self] in _ = await self?.accountRemoved() }
     }
 
     /// The app went to the background: close the live connection; push still reaches this device.
-    public func goIdle() async {
+    /// `pausingUpdates` also stops asking what changed: that question is always waiting for its
+    /// answer, and a connection in use is not closed.
+    public func goIdle(pausingUpdates: Bool) async {
+        live = false
         viewsFeed.openings.left()
         accountCheckTask?.cancel()
+        if pausingUpdates { await viewsFeed.rest() }
+        guard !live else { return }
         await (operations as? RoutedSession)?.goIdle()
+    }
+
+    /// Returns once the connection left in the background is closed, or the app is back.
+    public func untilReleased() async {
+        await (operations as? RoutedSession)?.untilReleased()
     }
 
     /// An address Bonjour found for this Mac on the current network: a hint, never saved as is.

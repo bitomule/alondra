@@ -76,6 +76,8 @@ pub mod requested_changes;
 mod spec_parts;
 pub mod spec_card;
 pub mod spec_summary;
+pub mod own_decisions;
+pub use own_decisions::OwnDecision;
 #[cfg(test)]
 mod spec_summary_tests;
 pub mod validation;
@@ -90,7 +92,7 @@ mod system_card;
 pub use attention::*;
 pub use specs::{KeptImages, NoImages, SpecContent, StoredImage, AmendmentState, ApprovedSpecs, DecisionAnswer, DecisionFields, DecisionVerdict, ProposedDecision, SpecAmendment, SpecCheck, SpecDirs, SpecDraft, SpecFile, SpecFileKind, SpecFiles, SpecLevel, SpecMode, SpecProblem, TaskSpecs, EditReading, EditedFile, SavedSpecFile, SpecEditBlock, UserChange, UserSpecEdit};
 pub use requested_changes::{RequestedChange, RequestedChanges};
-pub use probata_map::{probata_name, ProbataAsset, ProbataFile, ProbataImpact, ProbataMap, ReopenedCheck, ReopenedJudgment};
+pub use probata_map::{probata_name, KeptMap, ProbataAsset, ProbataFile, ProbataImpact, ProbataMap, ReopenedCheck, ReopenedJudgment};
 pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, RepeatedFailure, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict};
 pub use host_outcome::*;
 pub use merge_lapse::MergeLapse;

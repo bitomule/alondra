@@ -46,8 +46,8 @@ fn failed(ran: Ran) -> FailedTest {
 
 fn state(project: &Project) -> (ProbataState, Option<bool>) {
     let reading = crate::probata_reading::read(&project.root, &project.head(), None).expect("the commit is read");
-    let check = reading.checks.into_iter().find(|check| check.subject == CHECK).expect("the check is listed");
-    (check.state, check.shared)
+    let check = reading.checks.iter().find(|check| check.subject == CHECK).expect("the check is listed");
+    (check.state.clone(), check.shared)
 }
 
 fn origin(project: &Project, pattern: &str) -> String {

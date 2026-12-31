@@ -3,13 +3,14 @@
 //! Alondra recorded and the ones an agent made on its own, found by the task's folder name or by
 //! the head branch of one of its pull requests. One with nothing unsaved goes, unasked. One with
 //! unsaved work is never touched without the user's word: one card per task asks about them all,
-//! and Alondra keeps no copy. Each start of the daemon releases what earlier ends left behind.
+//! and Alondra keeps no copy. Each start of the daemon releases what earlier ends left behind. A
+//! worktree outside Alondra's folders is the user's own unless an agent made it for a task.
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use alondra_domain_model::discard_worktrees::{CancelledWorktree, DISCARD_WORKTREES_PREFIX, DiscardWorktrees, Holding, ORPHAN_PREFIX};
 use alondra_domain_model::{
-    Author, Command, DomainState, InteractionId, InteractionPayload, NodeEnd, Scope, SystemCard, Task, TaskId, WorktreeEnd,
+    Author, Command, DomainState, InteractionId, InteractionPayload, NodeEnd, Scope, SystemCard, Task, TaskId, WorktreeEnd, WorktreeOrigin,
 };
 use alondra_view_model::Lang;
 use anyhow::{Result, anyhow};
@@ -121,21 +122,52 @@ fn kept_by_leaving(task: &Task, end: Option<WorktreeEnd>) -> bool {
     end == Some(WorktreeEnd::KeptByUser) && task.wrap_up.node == Some(NodeEnd::KeptByUser)
 }
 
+/// Whether an agent made the worktree at `path`, wherever it is: a task recorded it as made by its
+/// agent or a subagent, and git made it while that task was open. The record alone is no proof: an
+/// agent can also enter a worktree the user already had.
+fn made_by_an_agent(domain: &dyn Runtime, state: &DomainState, path: &str) -> Result<bool> {
+    let mut recorded = state.tasks.values()
+        .filter(|task| task.worktrees.get(path).is_some_and(|worktree| matches!(worktree.origin, WorktreeOrigin::Entered | WorktreeOrigin::Subagent)))
+        .peekable();
+    if recorded.peek().is_none() {
+        return Ok(false);
+    }
+    let Some(made) = domain.ports().worktrees().made_at(Path::new(path)) else { return Ok(false) };
+    for task in recorded {
+        let steps = domain.store().lock_or_exit("the domain store").task_history(&task.id)?;
+        let created = steps.first().is_some_and(|step| step.at <= made);
+        let ended = steps.iter().rev().take_while(|step| matches!(step.state.as_str(), "done" | "cancelled")).last();
+        if created && (!task.state.terminal() || ended.is_some_and(|step| made <= step.at)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn left_locked(task: &Task, path: &str) -> bool {
     task.worktrees.get(path).is_some_and(|worktree| worktree.end == Some(WorktreeEnd::LeftLocked))
 }
 
-/// What `task` still has to release: its records that did not end or were left locked, its launch
-/// folder, and the worktrees of `listing` that are its own. What the node gave up before another
-/// program locked the folder says nothing of what the folder holds once that lock is gone.
+/// What `task` still has to release: its records that did not end or were left locked, the ones
+/// recorded as the user's own that an agent made, its launch folder, and the worktrees of `listing`
+/// that are its own. What the node gave up says nothing of what a folder left at an earlier end
+/// holds now.
 fn candidates(domain: &dyn Runtime, state: &DomainState, task: &Task, listing: &Listing) -> Result<Vec<(String, Source)>> {
     let asked = asked_paths(state);
     let kept = kept_by_user(state);
+    let chosen = kept_as(state, &[WorktreeEnd::KeptByUser]);
+    let mut agents = HashSet::new();
+    for (path, _) in task.worktrees.iter().filter(|(_, worktree)| worktree.end == Some(WorktreeEnd::UsersOwn)) {
+        if !asked.contains(path) && !chosen.contains(path.as_str()) && made_by_an_agent(domain, state, path)? {
+            agents.insert(path.as_str());
+        }
+    }
     let mut paths: Vec<(String, Source)> = task.worktrees.iter()
         .filter(|(path, worktree)| matches!(worktree.end, None | Some(WorktreeEnd::ReleasedWhileIdle))
+            || agents.contains(path.as_str())
             || (left_locked(task, path) && !kept.contains(path.as_str()))
             || (kept_by_leaving(task, worktree.end) && !asked.contains(path.as_str())))
-        .map(|(path, worktree)| (path.clone(), Source::Recorded { give_up: worktree.discard && !left_locked(task, path) }))
+        .map(|(path, worktree)| (path.clone(), Source::Recorded { give_up: worktree.discard && !left_locked(task, path) && !agents.contains(path.as_str()) }))
         .collect();
     let mut seen: HashSet<PathBuf> = task.worktrees.keys().map(|path| canonical(Path::new(path))).collect();
     for (path, source) in found(domain, state, task, listing)?.into_iter().map(|path| (path, Source::Found))
@@ -182,8 +214,9 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
         return Ok(if recorded && !reopened { Released::Ended(WorktreeEnd::LeftLocked) } else { Released::Left });
     }
     let give_up = source == Source::Recorded { give_up: true };
+    let agents = made_by_an_agent(domain, &domain.state(), path)?;
     if !give_up && worktrees.exists(dir) && !worktrees.is_empty_shell(dir) {
-        let alondras = source == Source::Found
+        let alondras = source == Source::Found || agents
             || worktrees.uncommitted_files_of_alondras_worktree(dir).await.map_err(|why| anyhow!(why))?.is_some();
         if !alondras {
             return Ok(if source == Source::Launched { Released::Left } else { Released::Ended(WorktreeEnd::UsersOwn) });
@@ -199,12 +232,15 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
     if must_be_over && crate::task_worktrees::in_use(domain, &state, &task.id, path) {
         return Ok(Released::Left);
     }
-    let removed = match source {
+    let mut removed = match source {
         Source::Found => worktrees.remove_linked(dir).await,
         _ if left_locked(task, path) => worktrees.discard_worktree(dir, true).await,
         _ if task.cancelled() => worktrees.discard_worktree(dir, state.open_prs(task).next().is_some()).await,
         _ => worktrees.release_finished_worktree(dir, None, true, state.merged_pr(task).is_some()).await,
     };
+    if agents && matches!(removed, Ok(TaskWorktree::NotAlondras)) {
+        removed = worktrees.remove_linked(dir).await;
+    }
     match removed.map_err(|why| anyhow!("the worktree {path} could not be released: {why}"))? {
         TaskWorktree::Removed { freed } => {
             log!("deleting the worktree {path} of {} freed {}", task.id, alondra_core::machine_incident::bytes_text(freed, Lang::En));
@@ -670,9 +706,14 @@ async fn release_archived(domain: &dyn Runtime) {
 
 /// The folders some task's record says the user keeps: never swept, whichever task left them.
 fn kept_by_user(state: &DomainState) -> HashSet<&str> {
+    kept_as(state, &[WorktreeEnd::KeptByUser, WorktreeEnd::UsersOwn])
+}
+
+/// The folders some task's record gives one of `ends`, but for the ones kept only because a session was left open.
+fn kept_as<'a>(state: &'a DomainState, ends: &[WorktreeEnd]) -> HashSet<&'a str> {
     state.tasks.values()
         .flat_map(|task| task.worktrees.iter().filter(|(_, worktree)| !kept_by_leaving(task, worktree.end)))
-        .filter(|(_, worktree)| matches!(worktree.end, Some(WorktreeEnd::KeptByUser | WorktreeEnd::UsersOwn)))
+        .filter(|(_, worktree)| worktree.end.is_some_and(|end| ends.contains(&end)))
         .map(|(path, _)| path.as_str())
         .collect()
 }

@@ -130,10 +130,13 @@ class Node:
         except FileNotFoundError:
             return []
 
-    def call(self, *calls):
+    def call(self, *calls, stays=False):
         steps = [{"do": "call", "tool": tool, "arguments": arguments} for tool, arguments in calls]
+        if stays:
+            # A node that only waits for its card is closed, and this test still has to tell it what to call.
+            steps.append({"do": "speak", "said": "Waiting for the review", "behind": "sleep 600"})
         lines = [line for line in self.tool("fake", "node", self.task, "call", "--step", json.dumps(steps)).splitlines() if line.strip()]
-        assert len(lines) == len(calls) and all(line.startswith("ok ") for line in lines), "\n".join(lines)
+        assert len(lines) == len(steps) and all(line.startswith("ok ") for line in lines), "\n".join(lines)
 
     def document(self, revision, text, first=False):
         name = f"e2e-review-{self.short}-{revision}.md"
@@ -173,7 +176,12 @@ class Node:
 
 
 def comment_two_blocks(tui, first="Migrate the store in one go"):
-    """Opens the selected card's document and comments its two paragraphs."""
+    """Opens the document the selected card links and comments its two paragraphs."""
+    tui.send("k")  # a sent card leaves the selection below the one that arrives after it
+    tui.send("f")
+    tui.expect("1 elige")
+    tui.send("1")
+    tui.expect("Revisión")
     tui.send("Enter")
     tui.expect(first)
     for paragraph, comment in ((first, "Split this step in two"), ("Remove the old endpoint", "Keep the old endpoint a release longer")):
@@ -236,7 +244,7 @@ def main():
         print("ok: comments sent from the TUI reach the node and the TUI says they were sent", file=sys.stderr, flush=True)
 
         # 2. While the user writes the send, the node asks again about a newer revision.
-        node.call(*node.ask("review-2", "design-r1", "Review the migration design again"))
+        node.call(*node.ask("review-2", "design-r1", "Review the migration design again"), stays=True)
         tui.expect("Review the migration design again")
         comment_two_blocks(tui)
         tui.send("s")
@@ -253,16 +261,16 @@ def main():
         node.told(*comments)
         print("ok: when the node moves to a newer revision mid-send, the TUI offers the new one and the comments arrive", file=sys.stderr, flush=True)
 
-        # 3. The card is replaced before the user sends: the comments go to the node as a message.
-        node.call(*node.ask("review-4", "design-r2", "Review the migration design once more"))
+        # 3. The node withdraws the card before the user sends: the comments go to the node as a message.
+        node.call(*node.ask("review-4", "design-r2", "Review the migration design once more"), stays=True)
         tui.expect("Review the migration design once more")
         comment_two_blocks(tui, "Migrate the store in two steps")
-        node.call(*node.ask("review-5", "design-r2", "Review the final migration design", replaces="review-4"))
+        node.call(("withdraw", {"interaction_id": "review-4"}))
         tui.expect("s: enviar tus comentarios a")
         tui.capture("card-gone")
         tui.send("s")
         sent(tui, "sent-to-node")
-        node.told("Mis comentarios sobre «Review the migration design once more», sobre la versión que estaba leyendo", "Migrate the store in two steps", *comments[1:])
+        node.told("Mis comentarios sobre «Migration design», sobre la versión que estaba leyendo", "Migrate the store in two steps", *comments[1:])
         print("ok: comments on a card that went away are sent to its node, never lost", file=sys.stderr, flush=True)
         if os.environ.get("E2E_CAPTURES"):
             print(f"TUI captures in {captures}", file=sys.stderr, flush=True)

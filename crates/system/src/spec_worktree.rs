@@ -114,6 +114,15 @@ pub struct Commit {
     read: Mutex<Reads>,
 }
 
+// What is kept of the commits read fits in 64 MB, shared out between the four kinds of it.
+pub(crate) const KEPT_READING_BYTES: usize = 40 * 1024 * 1024;
+const KEPT_BYTES: usize = 8 * 1024 * 1024;
+const KEPT_TREE_BYTES: usize = 8 * 1024 * 1024;
+const KEPT_DIGEST_BYTES: usize = 4 * 1024 * 1024;
+
+/// What a map adds to the texts of each of its entries.
+const ENTRY_BYTES: usize = 100;
+
 /// The regular files of a commit, in path order, and the object that holds each.
 struct Tree {
     paths: Vec<String>,
@@ -139,11 +148,17 @@ impl Tree {
         let mut trees = TREES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if kept(&trees).is_none() {
             trees.push_back((key, tree.clone()));
-            while trees.len() > KEPT_TREES {
-                trees.pop_front();
+            let mut held: usize = trees.iter().map(|(_, tree)| tree.weight()).sum();
+            while trees.len() > KEPT_TREES || held > KEPT_TREE_BYTES {
+                let Some((_, gone)) = trees.pop_front() else { break };
+                held -= gone.weight();
             }
         }
         Ok(tree)
+    }
+
+    fn weight(&self) -> usize {
+        self.blobs.iter().map(|(path, object)| 2 * path.len() + object.len() + 2 * ENTRY_BYTES).sum()
     }
 
     fn listed(root: &Path, commit: &str) -> Result<Self, String> {
@@ -163,9 +178,6 @@ impl Tree {
         Ok(Self { paths, blobs })
     }
 }
-
-/// The most bytes of file contents kept for every commit read so far; past it the kept ones go.
-const KEPT_BYTES: usize = 64 * 1024 * 1024;
 
 /// The largest file kept: a bigger one is read again when it is needed again.
 const KEPT_FILE_BYTES: usize = 1024 * 1024;
@@ -189,19 +201,17 @@ fn keep(object: &str, bytes: &[u8]) {
         return;
     }
     let mut kept = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if kept.bytes + bytes.len() > KEPT_BYTES {
+    let weight = bytes.len() + object.len() + ENTRY_BYTES;
+    if kept.bytes + weight > KEPT_BYTES {
         kept.files.clear();
         kept.bytes = 0;
     }
     if kept.files.insert(object.to_owned(), bytes.to_vec()).is_none() {
-        kept.bytes += bytes.len();
+        kept.bytes += weight;
     }
 }
 
-/// The most SHA-256 hashes kept for objects already hashed; past it the kept ones go.
-const KEPT_DIGESTS: usize = 100_000;
-
-/// The SHA-256 of each object hashed so far. An object's name is its content's hash, so the hash
+/// The SHA-256 of each object hashed so far, until they pass their share and all go. An object's name is its content's hash, so the hash
 /// of its content never changes and is never asked of git again, while the content is not kept.
 static DIGESTS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
@@ -211,7 +221,7 @@ fn digested(object: &str) -> Option<String> {
 
 fn remember(object: &str, digest: &str) {
     let mut digests = DIGESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if digests.len() >= KEPT_DIGESTS {
+    if digests.len() * (object.len() + digest.len() + ENTRY_BYTES) >= KEPT_DIGEST_BYTES {
         digests.clear();
     }
     digests.insert(object.to_owned(), digest.to_owned());
@@ -546,8 +556,13 @@ impl SpecWorktrees for GitSpecWorktrees {
         });
     }
 
-    fn probata(&self, root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+    fn probata(&self, root: &Path, commit: &str, base: Option<&str>) -> Result<Arc<ProbataReading>, ProbataUnread> {
         crate::probata_reading::read(root, commit, base)
+    }
+
+    fn fetched_tip(&self, root: &Path, branch: &str) -> Result<String, String> {
+        git(root, &["fetch", "--quiet", "--no-tags", "origin", &format!("+refs/heads/{branch}:refs/remotes/origin/{branch}")])?;
+        resolved(root, &format!("refs/remotes/origin/{branch}"))
     }
 
     fn probata_changes(&self, root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, ProbataUnread> {

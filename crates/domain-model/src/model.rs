@@ -421,7 +421,8 @@ pub enum WorktreeEnd {
     Removed,
     /// The user chose to keep the task's node, and with it what the node has on disk.
     KeptByUser,
-    /// It is a folder of the user's that the node was launched in, which Alondra never deletes.
+    /// It is a folder of the user's: nothing shows that Alondra or an agent made it, so it stays. A
+    /// later release that can show it gives it another end.
     UsersOwn,
     /// Another task that has not ended works in it now, and it ends with that task.
     HandedOver,
@@ -1271,6 +1272,10 @@ pub struct CardSpec {
     /// stored before summaries, or sent by tools older than them, have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<Box<crate::spec_summary::SpecSummary>>,
+    /// What the agent says it decided without asking: empty when it says nothing was, absent when
+    /// it did not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_decisions: Option<Vec<crate::OwnDecision>>,
 }
 /// A place that holds one open card at a time: a new card in it replaces the open one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1375,6 +1380,7 @@ impl CardSpec {
             system: None,
             language: None,
             summary: None,
+            own_decisions: None,
         }
     }
     pub fn needing(mut self, need: impl Into<String>) -> Self {
