@@ -111,6 +111,23 @@ fn a_task_waits_when_a_link_of_its_checkout_leads_to_a_low_volume() {
         "It waits in the queue, 1 of 1: the disk “Build” has no room for one more build (32 MB free of 5.0 GB needed, reached through /code/app/.bazel-links/bazel-out). Alondra starts it by itself when its turn comes; you do not need to launch it again.");
 }
 
+// spec: disk-gate/build-volumes/a-task-waits-when-a-link-of-another-open-worktree-leads-to-a-low-volume
+#[test]
+fn a_task_waits_when_a_link_of_another_open_tasks_worktree_leads_to_a_low_volume() {
+    for link in ["bazel-out", ".bazel-links/bazel-out"] {
+        let (home, domain, disks) = world();
+        let worktree = home.path().join("other");
+        std::fs::create_dir_all(worktree.join(".git")).unwrap();
+        let worktree = worktree.canonicalize().unwrap();
+        let via = worktree.join(link);
+        disks.link(&via, "/Volumes/Build/output");
+        echo(&domain, "/code/app");
+        create(&domain, "other", "app", "/code/app");
+        run(&domain, Actor::System, Command::RecordTaskWorktree { task_id: "other".into(), path: worktree.to_string_lossy().into_owned(), origin: WorktreeOrigin::Task, branch: None });
+        assert_eq!(ask(&domain, "echo", SAMPLE), Err(build_disk_hold(32 * MB, &via.to_string_lossy())), "{link}");
+    }
+}
+
 // spec: disk-gate/build-volumes/other-projects-go-ahead
 #[test]
 fn a_task_that_does_not_write_to_the_low_volume_goes_ahead_of_the_one_that_does() {
@@ -162,6 +179,25 @@ fn a_volume_that_was_low_needs_margin_to_count_as_having_room() {
     disks.set_volume(BUILD, space(7 * GB));
     read_the_mac(&domain, 3 * SAMPLE);
     assert_eq!(ask(&domain, "echo", 3 * SAMPLE), Ok(()));
+}
+
+// spec: disk-gate/build-volumes/a-volume-with-little-free-right-now-is-low-even-if-macos-can-free-more
+#[test]
+fn a_volume_with_little_free_right_now_is_low_even_if_macos_can_free_more() {
+    for (was_low, free, starts) in [(false, 1_900 * MB, false), (false, 2 * GB, true), (true, 2_900 * MB, false), (true, 3 * GB, true)] {
+        let (_home, domain, disks) = world();
+        echo(&domain, "/Volumes/Build/app");
+        if was_low {
+            assert!(ask(&domain, "echo", SAMPLE).is_err());
+        }
+        disks.set_volume(BUILD, Space { free, purgeable: 14 * GB, total: 1_000 * GB });
+        read_the_mac(&domain, 2 * SAMPLE);
+        let asked = ask(&domain, "echo", 2 * SAMPLE);
+        match starts {
+            true => assert_eq!(asked, Ok(()), "was low {was_low}, {free} free"),
+            false => assert!(matches!(asked, Err(Hold::BuildDisk { .. })), "was low {was_low}, {free} free: {asked:?}"),
+        }
+    }
 }
 
 // spec: disk-gate/build-volumes/unreadable-volume-never-holds

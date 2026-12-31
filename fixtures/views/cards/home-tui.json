@@ -4,10 +4,10 @@
   "view": "home",
   "key": "home",
   "client": "tui",
-  "version": "vdb78aeb0958c9026",
+  "version": "v3dbfe5bf08cf952a",
   "cursor": "cursor-1",
   "status": {
-    "version": "vc639bc370a5a1eed",
+    "version": "v9df27bb1f834d4a6",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -29,7 +29,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

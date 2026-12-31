@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-tasks-r-sync-1",
   "client": "tui",
-  "version": "vf543a32dc8b632d3",
+  "version": "v6f6d78df54287189",
   "cursor": "cursor-1",
   "title": "He creado 3 tareas",
   "status": {
-    "version": "v59f08d1ccce35912",
+    "version": "v9df005c42ebcbd98",
     "summary": "3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -24,7 +24,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 0,
+    "badge": 3,
     "counts": [
       {
         "id": "inbox",

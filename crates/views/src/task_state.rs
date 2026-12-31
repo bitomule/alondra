@@ -530,7 +530,7 @@ fn slot_fact<'a>(task: &Task, context: &'a RenderContext<'_>) -> (String, Option
     let refusal = context.live.launch_refusals.get(&task.id.0).map(|refusal| match (refusal.reason.as_str(), refusal.detail.as_deref()) {
         ("workspace_untrusted", _) => t!(lang, "Claude Code doesn't trust its folder", "Claude Code no confía en su carpeta").into(),
         ("usage_exhausted", _) if context.live.waits_for_room => no_usage_left(lang).into(),
-        ("usage_exhausted", _) if context.live.waits_for_session => t!(lang, "Waiting for a provider session", "Esperando una sesión de proveedor").into(),
+        ("usage_exhausted", _) if context.live.waits_for_session => no_account_available(lang).into(),
         ("usage_exhausted", _) => t!(lang, "Usage limit reached", "Límite de uso alcanzado").into(),
         ("worktrees_unavailable", _) => t!(lang, "Worktree folder unavailable", "Carpeta de worktrees no disponible").into(),
         ("disk_low", _) => t!(lang, "The disk is nearly full", "El disco está casi lleno").into(),
@@ -559,8 +559,7 @@ fn slot_fact<'a>(task: &Task, context: &'a RenderContext<'_>) -> (String, Option
     }
     let fact = match context.live.start_waits.get(&task.id.0) {
         Some(_) if context.live.waits_for_room => no_usage_left(lang),
-        Some(_) if context.live.waits_for_session => t!(lang, "Waiting for a provider session · starts once an account has one",
-            "Esperando una sesión de proveedor · arranca cuando una cuenta la tenga"),
+        Some(_) if context.live.waits_for_session => no_account_available(lang),
         Some(_) if context.live.usage_exhausted.is_some() => t!(lang, "Usage limit reached · starts when it is back",
             "Límite de uso alcanzado · arranca cuando vuelva"),
         Some(_) => t!(lang, "Starts when there is room", "Arranca cuando haya sitio"),
@@ -571,6 +570,10 @@ fn slot_fact<'a>(task: &Task, context: &'a RenderContext<'_>) -> (String, Option
 
 fn no_usage_left(lang: super::Lang) -> &'static str {
     t!(lang, "No usage left · starts once an account has room", "Sin margen de uso · arranca cuando una cuenta tenga margen")
+}
+
+fn no_account_available(lang: super::Lang) -> &'static str {
+    t!(lang, "No provider account is available · check Accounts", "No hay ninguna cuenta de proveedor disponible · revisa Cuentas")
 }
 
 /// «2nd of 3»: the place of a task in the gate's queue.

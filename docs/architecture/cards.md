@@ -19,7 +19,8 @@ the error: the card type, the rule it broke and the field.
 - **Kind**: the `CardKind` it may carry.
 - **Reader can**: `decision` means it offers at least one action that changes something (an option,
   accepting the result); opening a link never counts. `read` means it is only read: it never
-  blocks, is listed apart from what waits for the user and never counts on the app's icon.
+  blocks, and the terminal lists it apart from what waits for the user; the iPhone counts it on the
+  app's icon, its tab and the Live Activity like any other card.
   `either` is decided by its payload. Alondra's own problems that ask for something done outside
   Alondra (close a PR on GitHub, fix the `gh` login) and withdraw themselves once they see it done
   carry a cause and no option.

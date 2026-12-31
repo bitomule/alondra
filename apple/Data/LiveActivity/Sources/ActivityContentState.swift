@@ -1,25 +1,23 @@
 import AlondraTransport
 import Foundation
 
-/// The three numbers the Live Activity shows, for one Mac or summed over all of them.
+/// The two numbers the Live Activity shows, for one Mac or summed over all of them.
 public struct ActivityCounts: Codable, Hashable, Sendable {
-    /// Cards in Waiting for You, the number on the app icon.
+    /// Every card in Waiting for You, the number on the app icon.
     public var inbox: Int
-    /// Tasks waiting for an answer from you.
-    public var waiting: Int
     /// Tasks whose node is working.
     public var working: Int
 
-    public init(inbox: Int, waiting: Int, working: Int) {
-        self.inbox = inbox; self.waiting = waiting; self.working = working
+    public init(inbox: Int, working: Int) {
+        self.inbox = inbox; self.working = working
     }
 
-    public static let zero = ActivityCounts(inbox: 0, waiting: 0, working: 0)
+    public static let zero = ActivityCounts(inbox: 0, working: 0)
 
     public var isZero: Bool { self == .zero }
 
     public static func + (lhs: Self, rhs: Self) -> Self {
-        ActivityCounts(inbox: lhs.inbox + rhs.inbox, waiting: lhs.waiting + rhs.waiting, working: lhs.working + rhs.working)
+        ActivityCounts(inbox: lhs.inbox + rhs.inbox, working: lhs.working + rhs.working)
     }
 }
 

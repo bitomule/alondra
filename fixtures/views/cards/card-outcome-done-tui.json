@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "tui",
-  "version": "v4e9ac71fd4e30f94",
+  "version": "v89b46a21e1d7ad39",
   "cursor": "cursor-1",
   "title": "Done in part: “Dos cuentas de Claude”",
   "status": {
-    "version": "vef11a7f437e3f8e4",
+    "version": "v5347a54db57a19b1",
     "summary": "3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -24,7 +24,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 0,
+    "badge": 3,
     "counts": [
       {
         "id": "inbox",

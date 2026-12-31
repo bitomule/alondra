@@ -4,11 +4,11 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "v46f6344e7886142b",
+  "version": "v81af0b60f7061b8b",
   "cursor": "cursor-1",
   "title": "Specs of “Build a feature”",
   "status": {
-    "version": "v373eae28b1bd0fe8",
+    "version": "v1436268c54d02ddb",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

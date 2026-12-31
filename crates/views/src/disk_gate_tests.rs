@@ -36,6 +36,7 @@ fn reads(state: &DomainState, live: &LiveSnapshot, lang: Lang, line: &str) {
 }
 
 // spec: disk-gate/waiting-reason/line-names-three
+// spec: disk-gate/waiting-reason/the-detail-of-the-task-names-the-three-that-reserve-most
 #[test]
 fn the_line_of_a_task_the_disk_holds_names_the_three_that_reserve_most() {
     let (state, live) = four_reserve();
@@ -43,6 +44,7 @@ fn the_line_of_a_task_the_disk_holds_names_the_three_that_reserve_most() {
 }
 
 // spec: disk-gate/waiting-reason/line-names-three-spanish
+// spec: disk-gate/waiting-reason/the-detail-of-the-task-names-the-three-that-reserve-most
 #[test]
 fn the_line_of_a_task_the_disk_holds_names_the_three_that_reserve_most_in_spanish() {
     let (state, live) = four_reserve();

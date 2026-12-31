@@ -68,6 +68,19 @@ Feature: A task with no node to work holds no worktree without work of its own
       | "t1" starts waiting for another task and its agent stops    |
       | the agent process of "t1", waiting for the user, is stopped |
 
+  Scenario Outline: A started task that comes to wait for a free slot gives up its clean worktree while the daemon runs
+    Given open task "t1" that started, with its worktree "repo/.claude/worktrees/t1" on branch "worktree-t1" holding no work of its own
+    And no slot is free
+    When <wait>
+    Then the folder "repo/.claude/worktrees/t1" does not exist
+    And branch "worktree-t1" still exists
+    And the record of that worktree in "t1" reads "released while idle"
+
+    Examples:
+      | wait                                                                                     |
+      | the node of "t1" is closed and "t1" goes back to the queue                               |
+      | the host of "t1" has ended and what its node is told next waits for a slot               |
+
   @id:own-work-kept
   Scenario Outline: A worktree with work of its own stays as it is
     Given open task "t1" with its worktree "repo/.claude/worktrees/t1" holding <work>

@@ -48,6 +48,13 @@ Feature: A round of validation always has a way out
     Then the delivery is accepted
     And the task waits for the user's review
 
+  Scenario: A round waits while its card has no answer
+    Given a task in stages whose validator ended round 1 without running all of it, and whose card asks the user how the task goes on
+    When that validator calls "end_validation" again before the user answers
+    Then the call is refused
+    And the card still waits for the user, with no other card
+    And the task hands over to no agent
+
   @id:answered-card-does-not-hold
   Scenario: A card the user already answered does not refuse the next end of the round
     Given a task in stages whose round 1 two validators ended without running all of it
@@ -91,3 +98,11 @@ Feature: A round of validation always has a way out
     Then the result is refused with "invalid_input" for "interaction_id"
     And the refusal says to present the result again with an interaction id the agent has not used
     And the result is not refused with "validation_unread"
+
+  Scenario: A delivery sent with the id of a card that still waits is refused at once
+    Given a task whose delivery "result-1" waits for the user's review
+    And the agent's new commit has no reading yet
+    When the agent presents a final result with the interaction id "result-1"
+    Then the result is refused with "invalid_input" for "interaction_id"
+    And the refusal says to present the result again with an interaction id the agent has not used
+    And the delivery that waits stays as it was

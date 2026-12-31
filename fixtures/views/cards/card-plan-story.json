@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "va9dcdfb1eecd9b01",
+  "version": "ve48f29841b10aae1",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
-    "version": "v373eae28b1bd0fe8",
+    "version": "v1436268c54d02ddb",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

@@ -1322,6 +1322,66 @@ async fn a_task_that_comes_to_wait_while_the_daemon_runs_gives_up_its_worktree()
     node.domain.stop_sdk_owners();
 }
 
+// spec: task-close/idle-worktree-release/a-started-task-that-comes-to-wait-for-a-free-slot-gives-up-its-clean-worktree-while-the-daemon-runs
+#[tokio::test]
+async fn a_task_whose_node_closed_gives_up_its_worktree_while_it_waits_in_the_queue() {
+    use alondra_engine_admission::AdmissionOf as _;
+    use alondra_engine_admission::admission::{Limit, Tuning};
+    let world = World::undelivered();
+    world.rig.domain.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(0)) });
+    let mut seen = Default::default();
+    assert_eq!(world.rig.domain.engine().release_waiting_worktrees(&mut seen, false).await, (0, 0), "its node still has it");
+    assert!(world.own.exists());
+    world.release_node();
+    assert!(world.rig.task().agent_id.is_none() && world.rig.task().released.is_some(), "it waits for a new node");
+    assert_eq!(world.rig.domain.engine().release_waiting_worktrees(&mut seen, false).await.0, 1);
+    assert!(!world.own.exists());
+    assert!(git::branch_exists(&world.root.join("repo"), "worktree-t"), "its branch stays");
+    assert_eq!(world.record_of(&world.own), Some(WorktreeEnd::ReleasedWhileIdle));
+}
+
+// spec: task-close/idle-worktree-release/a-started-task-that-comes-to-wait-for-a-free-slot-gives-up-its-clean-worktree-while-the-daemon-runs
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_whose_next_turn_waits_for_a_slot_gives_up_its_worktree() {
+    use crate::engine_fixtures::sdk_node_fixture::SDK_TASK;
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::in_task_worktree("Write the notes");
+    let dir = node.worktree();
+    crate::engine_fixtures::sdk_node_fixture::settle(&mut node.driver);
+    node.set_limit(0);
+    node.give_slots_back(&[SDK_TASK]);
+    node.driver.release_host().unwrap();
+    node.domain.sdk_owners().driven_by_hand.lock().unwrap().remove(node.driver.agent());
+    node.driver.let_go();
+    node.tell(SDK_TASK, "Now the changelog");
+    assert_eq!(node.waiting_turns(), [SDK_TASK]);
+    assert_eq!(node.domain.engine().release_waiting_worktrees(&mut Default::default(), false).await.0, 1);
+    assert!(!dir.exists());
+    let branch = format!("worktree-{}", alondra_engine_ports::worktrees::slug(SDK_TASK));
+    assert!(git::branch_exists(&node.home.join("repo"), &branch), "its branch stays");
+    assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+    node.domain.stop_sdk_owners();
+}
+
+/// The slot can be given after the closer saw the task in the queue and before it looks at the folder.
+// spec: task-close/idle-worktree-release/a-started-task-that-comes-to-wait-for-a-free-slot-gives-up-its-clean-worktree-while-the-daemon-runs
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_got_its_slot_keeps_the_worktree_its_agent_is_about_to_start_in() {
+    use crate::engine_fixtures::sdk_node_fixture::SDK_TASK;
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::in_task_worktree("Write the notes");
+    let dir = node.worktree();
+    crate::engine_fixtures::sdk_node_fixture::settle(&mut node.driver);
+    node.driver.release_host().unwrap();
+    node.tell(SDK_TASK, "Now the changelog");
+    let state = node.domain.state().unwrap();
+    assert!(state.tasks[&TaskId::from(SDK_TASK)].owns_slot() && !state.lifecycle_of(&SDK_TASK.into()).unwrap().pending_inputs().is_empty());
+    drop(state);
+    assert_eq!(node.domain.engine().release_idle_worktrees(&SDK_TASK.into()).await.unwrap().0, 0);
+    assert!(dir.exists());
+    node.domain.stop_sdk_owners();
+}
+
 async fn until_quiet(domain: &DomainRuntime) {
     let (mut last, mut quiet) = (0, 0);
     while quiet < 30 {
@@ -2003,6 +2063,21 @@ async fn a_clean_subagent_folder_nobody_owns_is_deleted_without_a_card() {
     assert!(!dir.exists());
     assert!(git::branch_exists(&world.root.join("repo"), "worktree-agent-a1"), "its branch stays");
     assert!(world.rig.discard_cards().is_empty());
+}
+
+// spec: task-close/orphan-subagent-worktrees/the-log-names-each-clean-orphan-folder-deleted
+#[test]
+fn the_deletion_of_a_clean_orphan_folder_is_logged_with_its_path_and_the_space_freed() {
+    clock::VirtualRuntime::new(T0).unwrap().block_on(async {
+        let log = alondra_foundation::log::record_run();
+        let world = World::undelivered();
+        let dir = orphan(&world, "agent-a1");
+        world.start().await;
+        assert!(!dir.exists());
+        let lines: Vec<String> = log.lines().into_iter().filter(|line| line.contains("repo/.claude/worktrees/agent-a1")).collect();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("which no task held, freed "), "{lines:?}");
+    });
 }
 
 // spec: task-close/orphan-subagent-worktrees/unsaved-orphan-asks-once

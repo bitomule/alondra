@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:github.com/example/repo#12",
   "client": "mac",
-  "version": "v3124040422e64b1f",
+  "version": "v9e1849fbeb2db04a",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
-    "version": "vdf605cd37542c318",
+    "version": "v09cd4b039ef2d2b2",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

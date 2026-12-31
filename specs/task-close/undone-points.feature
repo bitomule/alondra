@@ -63,6 +63,13 @@ Feature: A merged task closes with a point undone only when the user says so
     When its agent presents a final result with evidence for its 8 points
     Then the card is withdrawn
 
+  Scenario: The card leaves when another task takes the point
+    Given the card about point 8 of "t-a", which its agent will not do
+    When the orchestrator creates task "t-b" of the same request with point 8 of the approved plan of "t-a"
+    Then point 8 is in the approved plan of "t-b" and "t-a" keeps points 1 to 7
+    And the card is withdrawn
+    And the agent of "t-a" is told that another task has taken the point
+
   Scenario: The user can be asked again after going on
     Given task "t-a" whose user answered "Go on with the task" on the card about point 8
     When its agent calls "cleanup_done" naming point 8 as not done because "The release was withdrawn"

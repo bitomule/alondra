@@ -18,6 +18,13 @@ Feature: The spec commands measure what each change re-opens
     And under "Collateral re-opens by what changed:" one line per kind of input with its count, the first "owned" with 3
     And with "--json" each re-open names the inputs that changed and the component they came through
 
+  Scenario: A merge in the range counts once against its first parent
+    Given a branch from "c0" whose commits "s1" and "s2" change "crates/billing/src/lib.rs"
+    And on "main" the commit "c1", which changes the test file of "billing/unit", and then "m1", which merges that branch
+    When "alondra spec replay c0..m1 --json" runs
+    Then it lists "c1" with the parent "c0" and "m1" with the parent "c1", in that order, and neither "s1" nor "s2"
+    And "m1" re-opens "billing/unit" for "crates/billing/src/lib.rs" alone
+
   @id:writes-no-file
   Scenario Outline: Measuring writes no file
     Given a checkout with the commits "c0" to "c2" and a stale suite
