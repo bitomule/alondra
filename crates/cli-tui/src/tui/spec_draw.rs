@@ -2,6 +2,7 @@
 //! How the editor of spec files is drawn: the file and the state of its edit, what keeps it from
 //! being written or checked, the text with its line numbers and marks, and under it what Probata
 //! says about the place of the cursor.
+use alondra_spec_help::Offer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -226,7 +227,7 @@ fn message(editor: &Editor, width: usize) -> Vec<Line<'static>> {
     }
     let line = file.cursor().0 as u32 + 1;
     if let Some(problem) = editor.problems_shown().iter().find(|problem| problem.path == file.path && problem.line == line) {
-        return wrapped(&format!("! {}", problem.said()), width, Style::new().fg(Color::Red));
+        return wrapped(&format!("! {}", problem.said(crate::i18n::lang())), width, Style::new().fg(Color::Red));
     }
     editor.explanation.as_ref().map_or_else(Vec::new, |text| wrapped(text, width, Style::new().fg(DIM)))
 }
@@ -244,13 +245,13 @@ fn draw_completions(f: &mut Frame, editor: &Editor, area: Rect, cursor: (u16, u1
         return;
     }
     let top = if below >= height { y + 1 } else { y - height };
-    let longest = offered.iter().map(|(label, detail)| str_width(label) + str_width(detail) + 2).max().unwrap_or(0);
+    let longest = offered.iter().map(|Offer { label, detail }| str_width(label) + str_width(detail) + 2).max().unwrap_or(0);
     let wide = (longest as u16 + 4).clamp(20, 60).min(area.width);
     let rect = Rect { x: x.min(area.right().saturating_sub(wide)), y: top, width: wide, height };
     let rows = usize::from(height - 2);
     let first = (list.sel + 1).saturating_sub(rows);
     let room = usize::from(wide.saturating_sub(4));
-    let lines: Vec<Line> = offered.iter().enumerate().skip(first).take(rows).map(|(index, (label, detail))| {
+    let lines: Vec<Line> = offered.iter().enumerate().skip(first).take(rows).map(|(index, Offer { label, detail })| {
         let label = truncate(label, room);
         let detail = truncate(detail, room.saturating_sub(str_width(&label) + 2));
         let mark = if index == list.sel { "▌" } else { " " };

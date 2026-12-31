@@ -1,0 +1,73 @@
+load("//bazel/rules:tree.bzl", "repo_tree")
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
+load("@simpool//:simpool_ios_test_runner.bzl", "simpool_ios_test_runner")
+load("@simpool_env//:env.bzl", "SIMPOOL_TEST_ENV")
+load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
+
+# What the Probata the apps carry says of the specs of a project. No screen uses it yet.
+swift_library(
+    name = "AlondraSpecHelp",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["Sources/**/*.swift"]),
+    features = ["swift.enable_testing"],
+    module_name = "AlondraSpecHelp",
+    visibility = ["//visibility:public"],
+    deps = ["//crates/spec-help-apple:spec_help"],
+)
+
+TEST_DEPS = [
+    ":AlondraSpecHelp",
+    "//apple/Data/Iroh:IrohLib",
+]
+
+swift_test(
+    name = "AlondraSpecHelpTests",
+    size = "small",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["Tests/**/*.swift"]),
+    data = ["//fixtures/spec-help"],
+    # A name in both Rust libraries is only a warning, and one of the two would serve both. The feature
+    # taken out keeps the linker from failing on it.
+    features = ["-no_warn_duplicate_libraries"],
+    linkopts = ["-Wl,-fatal_warnings"],
+    deps = TEST_DEPS,
+)
+
+swift_library(
+    name = "AlondraSpecHelpiOSTestsLib",
+    testonly = True,
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["Tests/**/*.swift"]),
+    module_name = "AlondraSpecHelpiOSTestsLib",
+    deps = TEST_DEPS,
+)
+
+# These tests need no app around them, so nothing is installed in the simulator nor removed from it.
+simpool_ios_test_runner(
+    name = "iphone_runner",
+    device_type = "iPhone 17 Pro",
+    os_version = "26.3",
+)
+
+# The library of the iPhone is another build of the same Rust: the same tests ask it. Their sources are
+# in `data` because Probata finds a test through the sources of its own rule.
+ios_unit_test(
+    name = "AlondraSpecHelpiOSTests",
+    timeout = "moderate",
+    bundle_id = "com.bitomule.alondra.spechelptests",
+    data = glob(["Tests/**/*.swift"]) + ["//fixtures/spec-help"],
+    env = SIMPOOL_TEST_ENV,
+    minimum_os_version = "26.0",
+    runner = ":iphone_runner",
+    tags = ["probata-data-tests"],
+    deps = [":AlondraSpecHelpiOSTestsLib"],
+)
+
+filegroup(
+    name = "sources",
+    srcs = glob(["Sources/**/*.swift"]),
+    visibility = ["//apple:__pkg__"],
+)
+
+repo_tree()

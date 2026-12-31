@@ -119,6 +119,11 @@ class CopyHomeTests(unittest.TestCase):
             self.assertFalse(any(path.name.endswith('.clone') for path in target.iterdir()), 'the clone is removed')
 
 
+class DeliveryTests(unittest.TestCase):
+    def test_the_scripted_node_names_its_own_decisions_with_its_final_result(self):
+        self.assertEqual([], u.delivery('t-delivered')['own_decisions'])
+
+
 class DaemonFixtureTests(unittest.TestCase):
     def test_replacement_after_readiness_is_not_used_as_the_initial_fingerprint(self):
         from types import SimpleNamespace

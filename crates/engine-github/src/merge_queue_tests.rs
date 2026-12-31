@@ -52,6 +52,11 @@ struct Worktrees {
     /// What "main" gained; files of billing unless a test says otherwise.
     main: Mutex<Vec<String>>,
     main_unreadable: AtomicBool,
+    /// What merging each head into "main" would leave to validate, `None` when it cannot be read;
+    /// nothing for a head not listed.
+    merges: Mutex<BTreeMap<String, Option<Vec<String>>>>,
+    /// The two commits of each merge that was read.
+    merge_readings: Mutex<Vec<(String, String)>>,
     /// Invoices has a judgment on the rules of billing.
     judged: AtomicBool,
     other_engine: AtomicBool,
@@ -105,6 +110,10 @@ impl SpecWorktrees for Worktrees {
             rests: judged.then(|| ("invoices".to_owned(), BTreeSet::from(["billing".to_owned()]))).into_iter().collect(),
             everything: files.iter().find(|file| *file == "specs/probata.toml").cloned(),
         })
+    }
+    fn probata_merge(&self, _: &Path, ours: &str, theirs: &str) -> Result<Vec<String>, ProbataUnread> {
+        lock(&self.merge_readings).push((ours.to_owned(), theirs.to_owned()));
+        lock(&self.merges).get(ours).cloned().unwrap_or(Some(vec![])).ok_or_else(|| ProbataUnread::Failed("git could not merge them".into()))
     }
     fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { unimplemented!() }
     fn settings(&self, _: &Path) -> Result<Option<Vec<u8>>, String> { unimplemented!() }
@@ -354,7 +363,7 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     let events: Events = Arc::default();
     let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate() });
     let suites = Arc::new(Suites::new(git.clone(), events.clone(), gate, hold));
-    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default() });
+    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), merges: Mutex::default(), merge_readings: Mutex::default(), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default() });
     domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
@@ -406,6 +415,15 @@ impl World {
 
     fn main_changes(&self, files: &[&str]) {
         *lock(&self.worktrees.main) = files.iter().map(|file| (*file).to_owned()).collect();
+    }
+
+    /// Merging `head` into "main" would leave `left` to validate; `None` when that cannot be read.
+    fn merging_leaves(&self, head: &str, left: Option<&[&str]>) {
+        lock(&self.worktrees.merges).insert(head.to_owned(), left.map(|left| left.iter().map(|check| (*check).to_owned()).collect()));
+    }
+
+    fn merge_readings(&self) -> Vec<(String, String)> {
+        lock(&self.worktrees.merge_readings).clone()
     }
 
     /// The lines of the log that say why pull request 7, at `head`, is brought up to date.
@@ -1055,6 +1073,78 @@ async fn an_accepted_pull_request_that_does_not_clash_is_merged_at_the_head_the_
     assert_eq!(world.domain.state().unwrap().interactions.len(), cards, "the user got no card");
 }
 
+const COMPOSITION: &str = "orders/checkout";
+
+// spec: merge-queue/queue/an-accepted-pull-request-that-does-not-clash-with-main-is-brought-up-to-date-when-merging-it-would-leave-something-to-validate
+#[tokio::test]
+async fn a_pull_request_whose_merge_would_leave_something_to_validate_is_brought_up_to_date_and_goes_back_to_judge_it() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.main_changes(&[SHIPPING]);
+    world.merging_leaves(HEAD, Some(&[COMPOSITION]));
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_judgment(COMPOSITION));
+
+    rounds(&world, &mut now(), ROUNDS).await;
+
+    assert_eq!(world.merge_readings()[0], (HEAD.to_owned(), TIP.to_owned()));
+    let publications = world.git.publications();
+    assert_eq!(publications.iter().map(|(request, refresh)| (request.head.as_str(), refresh.new_head.as_str())).collect::<Vec<_>>(), [(HEAD, UPDATED)]);
+    assert!(world.merged().is_empty(), "{:?}", world.merged());
+    let told = feedback(&world.domain);
+    assert!(told.len() == 1 && told[0].contains(COMPOSITION) && told[0].contains(UPDATED), "{told:?}");
+    assert!(world.suites.requests().is_empty(), "no test ran");
+}
+
+// spec: merge-queue/queue/an-accepted-pull-request-that-does-not-clash-with-main-is-brought-up-to-date-when-merging-it-would-leave-something-to-validate
+#[tokio::test]
+async fn a_head_alondra_updated_is_not_merged_when_what_main_gained_since_leaves_something_to_validate() {
+    let gate = open_gate();
+    let world = world(Some(gate.clone()), Duration::ZERO);
+    let _open = OpensAtTheEnd(gate.clone());
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    world.suites.ends("t", passed(), Owed::default());
+    let mut merger = now();
+    until(&world, &mut merger, |world| world.suites.requests().len() == 1).await;
+
+    world.main_changes(&[SHIPPING]);
+    world.merging_leaves(UPDATED, Some(&[COMPOSITION]));
+    world.update_to("t", OTHER);
+    world.git.owes("t", OTHER, owes_judgment(COMPOSITION));
+    gate.open();
+    until(&world, &mut merger, |world| !world.merged().is_empty() || !feedback(&world.domain).is_empty()).await;
+
+    assert!(world.merged().is_empty(), "{:?}", world.merged());
+    assert_eq!(world.git.publications().last().map(|(_, refresh)| refresh.new_head.clone()).as_deref(), Some(OTHER));
+    let told = feedback(&world.domain);
+    assert!(told.len() == 1 && told[0].contains(COMPOSITION) && told[0].contains(OTHER), "{told:?}");
+}
+
+// spec: merge-queue/queue/what-a-merge-would-leave-to-validate-is-read-once-while-neither-side-moves
+#[tokio::test]
+async fn what_a_merge_leaves_is_read_once_while_the_pull_request_waits_for_a_check() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.main_changes(&[SHIPPING]);
+    world.accept_first();
+    checks(&world, Checks::Pending);
+    lock(&world.github.required).insert(7, Ok(vec!["CI".into()]));
+    let mut merger = now();
+
+    rounds(&world, &mut merger, 3).await;
+    assert!(world.merged().is_empty());
+    assert_eq!(world.merge_readings(), [(HEAD.to_owned(), TIP.to_owned())]);
+
+    checks(&world, Checks::Passed);
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(world.merged(), [(7, HEAD.to_owned())]);
+    assert_eq!(world.merge_readings().len(), 1);
+}
+
 // spec: merge-queue/queue/what-pull-request-7-and-main-change-decides-whether-it-is-brought-up-to-date
 #[tokio::test]
 async fn what_the_pull_request_and_main_change_decides_whether_it_is_brought_up_to_date() {
@@ -1098,6 +1188,7 @@ fn merged_sibling(domain: &DomainRuntime) {
 #[derive(Debug, Clone, Copy)]
 enum Doubt {
     MainUnreadable,
+    MergeUnreadable,
     ValidationUnknown,
     DerivedConflict,
     CarriesMerged,
@@ -1109,6 +1200,7 @@ enum Doubt {
 fn a_pull_request_that_cannot_be_told_to_be_safe_is_brought_up_to_date_and_the_log_says_why() {
     let cases = [
         (Doubt::MainUnreadable, Some("what main gained could not be read")),
+        (Doubt::MergeUnreadable, Some("what merging it into main would leave to validate could not be read")),
         (Doubt::ValidationUnknown, Some("what is left to validate at its head is not known")),
         (Doubt::DerivedConflict, Some("GitHub reports that it conflicts with main")),
         (Doubt::CarriesMerged, None),
@@ -1120,6 +1212,7 @@ fn a_pull_request_that_cannot_be_told_to_be_safe_is_brought_up_to_date_and_the_l
             world.update_to("t", UPDATED);
             match doubt {
                 Doubt::MainUnreadable => world.worktrees.main_unreadable.store(true, Ordering::SeqCst),
+                Doubt::MergeUnreadable => world.merging_leaves(HEAD, None),
                 Doubt::ValidationUnknown => {
                     let mut reading = world.domain.state().unwrap().tasks[&TaskId::from("t")].validation.reading_of(HEAD, false).unwrap().clone();
                     reading.owed = vec![ValidationItem { subject: "shipping/label [unit]".into(), kind: ValidationKind::Suite, inputs: "i".into() }];
@@ -1157,6 +1250,31 @@ fn the_line_names_the_components_or_the_file_that_made_the_pull_request_be_broug
             let world = world(None, Duration::ZERO);
             world.first(&[BILLING, SHIPPING]);
             world.main_changes(main);
+            world.accept_first();
+            world.update_to("t", UPDATED);
+            let log = alondra_foundation::log::record_run();
+
+            rounds(&world, &mut now(), ROUNDS).await;
+
+            assert_eq!(World::why(&log.lines(), HEAD), [why]);
+        });
+    }
+}
+
+// spec: merge-queue/queue/the-log-says-what-made-a-pull-request-be-brought-up-to-date
+#[test]
+fn the_line_names_what_the_merge_would_leave_to_validate() {
+    let many: Vec<String> = (0..12).map(|number| format!("orders/rule-{number}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    for (left, why) in [
+        (&[COMPOSITION][..], "merging it into main would leave orders/checkout to validate".to_owned()),
+        (&many[..], format!("merging it into main would leave {} and 2 more to validate", many[..10].join(", "))),
+    ] {
+        alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+            let world = world(None, Duration::ZERO);
+            world.first(&[BILLING]);
+            world.main_changes(&[SHIPPING]);
+            world.merging_leaves(HEAD, Some(left));
             world.accept_first();
             world.update_to("t", UPDATED);
             let log = alondra_foundation::log::record_run();

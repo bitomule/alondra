@@ -1426,7 +1426,7 @@ def node_result(task, card):
 
 def delivery(task):
     said = 'Nothing to change this week'
-    return {**node_result(task, f'{task}-result'), 'language': LANGUAGE,
+    return {**node_result(task, f'{task}-result'), 'language': LANGUAGE, 'own_decisions': [],
             'summary': {'headline': said, 'why': said, 'language': LANGUAGE, 'blocks': [{'kind': 'text', 'text': said}]}}
 
 

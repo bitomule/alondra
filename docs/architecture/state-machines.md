@@ -3218,6 +3218,11 @@ where = "crates/system/src/probata_changes.rs"
 decides = "pace"
 triggers = "how long git may take to look for a mark in a commit before the read of its changes fails; no state depends on it"
 [[timer]]
+name = "GIT_LIMIT"
+where = "crates/system/src/probata_merge.rs"
+decides = "pace"
+triggers = "how long git may take to register or remove the empty folder a merge is read in before that read fails; no state depends on it"
+[[timer]]
 name = "BUILD"
 where = "crates/daemon-server/src/client_routes/reports.rs"
 decides = "pace"
@@ -3766,6 +3771,11 @@ where = "crates/store-sqlite/src/retention.rs"
 decides = "state"
 machine = "M-STORE-13"
 triggers = "deletes journal rows older than the window, and the saved tool outputs of a task that last ended before it"
+[[timer]]
+name = "FIRST_PERIOD_MS"
+where = "crates/store-sqlite/src/finished_work/window.rs"
+decides = "pace"
+triggers = "how far back the first review of a schedule looks for setbacks; no state depends on it"
 [[timer]]
 name = "SUMMARY_AFTER_MS"
 where = "crates/store-sqlite/src/history_summary.rs"
@@ -6628,7 +6638,9 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
 - **Flow** (`bring_up_to_date`, `restack_onto`): for an accepted pull request (a presented one is left as the node pushed it)
-  that is not stacked and targets the default branch, or one whose lower pull request merged, replayed onto it; plan
+  that is not stacked and targets the default branch, when it clashes with what that branch gained (`Merger::clear_of_main`)
+  or merging it would leave something to validate (`Merger::merges_whole`: read by `SpecWorktrees::probata_merge` in a
+  temporary folder with nothing checked out, and kept in memory for the two heads), or one whose lower pull request merged, replayed onto it; plan
   (`Planned::UpToDate` when the branch already holds the base), record, push with a lease, read GitHub, settle with
   `Outcome::Settled { updated, owed }`. One caller at a time per pull request (`branch_update_claims`): another one waits for
   its next round. Nothing expired lets the merge go on at that head; after bringing an accepted pull request up to date an

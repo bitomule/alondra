@@ -85,12 +85,7 @@ pub fn uuid() -> std::io::Result<String> {
     Ok(format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..]))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Lang {
-    En,
-    Es,
-}
+pub use alondra_language::Lang;
 
 /// A canonical UUID-valued message identity for adapters that use UUIDs.
 /// Business input identities remain separate.

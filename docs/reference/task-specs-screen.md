@@ -133,7 +133,7 @@ exist for `.feature` files; `.toml` files and decisions get colours and problems
 128 KiB is only read. Diagrams and mockups are not edited here.
 
 Probata writes only in English and takes no language, so Alondra holds the Spanish of each of its
-sentences (`crates/view-model/src/probata_words.rs`), which the editor, the preview and the refusal
+sentences (`crates/spec-help/src/words.rs`), which the editor, the preview and the refusal
 to apply share. Names, titles, steps and the words of the language, such as `then`, stay as they
 are. A problem without its Spanish shows its code, never the English sentence. Moving to another
 Probata means reading its sentences again: a test fails until `SENTENCES_OF` names that version.
