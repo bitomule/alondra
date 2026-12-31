@@ -1,3 +1,4 @@
+# implements: spec-cli/migrate/installs-extensions
 load("//bazel/rules:tree.bzl", "repo_tree")
 
 exports_files(
