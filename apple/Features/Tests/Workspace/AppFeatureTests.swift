@@ -519,6 +519,18 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertNil(store.state.savedSince)
     }
 
+    // spec: phone-push/live-activity-current/the-app-s-counts-are-current-only-once-the-mac-confirms-them
+    @MainActor
+    func testTheCountsAreCurrentOnlyOnceTheMacConfirmsTheQueue() async throws {
+        let store = try await storeWithSavedQueue([Fixtures.questionID])
+        XCTAssertFalse(store.state.showsCurrentQueue)
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        XCTAssertEqual(store.state.triage.iconBadge, 1)
+        XCTAssertFalse(store.state.showsCurrentQueue, "the Mac answered something else")
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v1"]))))
+        XCTAssertTrue(store.state.showsCurrentQueue)
+    }
+
     // spec: phone-connection/saved-data/mark-goes-with-nothing-new
     @MainActor
     func testTheSavedMarkGoesWithTheFirstAnswerWhenNothingChanged() async throws {

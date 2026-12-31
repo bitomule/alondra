@@ -4,6 +4,7 @@ import AlondraNotifications
 import AlondraTransport
 import Foundation
 import os
+import UIKit
 
 /// Owns the app's Live Activity controller for the whole process, wakes it when a Mac's grace
 /// after reaching zero runs out, and keeps the relay told of this phone's tokens.
@@ -14,6 +15,8 @@ import os
     private var registrationTask: Task<Void, Never>?
     private let keys = ActivityKeyFile()
     var onRegistrationChange: (@MainActor ([RegistrationFailure]) -> Void)?
+    /// Reads the saved pairings when iOS starts the app with no window.
+    var readPairings: (@MainActor () async throws -> Void)?
     private var keyStorageFailure: RegistrationFailure?
 
     private func registrationChanged() {
@@ -30,6 +33,7 @@ import os
         let registrar = ActivityRegistrar(phoneID: { try identity.id() }, forgetPhoneID: { try? identity.forget() },
                                  environment: PushCenter.environment.rawValue)
         registrar.onChange = { [weak self] in self?.registrationChanged() }
+        registrar.readPairings = { [weak self] in try await self?.readPairings?() }
         return registrar
     }()
 
@@ -40,7 +44,19 @@ import os
             for await _ in ActivityKitHost.started() { self?.controller.reconcile() }
         }
         registrationTask = Task { [weak self] in
-            for await event in ActivityKitHost.registrationEvents() { self?.registrar?.handle(event) }
+            for await event in ActivityKitHost.registrationEvents() { self?.heard(event) }
+        }
+    }
+
+    /// iOS wakes the app for a few seconds to hand over a token: it stays awake until the relay has it.
+    private func heard(_ event: ActivityRegistrationEvent) {
+        guard let registrar else { return }
+        guard case .updateToken = event else { return registrar.handle(event) }
+        let awake = BackgroundTime(name: "alondra.activity-token", in: .shared)
+        registrar.handle(event)
+        Task {
+            await registrar.settled()
+            awake.end()
         }
     }
 

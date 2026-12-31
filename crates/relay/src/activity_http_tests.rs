@@ -409,6 +409,8 @@ mod activity_http_tests {
         let mut with_token = registration(Some(update_token()));
         with_token["started_at_ms"] = json!(T + 10_000);
         assert_eq!(f.register("client-a", with_token).await, StatusCode::NO_CONTENT);
+        assert_eq!(f.take_pushed().iter().map(macs).collect::<Vec<_>>(), [["mac-1"]], "what no push carried goes out with the token");
+        f.at(4 * 60_000 + activity::GROUP_WINDOW_MS);
         assert_eq!(f.report("mac-2", "client-b", true, true, true).await, StatusCode::ACCEPTED);
         let pushed = f.take_pushed();
         assert_eq!(pushed.len(), 1);
@@ -419,10 +421,10 @@ mod activity_http_tests {
         f.at(4 * 60_000 + 30_000);
         assert_eq!(f.report("mac-1", "client-a", true, true, false).await, StatusCode::ACCEPTED);
         assert!(f.take_pushed().is_empty(), "an update waits a minute after the last push");
-        f.at(5 * 60_000);
+        f.at(5 * 60_000 + activity::GROUP_WINDOW_MS);
         assert_eq!(f.report("mac-2", "client-b", true, true, true).await, StatusCode::ACCEPTED);
         assert_eq!(header(&f.take_pushed()[0], "apns-priority"), "5", "one priority 10 every five minutes at most");
-        f.at(6 * 60_000);
+        f.at(6 * 60_000 + activity::GROUP_WINDOW_MS);
         assert_eq!(f.report("mac-1", "client-a", true, true, false).await, StatusCode::ACCEPTED);
         assert_eq!(header(&f.take_pushed()[0], "apns-priority"), "5");
 
@@ -484,6 +486,7 @@ mod activity_http_tests {
         assert_eq!(f.take_pushed().len(), 1, "only the start went out");
 
         assert_eq!(f.register("client-a", registration(Some(update_token()))).await, StatusCode::NO_CONTENT);
+        assert_eq!(f.take_pushed().len(), 1, "what no push carried goes out with the token");
         f.at(4 * 60_000);
         assert_eq!(f.fate(true).await["state"], "sent");
         assert_eq!(f.take_pushed().len(), 1);
@@ -491,6 +494,109 @@ mod activity_http_tests {
         let waiting = f.fate(true).await;
         assert_eq!((&waiting["state"], &waiting["last_push"]["seconds_ago"]), (&json!("waiting"), &json!(30)));
         assert!(f.take_pushed().is_empty());
+    }
+
+    async fn updated_just_now(token: String) -> Fixture {
+        let f = Fixture::new().await;
+        assert_eq!(f.report("mac-1", "client-a", true, true, false).await, StatusCode::ACCEPTED);
+        assert_eq!(f.register("client-a", registration(Some(token))).await, StatusCode::NO_CONTENT);
+        let events: Vec<_> = f.take_pushed().iter().map(|push| push.body["aps"]["event"].clone()).collect();
+        assert_eq!(events, ["update"]);
+        f
+    }
+
+    fn envelope_ids(push: &Pushed) -> Vec<String> {
+        push.body["aps"]["content-state"]["macs"].as_array().unwrap().iter().map(|e| e["request_id"].as_str().unwrap().to_owned()).collect()
+    }
+
+    fn latest_report(f: &Fixture) -> String {
+        f.server.activity.phone(PHONE_ID).unwrap().reports["mac-1"].envelope.request_id.clone()
+    }
+
+    // spec: phone-push/live-activity-current/what-changed-before-the-token-arrived-goes-out-when-it-arrives
+    #[tokio::test]
+    async fn what_changed_before_the_token_arrived_goes_out_when_it_arrives() {
+        let f = Fixture::new().await;
+        assert_eq!(f.register("client-a", registration(None)).await, StatusCode::NO_CONTENT);
+        assert_eq!(f.fate(true).await["state"], "no_update_token");
+        assert_eq!(f.take_pushed().len(), 1, "the start");
+        f.at(3 * 60_000);
+        assert_eq!(f.fate(true).await["state"], "no_update_token");
+        activity::retry_round(&f.server).await;
+        assert!(f.take_pushed().is_empty(), "there is no token to send it to");
+        let missed = latest_report(&f);
+
+        f.at(30 * 60_000);
+        assert_eq!(f.register("client-a", registration(Some(update_token()))).await, StatusCode::NO_CONTENT);
+        let pushed = f.take_pushed();
+        assert_eq!(pushed.len(), 1);
+        assert_eq!((pushed[0].token.clone(), envelope_ids(&pushed[0])), (update_token(), vec![missed]));
+        activity::retry_round(&f.server).await;
+        assert!(f.take_pushed().is_empty(), "once");
+    }
+
+    // spec: phone-push/live-activity-current/a-change-that-waits-goes-out-with-no-other-report
+    #[tokio::test]
+    async fn a_change_that_waits_goes_out_with_no_other_report() {
+        let f = updated_just_now(update_token()).await;
+        f.at(30_000);
+        assert_eq!(f.fate(true).await["state"], "waiting");
+        assert_eq!(f.server.activity.due_at(PHONE_ID), Some(T + 60_000));
+        assert!(f.take_pushed().is_empty());
+
+        f.at(60_000);
+        let pushed = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            loop {
+                let pushed = f.take_pushed();
+                if !pushed.is_empty() {
+                    return pushed;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the waiting change never went out");
+        assert_eq!(envelope_ids(&pushed[0]), [latest_report(&f)]);
+    }
+
+    // spec: phone-push/live-activity-current/an-update-apple-fails-to-take-is-sent-again
+    #[tokio::test]
+    async fn an_update_apple_fails_to_take_is_sent_again() {
+        let f = updated_just_now(failing_token()).await;
+        for minute in 1..=2 {
+            f.at(minute * 60_000);
+            activity::retry_round(&f.server).await;
+            let pushed = f.take_pushed();
+            assert_eq!(pushed.len(), 1, "minute {minute}: Apple still fails, so it stays owed");
+            assert_eq!((&pushed[0].body["aps"]["event"], envelope_ids(&pushed[0])), (&json!("update"), vec![latest_report(&f)]));
+        }
+    }
+
+    // spec: phone-push/live-activity-current/an-inbox-that-grows-soon-after-another-still-gets-its-high-priority-push
+    #[tokio::test]
+    async fn an_inbox_that_grows_soon_after_another_still_gets_its_high_priority_push() {
+        let f = updated_just_now(update_token()).await;
+        let urgent_at = activity::GROUP_WINDOW_MS;
+        f.at(urgent_at);
+        assert_eq!(f.report("mac-1", "client-a", true, true, true).await, StatusCode::ACCEPTED);
+        assert_eq!(header(&f.take_pushed()[0], "apns-priority"), "10");
+
+        f.at(urgent_at + 3 * 60_000);
+        assert_eq!(f.report("mac-1", "client-a", true, true, true).await, StatusCode::ACCEPTED);
+        let pushed = f.take_pushed();
+        assert_eq!((pushed.len(), header(&pushed[0], "apns-priority")), (1, "5"));
+        f.at(urgent_at + 4 * 60_000);
+        activity::retry_round(&f.server).await;
+        assert!(f.take_pushed().is_empty(), "the last priority 10 is too recent, and priority 5 already carried it");
+
+        f.at(urgent_at + 5 * 60_000);
+        activity::retry_round(&f.server).await;
+        let pushed = f.take_pushed();
+        assert_eq!((pushed.len(), header(&pushed[0], "apns-priority")), (1, "10"));
+        assert_eq!(envelope_ids(&pushed[0]), [latest_report(&f)]);
+        f.at(urgent_at + 11 * 60_000);
+        activity::retry_round(&f.server).await;
+        assert!(f.take_pushed().is_empty(), "once");
     }
 
     // spec: phone-push/live-activity-sends/last-push-answer

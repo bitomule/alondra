@@ -201,11 +201,7 @@ private struct ApprovedServiceScene: View {
             context.consumeNotification(notifications, services: services, active: phase == .active)
         }
         .onOpenURL { context.open($0) }
-        .onChange(of: activityCounts, initial: true) { _, reported in
-            guard let reported, let macID = services.macID else { return }
-            liveActivity.controller.report(macID: macID, name: owner.macs.first { $0.macID == macID }?.name,
-                                           counts: reported.counts, live: reported.live)
-        }
+        .onChange(of: activityCounts, initial: true) { _, _ in reportActivityCounts() }
         .onChange(of: context.store?.connection.isConnected) { was, connected in
             if was == false && connected == true { retryRegistrations() }
         }
@@ -222,6 +218,7 @@ private struct ApprovedServiceScene: View {
                 notifications.drainUnregistrations()
                 showIconBadge(context.store?.triage.iconBadge)
                 reconcileNotifications()
+                reportActivityCounts()
             }
             context.consumeNotification(notifications, services: services, active: phase == .active)
         }
@@ -237,7 +234,13 @@ private struct ApprovedServiceScene: View {
         guard let triage = context.store?.triage, let inbox = triage.iconBadge else { return nil }
         let count = { (id: String) in Int(triage.status?.counts.first { $0.id == id }?.value ?? 0) }
         return ReportedCounts(counts: ActivityCounts(inbox: inbox, waiting: count("needs_you"), working: count("working")),
-                              live: context.store?.connection.isConnected == true)
+                              live: context.store?.showsCurrentQueue == true)
+    }
+
+    private func reportActivityCounts() {
+        guard let reported = activityCounts, let macID = services.macID else { return }
+        liveActivity.controller.report(macID: macID, name: owner.macs.first { $0.macID == macID }?.name,
+                                       counts: reported.counts, live: reported.live)
     }
 
     /// Only a loaded queue is the truth: before it loads it is empty and would clear everything.

@@ -168,7 +168,8 @@ pub struct Phone {
     pub last_urgent_ms: Option<u64>,
     #[serde(default)]
     pub last_sent_ms: Option<u64>,
-    /// A Mac said `urgent` since the last push.
+    /// A Mac said `urgent` and no priority 10 push has gone out since, only ones that had to go
+    /// with priority 5 because the last priority 10 was too recent.
     #[serde(default)]
     pub urgent_pending: bool,
     /// Something changed that no push carried yet.
@@ -226,8 +227,8 @@ pub enum Outcome {
     Delivered,
     /// Apple will never take this token again.
     DeadToken,
-    /// Throttled or failing: the next report or the Mac's 15 minute repeat sends it again, and
-    /// an end that no report will follow is tried again by [`retry_owed`].
+    /// Throttled or failing: [`retry_owed`] tries an update or an end again, and the next report
+    /// a start.
     Failed,
 }
 
@@ -325,7 +326,26 @@ impl Phone {
     /// Quiet hours are no time to spend the budget: the update waits for iOS like any other.
     fn update_priority(&self, now_ms: u64) -> u8 {
         let urgent_allowed = self.last_urgent_ms.is_none_or(|at| now_ms.saturating_sub(at) >= URGENT_SPACING_MS);
-        if self.urgent_pending && self.frequent_updates && self.may_start() && urgent_allowed { 10 } else { 5 }
+        if self.may_hurry() && urgent_allowed { 10 } else { 5 }
+    }
+
+    /// The Inbox grew and only the wait since the last priority 10 can hold its push back.
+    fn may_hurry(&self) -> bool {
+        self.urgent_pending && self.frequent_updates && self.may_start()
+    }
+
+    /// A growing Inbox that went out with priority 5 may now go with priority 10.
+    fn owes_urgent(&self, now_ms: u64) -> bool {
+        self.active() && self.live.is_some() && !self.awaits_token() && self.update_priority(now_ms) == 10
+    }
+
+    /// Nothing reaches the activity on screen until the phone registers its update token.
+    fn awaits_token(&self) -> bool {
+        self.live.as_ref().is_some_and(|live| live.update_token.is_none())
+    }
+
+    fn owes(&self) -> bool {
+        self.unsent && !self.awaits_token()
     }
 
     /// How long after the last push the next one may go out.
@@ -366,7 +386,7 @@ impl Phone {
             }
         }
         if !pushes.is_empty() {
-            self.urgent_pending = false;
+            self.urgent_pending = matches!(pushes, [Send::Update { priority: 5 }]) && self.may_hurry();
             self.last_sent_ms = Some(now_ms);
         }
     }
@@ -656,13 +676,15 @@ impl Store {
     }
 
     pub fn owes(&self, phone_id: &str) -> bool {
-        off_worker::lock(&self.state).phones.get(phone_id).is_some_and(|phone| phone.unsent)
+        off_worker::lock(&self.state).phones.get(phone_id).is_some_and(Phone::owes)
     }
 
-    /// The phones with a change no push carried, or an activity whose end APNs has not taken.
+    /// The phones with a change no push carried, a growing Inbox that waits for its priority 10, or
+    /// an activity whose end APNs has not taken.
     fn owing(&self) -> Vec<String> {
+        let now = self.now_ms();
         let state = off_worker::lock(&self.state);
-        state.phones.iter().filter(|(_, phone)| phone.unsent || phone.can_only_end()).map(|(id, _)| id.clone()).collect()
+        state.phones.iter().filter(|(_, phone)| phone.owes() || phone.owes_urgent(now) || phone.can_only_end()).map(|(id, _)| id.clone()).collect()
     }
 
     /// Forgets the reports and pairings that no longer reach their Mac. Returns the phones that
@@ -706,8 +728,8 @@ impl Store {
                 let content_state = phone.content_state(|state| fits(push, state, now));
                 pushes.push((push.clone(), token, payload(push, &content_state, now)));
             }
+            phone.unsent &= plan.is_empty() && phone.awaits_token();
             phone.apply(&plan, now);
-            phone.unsent = false;
             let outgoing = (!pushes.is_empty())
                 .then(|| Outgoing { environment: phone.environment.clone(), pushes });
             if !phone.worth_keeping() {
@@ -751,9 +773,12 @@ impl Store {
                             phone.live = None;
                         }
                     }
-                    (Send::Update { priority: 10 }, Outcome::Failed) => {
-                        phone.urgent_pending = true;
-                        phone.last_urgent_ms = None;
+                    (Send::Update { priority }, Outcome::Failed) => {
+                        phone.unsent = true;
+                        if *priority == 10 {
+                            phone.urgent_pending = true;
+                            phone.last_urgent_ms = None;
+                        }
                     }
                     _ => {}
                 }
@@ -815,8 +840,8 @@ pub async fn push(server: &Arc<Server>, phone_id: &str) {
     });
 }
 
-/// Picks up what no report will: a push lost to a restart, an end APNs did not take, or a
-/// revocation whose reports could not be forgotten when it happened. The first round runs at
+/// Picks up what no report will: a push lost to a restart, an update or an end APNs did not take,
+/// a growing Inbox that waits for its priority 10, or a revocation whose reports could not be forgotten when it happened. The first round runs at
 /// start.
 pub async fn retry_owed(server: Arc<Server>) {
     loop {
@@ -837,8 +862,8 @@ pub(crate) async fn retry_round(server: &Arc<Server>) {
     }
 }
 
-/// APNs failures are never retried here: the next report, the Mac's 15 minute repeat or
-/// [`retry_owed`] sends the state of then.
+/// APNs failures are never retried here: the next report or [`retry_owed`] sends the state of
+/// then.
 async fn flush(server: &Server, phone_id: &str) {
     let Some(apns) = &server.apns else { return };
     let Some(owner) = server.activity.owner(phone_id) else { return };
@@ -1192,6 +1217,24 @@ mod tests {
         store.settle(phone_id, &[(Send::Update { priority: 10 }, "cd".repeat(40), Outcome::Failed)]).unwrap();
         let phone = store.phone(phone_id).unwrap();
         assert_eq!(phone.plan(T + GROUP_WINDOW_MS), vec![Send::Update { priority: 10 }]);
+    }
+
+    #[test]
+    fn an_inbox_that_grew_waits_for_its_priority_ten_only_while_the_budget_is_what_holds_it() {
+        let mut p = phone(&[report("mac-a", true, true, T)]);
+        p.live = Some(Live { started_at_ms: T, update_token: Some("cd".repeat(40)), activity_id: None });
+        p.last_urgent_ms = Some(T);
+        let grew = |p: &Phone, change: fn(&mut Phone)| {
+            let mut p = p.clone();
+            p.urgent_pending = true;
+            change(&mut p);
+            p.apply(&p.plan(T + 1), T + 1);
+            p.owes_urgent(T + URGENT_SPACING_MS)
+        };
+        assert!(grew(&p, |_| ()));
+        assert!(!grew(&p, |p| p.frequent_updates = false), "the phone turned frequent updates off");
+        assert!(!grew(&p, |p| p.reports.get_mut("mac-a").unwrap().may_start = false), "quiet hours");
+        assert!(!grew(&p, |p| p.last_urgent_ms = None), "it went out with priority 10 at once");
     }
 
     #[test]
