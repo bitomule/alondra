@@ -243,6 +243,7 @@ fn a_pr_with_conflicts_or_failing_checks_reaches_the_user_saying_what_keeps_it_f
     }
 }
 
+// spec: delivery-card/own-decisions/not-asked
 // spec: spec-summaries/result/not-needed
 #[test]
 fn the_pr_is_delivered_at_once_whatever_its_checks_and_merge_state_still_do() {
@@ -546,7 +547,7 @@ fn a_pr_alondra_delivered_for_a_stopped_node_closes_its_planned_task_once_merged
     assert_eq!(told, vec![cleanup_request(&task(&s).title, &"t".into(), &[])], "the node is asked to clean up, not for evidence");
     assert!(s.landed(task(&s)), "the tasks waiting on it can start");
     assert_eq!(task(&s).state, TaskState::Closing);
-    must(&mut s, node("a"), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![] });
+    must(&mut s, node("a"), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![], not_done: vec![] });
     must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
     assert_eq!(task(&s).state, TaskState::Done);
     assert_aggregate_rules(&s);
@@ -585,7 +586,7 @@ fn work_declared_for_after_the_merge_still_holds_a_task_alondra_delivered() {
     let mut s = planned_and_stalled(Some("Publish the release after the merge"));
     merged_from_alondras_delivery(&mut s);
     assert!(!s.landed(task(&s)));
-    assert_eq!(exec(&mut s, node("a"), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![] }).unwrap_err().code, "checklist_incomplete");
+    assert_eq!(exec(&mut s, node("a"), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![], not_done: vec![] }).unwrap_err().code, "checklist_incomplete");
     assert!(!task(&s).over());
 }
 

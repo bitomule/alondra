@@ -135,11 +135,10 @@ Feature: Alondra keeps the user's edit of a task's specs until it is applied or 
     And the task holds the edit, and its proposed and approved specs are byte for byte what they were
 
   @id:too-large-to-show
-  Scenario Outline: An edit that would leave specs no screen can show is refused
+  Scenario Outline: An edit that leaves specs too large for one screen is applied
     Given a task <state>, and an edit without errors after which the map of its specs takes more than 700 KB even shortened
     When the user applies the edit
-    Then it is refused with "specs_too_large", with the size of the map and the limit of 700 KB
-    And the task holds the edit, and its proposed and approved specs are byte for byte what they were
+    Then it is accepted, and the specs of the task hold what the edit holds
 
     Examples:
       | state                         |

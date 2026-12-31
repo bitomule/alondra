@@ -1,0 +1,342 @@
+// implements: spec-help
+{
+ "about": "An invented project, what breaks it one file at a time, and places in it, each with ▮ where the cursor is.",
+ "project": [
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When it is refunded\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "# What runs the tests of the project.\n[runner.unit]\npath = \"tools/unit\"\n"
+  },
+  {
+   "path": "specs/billing/receipts.feature",
+   "text": "@spec:billing.receipts\nFeature: Receipts\n  Every refund has a receipt.\n\n  @unit @id:sent\n  Scenario: A receipt is sent\n    Given a refunded order\n    When the refund is paid\n    Then a receipt is sent\n"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "---\ntitle: Hold the payment\n---\n## Context\n\nThe shop holds it.\n"
+  }
+ ],
+ "broken": [
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "="
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "depends = 1"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "depends = [\"nobody\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "depends = [\"refunds\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "exempt = [\"/a\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "other = 1"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "term = 1"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[term.part]\nother = 1"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[term.Part]\nsays = \"x\""
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[term.part]\nsays = \"\""
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.order]\nverify = [\"unit\"]\nstates = [\"a*!\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nverify = []"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nverify = 1\nstates = [\"a*!\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nverify = [\"agent\"]\nstates = [\"a*!\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nverify = [\"unit\", \"unit\"]\nstates = [\"a*!\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nstates = [\"a*!\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nverify = [\"nobody\"]\nstates = [\"a!\", \"a!\", \"B\"]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nverify = [\"unit\"]\nstates = 1\nmore = 1"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nverify = [\"unit\"]\nstates = [\"a*\", \"b!\"]\ntransitions = [1, { event = \"x\" }]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[machine.Order]\nverify = [\"unit\"]\nstates = [\"a*\", \"b!\"]\ntransitions = [{ event = \"X\", from = [\"b\"], to = \"c\" }, { event = \"X\", from = [\"b\"], to = \"c\" }]"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[boundary.api]\ntitle = \"x\""
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[boundary.Api]\ntitle = \"x\"\nconsumers = [\"nobody\"]\ncompatibility = \"x\"\nwriters = [\"nobody\"]\noperations = [\"a\", \"a\"]\nother = \"x\""
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "[boundary.api]\ntitle = 1.5"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    When a\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Then a\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Then a\n    When b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    When a\n    Then b <c>\n\n    Examples:\n      | d |\n      | 1 |\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    When a\n      | b |\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    When a\n      \"\"\"\n      b\n      \"\"\"\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Rests on: nobody\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Applies to: nobody\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Rests on:\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Criteria: x\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Evidence: x\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Assets: ../x\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Crosses: x\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    Crosses: x/y\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n    When a [[nobody]]\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "Feature: Refunds\n\n  @unti\n  Scenario: Refund\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "nothing"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "# language: nobody\nFeature: A\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing\nFeature: Refunds\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "Feature: ?\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "Feature: Refunds\n\n  Background:\n    Given a\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "Feature: Refunds\n\n  Scenario: Refund\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "Feature: Refunds\n\n  @unit @id:A_B\n  Scenario: ?\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "Feature: Refunds\n\n  @capture\n  Scenario: Refund\n    When a\n    Then b\n"
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "="
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "other = 1"
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "global = 1"
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[runner]\nunit = 1"
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[method.unit]"
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[runner.Unit]"
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[runner.manual]"
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[runner.unit]\npath = \"/a\""
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[runner.unit]\npath = \"a\"\ntimeout = \"x\""
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[runner.unit]\npath = \"a\"\n[runner.units]\npath = \"b\"\n[runner.capture]\npath = \"c\""
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[runner.other]\npath = \"a\"\n[runner.another]\npath = \"b\""
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[judge.look]\nby = \"agent\""
+  },
+  {
+   "path": "specs/probata.toml",
+   "text": "[judge.agent]\nother = 1"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "nothing"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "---\ntitle: A\n"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "---\ntitle: A\n---\n"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "---\nnothing\n---\nA\n"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "---\ntitle: A\nother: b\n---\nA\n"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "---\ntitle: A\nsupersedes: nobody\n---\nA\n"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "---\ntitle: A\nsupersedes: hold-payments\n---\nA\n"
+  },
+  {
+   "path": "specs/billing/adr/hold-payments.md",
+   "text": "---\ntitle: A\nsupersedes: A B\n---\nA\n"
+  }
+ ],
+ "cursors": [
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @▮\n  @unit @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When it is refunded\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:▮\n  Scenario: Refund in full\n    Given a paid order\n    When it is refunded\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:▮\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When it is refunded\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When a payment [[▮\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When el camión pagó [[▮\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When 👩‍👩‍👧 pays 🇪🇸 [[▮\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:hold-▮payments\n  Scenario: Refund in full\n    Given a paid order\n    When it is refunded\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @un▮it @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When it is refunded\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When el camión 👩‍👩‍👧 pays [[refunds/pa▮rt]]\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.feature",
+   "text": "@spec:billing.refunds\nFeature: Refunds\n  A paid order can be refunded.\n\n  @unit @id:full @decision:hold-payments\n  Scenario: Refund in full\n    Given a paid order\n    When it is ▮refunded\n    Then the buyer gets the money\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n    Then the buyer gets that part\n\n  @unit @id:two\n  Scenario: Two refunds\n    Given a paid order\n    When two refunds arrive\n    Then only one is paid\n"
+  },
+  {
+   "path": "specs/billing/refunds.toml",
+   "text": "▮"
+  }
+ ]
+}

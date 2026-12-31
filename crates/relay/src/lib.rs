@@ -899,13 +899,16 @@ async fn report_activity(
         .require_active_owner(&mac.owner_sub)
         .map_err(authentication_error)?;
     spend_change(&server, &mac.owner_sub)?;
-    match server.activity.record(&mac.device_id, request) {
-        Ok(activity::Recorded::Stored { phone_id }) => activity::push(&server, &phone_id).await,
-        Ok(activity::Recorded::Held) => {}
+    let fate = match server.activity.record(&mac.device_id, request) {
+        Ok(activity::Recorded::Stored { phone_id }) => {
+            activity::push(&server, &phone_id).await;
+            server.activity.fate(&phone_id)
+        }
+        Ok(activity::Recorded::Held) => activity::Fate::held(),
         Ok(activity::Recorded::Gone) => return Err(gone()),
         Err(_) => return Err(error(StatusCode::SERVICE_UNAVAILABLE, "activity_unavailable")),
-    }
-    Ok(StatusCode::ACCEPTED.into_response())
+    };
+    Ok((StatusCode::ACCEPTED, Json(json!({"live_activity": fate}))).into_response())
 }
 
 fn apns_failure_response(failure: &anyhow::Error) -> Response {

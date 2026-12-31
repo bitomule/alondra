@@ -208,7 +208,7 @@ fn too_large() -> Value {
 
 // spec: task-flow/spec-edits/too-large-to-show
 #[tokio::test]
-async fn an_edit_that_would_leave_specs_no_screen_can_show_is_refused() {
+async fn an_edit_that_leaves_specs_too_large_for_one_screen_is_applied() {
     for approved in [false, true] {
         let (fixture, root) = working(json!({})).await;
         call(&fixture, proposing(vec![sourced(SPEC, DRAFT)])).unwrap();
@@ -227,11 +227,12 @@ async fn an_edit_that_would_leave_specs_no_screen_can_show_is_refused() {
         write(&root, GROWN, b"");
         let expected = before.edit.as_ref().unwrap().version;
         let mut apply = Command::ApplySpecEdit { task_id: TASK.into(), expected, reading: Default::default() };
-        let refused = crate::spec_checks::stamp(&*fixture.domain, &mut apply).unwrap_err();
-        assert_eq!(refused.code, "specs_too_large", "approved: {approved}");
-        let sizes: Vec<usize> = refused.message.split(" KB").filter_map(|part| part.rsplit(' ').next()?.parse().ok()).collect();
-        assert!(matches!(sizes[..], [size, 700] if size > 700), "{}", refused.message);
-        assert_eq!(task(&fixture).specs, before, "approved: {approved}");
+        crate::spec_checks::stamp(&*fixture.domain, &mut apply).unwrap();
+        execute(&fixture, user(), apply);
+        let after = task(&fixture).specs;
+        assert!(after.edit.is_none(), "approved: {approved}");
+        let held = after.draft.as_ref().and_then(|draft| draft.files.get(SPEC)).or_else(|| after.approved.as_ref().and_then(|approved| approved.files.get(SPEC)));
+        assert!(matches!(held, Some(Some(SpecContent::Text(text))) if text.contains("30 EUR")), "approved: {approved}: {held:?}");
     }
 }
 
@@ -260,7 +261,7 @@ async fn asking_a_judgment_of(named: Option<&str>) -> (Fixture, Arc<Ledger>, Pat
         title: "The refund screen shows what is left".into(), steps: vec!["Then it shows 12 EUR".into()], criteria: None, evidence: vec![] };
     execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::ReadyForValidation { task_id: TASK.into(), pull_request: named.map(str::to_owned), head: "0123456789abcdef0123456789abcdef01234567".into(),
         items: vec![alondra_domain_model::ValidationItem { subject: asked.subject.clone(), kind: alondra_domain_model::ValidationKind::Person, inputs: asked.inputs.clone() }],
-        scope: vec![], unpassed: vec![] });
+        scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::AskJudgment { interaction_id: "judge-1".into(), scope: alondra_domain_model::Scope::Task { task_id: TASK.into() },
         judges: asked.subject.clone(), blocking: true, why: String::new(), language: None, replaces: None, asked: Some(asked), head: None });
     (fixture, ledger, root)

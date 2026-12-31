@@ -1170,7 +1170,7 @@ async fn read_delivery<H: DomainHost>(host: &Arc<H>, task_id: &TaskId, interacti
 
 /// The tools of the agent that sends a command, by the version they declare.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tools {
+pub(crate) enum Tools {
     Current,
     /// Started before Alondra was updated: they lack the fields added since.
     Older,
@@ -1195,6 +1195,30 @@ fn summary_refusal(command: &Command, tools: Tools) -> Option<DomainError> {
     })
 }
 
+// implements: delivery-card/own-decisions/must-answer
+/// Why work handed over goes back to its agent: it does not say what it decided without asking.
+pub(crate) fn own_decisions_refusal(command: &Command, tools: Tools, state: &DomainState) -> Option<DomainError> {
+    let (task_id, list) = match command {
+        Command::PresentResult { task_id, is_final: true, nothing_to_review: false, card, .. } => (task_id, &card.own_decisions),
+        Command::ReadyForValidation { task_id, own_decisions, .. } => (task_id, own_decisions),
+        _ => return None,
+    };
+    if list.is_some() || tools == Tools::Older {
+        return None;
+    }
+    let stages = &state.tasks.get(task_id)?.stages;
+    let asked = match command {
+        Command::ReadyForValidation { .. } => stages.staged && stages.role() == Some(ExecutionRole::Implementer),
+        _ => !(stages.staged && stages.role() == Some(ExecutionRole::Validator)),
+    };
+    asked.then(|| {
+        let mut refusal = DomainError::new("own_decisions_required",
+            "Send own_decisions with it: every decision you took without asking the user that they would see or use differently or that is costly to undo, and every departure from the approved plan, each with what, why and departs_from_plan, in the user's language. An empty list means nothing was decided");
+        refusal.subject = Some("own_decisions".into());
+        refusal
+    })
+}
+
 /// A producer's command, from the reads and checks it needs before it is stored to the store's
 /// answer.
 async fn producer_command<H: DomainHost>(host: Arc<H>, principal: Principal, token: String, envelope: CommandEnvelope, tools: Tools) -> Result<Value, DomainError> {
@@ -1209,6 +1233,9 @@ async fn checked_producer_command<H: DomainHost>(
     let storage = || DomainError::new("storage_unavailable", "domain transaction could not be completed");
     let stored = matches!(&envelope.command, Command::PresentResult { interaction_id, is_final: true, .. } if final_delivery_stored(host.domain(), interaction_id));
     if matches!(principal, Principal::Agent { .. }) && !stored && let Some(refusal) = summary_refusal(&envelope.command, tools) {
+        return Err(refusal);
+    }
+    if matches!(principal, Principal::Agent { .. }) && !stored && let Some(refusal) = own_decisions_refusal(&envelope.command, tools, &host.domain().state()) {
         return Err(refusal);
     }
     if let (Principal::Agent { .. }, Command::ReadyForValidation { task_id, .. } | Command::PresentResult { task_id, is_final: true, .. }) = (&principal, &envelope.command)
@@ -1282,7 +1309,7 @@ async fn checked_producer_command<H: DomainHost>(
     {
         return Err(refusal);
     }
-    if let (Principal::Agent { .. }, Command::ConfirmCleanup { task_id, discard }) = (&principal, &envelope.command)
+    if let (Principal::Agent { .. }, Command::ConfirmCleanup { task_id, discard, .. }) = (&principal, &envelope.command)
         && let state = host.domain().state()
         && let Some(task) = state.tasks.get(task_id)
     {
@@ -1343,7 +1370,15 @@ async fn checked_producer_command<H: DomainHost>(
             crate::delivery_captures::in_card_order(attachments, captures);
         }
         crate::spec_checks::stamp(host.domain(), &mut envelope.command)?;
-        let kept = crate::result_files::keep(host.home(), &mut envelope.command)?;
+        let implementers = match &envelope.command {
+            Command::PresentResult { task_id, targets, .. } => {
+                let state = host.domain().state();
+                state.tasks.get(task_id).filter(|task| task.stages.staged && task.stages.role() == Some(ExecutionRole::Validator))
+                    .and_then(|task| state.implementers_decisions(task, targets))
+            }
+            _ => None,
+        };
+        let kept = crate::result_files::keep(host.home(), &mut envelope.command, implementers)?;
         let executed = host.api().runtime.execute_bearer_answered(host.domain(), &token, &envelope, Box::new(|state| {
             reviewed.as_ref().map_or(Ok(()), |reviewed| reviewed.verify(state))
         }));
@@ -2049,7 +2084,7 @@ mod tests {
         assert_eq!(adapted.command, Command::AbsorbTask { task_id: "task-1".into(), into_task: "task-2".into() });
         assert!(is_resource_mutation_path("POST", "/tasks/task-1/absorption"));
         let adapted = resource_envelope_from_path("POST", "/tasks/task-1/cleanup", meta.clone()).unwrap();
-        assert_eq!(adapted.command, Command::ConfirmCleanup { task_id: "task-1".into(), discard: Vec::new() });
+        assert_eq!(adapted.command, Command::ConfirmCleanup { task_id: "task-1".into(), discard: Vec::new(), not_done: vec![] });
         let mut declare = meta.clone();
         declare["reason"] = json!("release.sh");
         let adapted = resource_envelope_from_path("PUT", "/tasks/task-1/post-merge-work", declare).unwrap();

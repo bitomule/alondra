@@ -190,6 +190,20 @@ pub fn choose_for_launch(domain: &dyn Runtime, home: &Path, now: alondra_core::M
     chosen
 }
 
+/// The signed-out account the distribution gives new Claude work to: the work waits for its sign-in
+/// instead of starting on the account `choose_for_launch` picked among the signed-in ones.
+pub(crate) fn waits_for_sign_in(domain: &dyn Runtime, home: &Path, now: alondra_core::Millis) -> Option<alondra_domain_model::DomainError> {
+    let config = config(home).ok()?;
+    let read = domain.read();
+    let state = read.state();
+    let mut eligible = alondra_core::usage::distribution_keys(&state.account_order, &state.accounts, &state.account_usage, now);
+    eligible.retain(|key| key.provider == Provider::Claude && config.accounts(key.provider).iter().any(|account| account.id == key.account && account.enabled));
+    let ranked = alondra_core::usage::ranked_for_launch(state.account_policy, &eligible, &state.accounts, &state.account_usage, state.account_reserve, now, &alondra_daemon_engine_model::local_day(now));
+    let first = ranked.first()?;
+    let status = state.accounts.iter().find(|status| status.provider == first.provider && status.id == first.account)?;
+    (status.state == AccountState::SignedOut).then(|| signed_out(first, Some(status)))
+}
+
 pub(crate) fn selection_evidence(domain: &dyn Runtime, account: &AccountKey, now: alondra_core::Millis) -> String {
     let read = domain.read();
     let state = read.state();
@@ -652,6 +666,7 @@ pub fn check_current(domain: &dyn Runtime, home: &Path) -> alondra_engine_ports:
             crate::antigravity_accounts::remember(home, antigravity_checked);
             correct_crossed_sessions(domain, &known);
             if domain.live().initial_account_check_pending.swap(false, std::sync::atomic::Ordering::AcqRel) {
+                crate::usage_probe::follow(domain, alondra_core::now_millis());
                 domain.gate().poke();
                 if config.is_connected(Provider::Antigravity) { domain.live().account_check.notify_one(); }
             }

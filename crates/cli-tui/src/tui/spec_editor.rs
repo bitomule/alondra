@@ -3,22 +3,19 @@
 //! checks, completes and explains with the Probata library on the text it holds, and sends Alondra
 //! the files that changed when the user leaves or asks for the preview. Writing sends nothing.
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use alondra_spec_help::{Checked as CheckedSpecs, Name, Offer, Problem};
 use alondra_view_model::action_id::{ActionId, Verb};
-use alondra_view_model::probata_words;
 use alondra_view_model::spec_editor::{files_key, preview_key, SpecFileText, SpecFilesPart, SpecOpen, PROBATA_VERSION};
 use alondra_view_model::VIEWS_PROTOCOL;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use probata::diag::Pos;
-use probata::model::Model;
 use ratatui::layout::Rect;
 use serde_json::{json, Value};
 use tui_textarea::{CursorMove, TextArea};
 
-use super::spec_check::{CheckJob, Checked, Problem};
+use super::spec_check::{CheckJob, Checked};
 use super::{App, Flow, Msg};
 use crate::client::{Client, Delivery};
 
@@ -108,7 +105,7 @@ impl SpecFile {
         self.buffer.cursor()
     }
 
-    fn jump(&mut self, row: usize, col: usize) {
+    pub(super) fn jump(&mut self, row: usize, col: usize) {
         let clamp = |at: usize| u16::try_from(at).unwrap_or(u16::MAX);
         self.buffer.move_cursor(CursorMove::Jump(clamp(row), clamp(col)));
     }
@@ -124,7 +121,7 @@ impl SpecFile {
 }
 
 pub(super) struct Completions {
-    pub items: Vec<(String, String)>,
+    pub items: Vec<Offer>,
     pub row: usize,
     pub start: usize,
     pub sel: usize,
@@ -162,7 +159,7 @@ pub(super) struct Editor {
     checked: u64,
     checking: bool,
     pub problems: Vec<Problem>,
-    model: Option<Arc<Model>>,
+    specs: Option<Arc<CheckedSpecs>>,
     pub explanation: Option<String>,
     pub note: Option<String>,
     pub top: usize,
@@ -215,13 +212,8 @@ fn lower(c: char) -> char {
     c.to_lowercase().next().unwrap_or(c)
 }
 
-/// A completion with what it is, or its name alone when that has no text in the user's language.
-pub(super) fn described(label: String, detail: &str) -> (String, String) {
-    (label, probata_words::completion(detail, crate::i18n::lang()).unwrap_or_default())
-}
-
-pub(super) fn explained(markdown: &str) -> String {
-    probata_words::explanation(markdown, crate::i18n::lang()).map_or_else(
+pub(super) fn explained(explanation: Option<String>) -> String {
+    explanation.map_or_else(
         || tr!("Probata has no explanation of this name", "Probata no tiene una explicación en español de este nombre").to_owned(),
         |markdown| plain_markdown(&markdown))
 }
@@ -235,7 +227,7 @@ impl Editor {
         Editor {
             open, task: task.to_owned(), epoch: epoch.to_owned(), files: vec![], current: None, wanted: (path.to_owned(), line, at_end),
             parts: None, arrived: 0, probata: PROBATA_VERSION.to_owned(), own_probata: PROBATA_VERSION, task_over: false, back: vec![], completions: None, picker: None,
-            find: None, generation: 1, checked: 0, checking: false, problems: vec![], model: None, explanation: None, note: None,
+            find: None, generation: 1, checked: 0, checking: false, problems: vec![], specs: None, explanation: None, note: None,
             top: 0, left: 0, area: Rect::default(),
         }
     }
@@ -284,7 +276,7 @@ impl Editor {
         self.files.iter().position(|file| file.path == path)
     }
 
-    fn show(&mut self, index: usize) {
+    pub(super) fn show(&mut self, index: usize) {
         self.current = Some(index);
         self.completions = None;
         self.find = None;
@@ -326,17 +318,16 @@ impl Editor {
         if self.complete() && !self.other_probata() { &self.problems } else { &[] }
     }
 
-    fn completions_at_cursor(&self) -> Vec<(String, String)> {
-        let (Some(model), Some(file)) = (self.model.as_ref().filter(|_| !self.other_probata()), self.file()) else { return vec![] };
+    pub(super) fn completions_at_cursor(&self) -> Vec<Offer> {
+        let (Some(specs), Some(file)) = (self.specs.as_ref().filter(|_| !self.other_probata()), self.file()) else { return vec![] };
         let (row, col) = file.cursor();
-        probata::editor::completions(model, Path::new(&file.path), &file.text(), Pos { line: row as u32 + 1, col: col as u32 + 1 })
-            .into_iter().map(|found| described(found.label, &found.detail)).collect()
+        specs.offers(&file.path, &file.text(), row as u32 + 1, col as u32 + 1, crate::i18n::lang())
     }
 
-    fn symbol_at_cursor(&self) -> Option<probata::editor::Symbol> {
-        let (model, file) = (self.model.as_ref().filter(|_| !self.other_probata())?, self.file()?);
+    pub(super) fn name_at_cursor(&self) -> Option<Name> {
+        let (specs, file) = (self.specs.as_ref().filter(|_| !self.other_probata())?, self.file()?);
         let (row, col) = file.cursor();
-        probata::editor::symbol(model, Path::new(&file.path), &file.text(), Pos { line: row as u32 + 1, col: col as u32 + 1 })
+        specs.name(&file.path, &file.text(), row as u32 + 1, col as u32 + 1, crate::i18n::lang())
     }
 
     fn open_completions(&mut self, asked: bool) {
@@ -355,10 +346,10 @@ impl Editor {
     }
 
     /// The offered ones that hold what is written since the list opened.
-    pub(super) fn matching(&self) -> Vec<&(String, String)> {
+    pub(super) fn matching(&self) -> Vec<&Offer> {
         let (Some(list), Some(file)) = (self.completions.as_ref(), self.file()) else { return vec![] };
         let typed: String = file.before_cursor().chars().skip(list.start).collect::<String>().to_lowercase();
-        list.items.iter().filter(|(label, _)| label.to_lowercase().contains(&typed)).collect()
+        list.items.iter().filter(|offer| offer.label.to_lowercase().contains(&typed)).collect()
     }
 
     fn narrow_completions(&mut self) {
@@ -375,7 +366,7 @@ impl Editor {
 
     fn accept_completion(&mut self) {
         let Some(sel) = self.completions.as_ref().map(|list| list.sel) else { return };
-        let Some(label) = self.matching().get(sel).map(|(label, _)| label.clone()) else { return };
+        let Some(label) = self.matching().get(sel).map(|offer| offer.label.clone()) else { return };
         let Some(list) = self.completions.take() else { return };
         let Some(file) = self.file_mut() else { return };
         let (row, col) = file.cursor();
@@ -389,14 +380,14 @@ impl Editor {
     }
 
     fn explain(&mut self) {
-        self.explanation = self.symbol_at_cursor().map(|symbol| explained(&symbol.markdown));
+        self.explanation = self.name_at_cursor().map(|name| explained(name.explanation));
     }
 
     fn definition(&mut self) {
-        let Some(declared) = self.symbol_at_cursor().and_then(|symbol| symbol.definition) else { return };
+        let Some(declared) = self.name_at_cursor().and_then(|name| name.declared) else { return };
         let Some(file) = self.file() else { return };
         let (path, (row, col)) = (file.path.clone(), file.cursor());
-        let Some(index) = self.position(&declared.file) else { return };
+        let Some(index) = self.position(&declared.path) else { return };
         self.back.push((path, row, col));
         self.show(index);
         self.go_to(declared.line, false);
@@ -548,7 +539,7 @@ impl Editor {
         }
     }
 
-    fn take(&mut self, file: SpecFileText, pending: Option<&str>) {
+    pub(super) fn take(&mut self, file: SpecFileText, pending: Option<&str>) {
         if self.position(&file.path).is_some() {
             return;
         }
@@ -668,13 +659,12 @@ impl App {
         editor.checking = false;
         if checked.generation == editor.generation {
             editor.checked = checked.generation;
-            editor.problems = checked.problems;
-            let knows = |model: &Model, path: &str| model.components.values().any(|component| component.files.iter().any(|file| file == path));
+            editor.problems = checked.specs.problems().to_vec();
             let lost = editor.file().is_some_and(|file| {
-                !knows(&checked.model, &file.path) && editor.model.as_ref().is_some_and(|model| knows(model, &file.path))
+                !checked.specs.knows(&file.path) && editor.specs.as_ref().is_some_and(|specs| specs.knows(&file.path))
             });
             if !lost {
-                editor.model = Some(checked.model);
+                editor.specs = Some(checked.specs);
             }
             editor.explain();
         }

@@ -692,6 +692,29 @@ async fn a_launch_is_refused_while_usage_is_exhausted_and_goes_ahead_once_it_is_
     assert_eq!(f.launched(1).await.0.len(), 1);
 }
 
+/// The daemon just started and has not looked at the accounts yet: what the previous one saw of them
+/// neither starts the task nor says that no account has a session.
+#[tokio::test]
+async fn a_launch_waits_for_the_first_check_of_the_accounts_after_a_start() {
+    super::wired();
+    use alondra_core::accounts::{AccountState, AccountStatus, Provider};
+    let f = world();
+    let seen = |state| command(&f.domain, Actor::System, Command::RecordAccounts { reserve: alondra_core::usage::default_reserve(),
+        accounts: vec![AccountStatus { antigravity: None, provider: Provider::Claude, id: alondra_core::accounts::AccountId::default_account(), name: "Personal".into(), state,
+            native_identity: None, email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None }] });
+    seen(AccountState::SignedOut);
+    alondra_daemon_engine::accounts::begin_initial_check(&*f.domain);
+    let refused = launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet"})), |_| None).await.unwrap_err();
+    assert_eq!(refused.code, "account_check_in_progress", "{}", refused.message);
+    assert!(f.sdk().starts().is_empty() && f.task_node().is_none(), "nothing started");
+    assert!(!f.domain.live().usage_pause.is_active(), "nobody looked at the accounts yet");
+
+    seen(AccountState::SignedIn);
+    alondra_daemon_engine::accounts::finish_initial_check(&*f.domain);
+    launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet"})), |_| None).await.unwrap();
+    assert_eq!(f.launched(1).await.0.len(), 1);
+}
+
 /// A task with a model selection finds no account while every one is out: it waits for usage too,
 /// and says so, instead of failing as a start that went wrong.
 #[tokio::test]

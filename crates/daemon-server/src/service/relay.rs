@@ -574,7 +574,7 @@ impl Service {
         payload: &Value,
         flags: crate::activity_push::Flags,
         epoch: &mut Option<[u8; 16]>,
-    ) -> Result<(reqwest::StatusCode, String)> {
+    ) -> Result<(reqwest::StatusCode, String, Option<crate::activity_push::Fate>)> {
         let device = self.devices.get(id).ok_or_else(|| anyhow!("device is not configured for the service"))?;
         self.require_device_approval(id, &device, Transport::Relay)?;
         let key = self.journal.activity_key(id)?.ok_or_else(|| anyhow!("the phone gave no Live Activity key"))?;
@@ -586,7 +586,10 @@ impl Service {
         };
         let response = self.signed(Method::POST, "/v1/mac/activity", body, &current_epoch).await?;
         let status = response.status();
-        let code = if status.is_success() { String::new() } else { relay_error_code(&response.bytes().await.unwrap_or_default()) };
-        Ok((status, code))
+        let body = response.bytes().await.unwrap_or_default();
+        if status.is_success() {
+            return Ok((status, String::new(), crate::activity_push::Fate::read(&body)));
+        }
+        Ok((status, relay_error_code(&body), None))
     }
 }

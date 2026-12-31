@@ -902,10 +902,10 @@ transitions = ["ThroughSdk -> Closed"]
 ```toml state-machine
 id = "M-LIFE-10"
 code = ["crates/domain-model/src/model.rs::WrapUp", "crates/domain-model/src/model.rs::NodeEnd", "crates/domain-model/src/checks.rs::node_closing"]
-truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merged_ends", "sqlite:node_last_words", "sqlite:task_stalls"]
+truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merged_ends", "sqlite:task_undone_points", "sqlite:node_last_words", "sqlite:task_stalls"]
 ```
 
-- **Kind**: implicit. **Defined in**: `Task.wrap_up` (`asked_at`, `cleaned_at`, `node: Option<NodeEnd>`, `post_merge_work`, `close_cancelled`, `cleanup_turn: Option<CleanupTurn>`) + `node_closing()` (`crates/domain-model/src/checks.rs::node_closing`: terminal, `wrap_up.node` or confirmed cleanup) + `in_cleanup`, `wraps_up`.
+- **Kind**: implicit. **Defined in**: `Task.wrap_up` (`asked_at`, `cleaned_at`, `node: Option<NodeEnd>`, `post_merge_work`, `left_undone`, `close_cancelled`, `cleanup_turn: Option<CleanupTurn>`) + `node_closing()` (`crates/domain-model/src/checks.rs::node_closing`: terminal, `wrap_up.node` or confirmed cleanup) + `in_cleanup`, `wraps_up`.
 - Governs rule 8 of the doc (nothing asks, nobody resumes it). `RecordNodeEnd` drains everything at once if the task ends (`crates/domain-rules/src/rules.rs::apply`), or releases the execution if not.
 - **End by merged work** (`work_merged`, table `task_merged_ends`; `rules/merged_work.rs`): a task not in a turn whose last
   open PR is merged or closed, one at least merged, records the lifecycle's `WorkMerged` and ends `Completing`. Only
@@ -917,6 +917,14 @@ truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merge
   is closed like a cancelled one's (`Due::Cancelled`): never asked to clean up. A second observation finds the task
   ending and does nothing; `Reopen` resets the field with the wrap-up. `RecordNodeEnd` with `KeptByUser`/`UsersOwn`
   no longer marks worktrees: the closer releases them first, and `Cleanup` is not drained while a record is open.
+- **Points left undone** (`left_undone`, table `task_undone_points`; `rules/merged_work.rs`): a node of an accepted and
+  merged task names in `cleanup_done` (`not_done`) every point of the approved plan it will not do. That confirms nothing:
+  it raises a blocking `MergedUnproven` card with the points and reasons, so the task reads `NeedsYou`. While
+  it is open the end of a turn owes nothing (`owed_step`, `rest_after_cleanup_request`): the node is not woken. «close_undone»
+  records the points in `left_undone`, which `checklist_owed` no longer counts, and confirms the cleanup; «go_on» tells
+  the node. Closing a paused task from its card records its points too. The card is withdrawn once the points owed are no
+  longer those, the delivery stops being settled or a final result is presented. `Reopen` resets the field with the
+  wrap-up, and so does a delivery that stops being settled.
 - **Cleanup turn** (`CleanupTurn ∈ {Began, Rested}`, table `task_cleanup_turns`): what the node did with the request
   to clean up when it never called `cleanup_done`. `wrap_up_step` clears it when it asks and when the delivery stops
   being settled; a turn that begins while the request is open sets `Began` (`crates/domain-model/src/lifecycle.rs::turn_began`), and the end
@@ -3213,6 +3221,16 @@ name = "LEDGER_FETCH_LIMIT"
 where = "crates/system/src/probata_reading.rs"
 decides = "pace"
 [[timer]]
+name = "GREP_LIMIT"
+where = "crates/system/src/probata_changes.rs"
+decides = "pace"
+triggers = "how long git may take to look for a mark in a commit before the read of its changes fails; no state depends on it"
+[[timer]]
+name = "GIT_LIMIT"
+where = "crates/system/src/probata_merge.rs"
+decides = "pace"
+triggers = "how long git may take to register or remove the empty folder a merge is read in before that read fails; no state depends on it"
+[[timer]]
 name = "BUILD"
 where = "crates/daemon-server/src/client_routes/reports.rs"
 decides = "pace"
@@ -3761,6 +3779,11 @@ where = "crates/store-sqlite/src/retention.rs"
 decides = "state"
 machine = "M-STORE-13"
 triggers = "deletes journal rows older than the window, and the saved tool outputs of a task that last ended before it"
+[[timer]]
+name = "FIRST_PERIOD_MS"
+where = "crates/store-sqlite/src/finished_work/window.rs"
+decides = "pace"
+triggers = "how far back the first review of a schedule looks for setbacks; no state depends on it"
 [[timer]]
 name = "SUMMARY_AFTER_MS"
 where = "crates/store-sqlite/src/history_summary.rs"
@@ -6185,8 +6208,8 @@ truth = ["memory", "sqlite:branch_update"]
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
   skipping; bring the accepted PR up to date with its base, always (M-GH-14), and then either run the tests the ledger
-  lacks at that head (the job above, `Wait` while it runs; a test that failed, ran out of time or could not be run goes back
-  to the node; the results stay in `refs/probata/ledger`, so nothing is committed or pushed), share again the results the
+  lacks at that head (the job above, `Wait` while it runs; a test that failed or ran out of time goes back
+  to the node, and a run that left no result starts again at once, 3 runs in all at that head, before it does (`without_result`, in memory); the results stay in `refs/probata/ledger`, so nothing is committed or pushed), share again the results the
   remote lacks (6 tries, then back to the node) or hand the expired judgments back;
   authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
   `merge_bypassing`, naming the head Alondra checked so GitHub refuses a head pushed after it; `confirm` (Merged: record; otherwise `queued`).
@@ -6456,8 +6479,10 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   recovery of the provider's notes on close (`recover_noted`, `recover_noted`), inheritance (`heir`, `heir`).
 - **Left locked**: a recorded worktree another program locked (`git worktree lock`) when its task ended. The rules take
   `LeftLocked` only for a task that is over or ending; it is not an open record, so it never holds the end of the node.
-  It is the one end of an ended task that is not final: a later release moves it to any other end but `ReleasedWhileIdle`
-  (M-GH-10).
+  It is not final: a later release moves it to any other end but `ReleasedWhileIdle` (M-GH-10).
+- **Taken for the user's** (`UsersOwn`): nothing showed that Alondra or an agent made it. It is not final either: a later
+  release that can show an agent made it moves it to `Removed`, `KeptByUser`, `LeftLocked` or `HandedOver`, never to
+  `ReleasedWhileIdle` (M-GH-10).
 - **Terminals**: `end` does not go back to None except through a new `RecordTaskWorktree`.
 - **Invariants**: assumed: "a worktree with `end=None` exists and belongs to a task". `release_all` / the close
   enforces it, and the store's load reads an open record of an ended task whose folder no longer exists as `Removed`
@@ -6508,6 +6533,12 @@ truth = ["derived", "sqlite:pr_branches", "file:unrecorded-worktrees.json"]
   Never a main checkout, one locked by anything but Alondra's own open-task lock (`list()` takes those as candidates), nor
   another live task's. Nothing unsaved (`held`: uncommitted files, commits no remote has, saved if at or before a merged PR's
   head) -> unlocked, then removed. Otherwise the worktree is unlocked (it is the user's now), `KeptByUser` and one card per task.
+- **Outside Alondra's folders** (neither under `.claude/worktrees/` nor in a folder whose `.alondra-repository.json` names
+  its own repository): a recorded worktree is the agent's when some task recorded it as `Entered` or `Subagent` and git
+  made it, by the birth time of its folder in `<repository>/.git/worktrees/`, after that task was created and, once that
+  task is over, before its end (`made_by_an_agent`, from `task_history`). It is then released like any other, its branch
+  kept. Without that proof, or without a date, it ends `UsersOwn` and is not touched; a main checkout and a link never have
+  one.
 - **Locked by another program**: a recorded worktree another open task works in is `HandedOver`, locked or not. Otherwise,
   while the lock is there, the folder is not touched, its record ends `LeftLocked` with no card, and the task ends. The way
   out is the lock being gone, seen by the next `sweep` (never by a timer): nothing unsaved -> removed with its branch kept,
@@ -6529,7 +6560,7 @@ truth = ["derived", "sqlite:pr_branches", "file:unrecorded-worktrees.json"]
   next passes and decides no removal.
 - `sweep` (daemon start only, one listing per project, none when there is no task) releases what done and cancelled tasks
   still have, including records an older release marked `KeptByUser` when their session was left open (`wrap_up.node ==
-  KeptByUser` and no card asked about the path). A folder a card asked about, or kept by the user, is left. A task
+  KeptByUser` and no card asked about the path) and the ones it recorded `UsersOwn` that an agent made. A folder a card asked about, or kept by the user, is left. A task
   reopened meanwhile keeps its folder: `in_use` is read again right before each removal.
 - **Restart**: removal is idempotent (`.<name>.removing` is finished on the next try); a card is not raised twice for a
   path a card already covers, so a crash between the card and the record repeats only the record.
@@ -6615,7 +6646,9 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
   new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
 - **Flow** (`bring_up_to_date`, `restack_onto`): for an accepted pull request (a presented one is left as the node pushed it)
-  that is not stacked and targets the default branch, or one whose lower pull request merged, replayed onto it; plan
+  that is not stacked and targets the default branch, when it clashes with what that branch gained (`Merger::clear_of_main`)
+  or merging it would leave something to validate (`Merger::merges_whole`: read by `SpecWorktrees::probata_merge` in a
+  temporary folder with nothing checked out, and kept in memory for the two heads), or one whose lower pull request merged, replayed onto it; plan
   (`Planned::UpToDate` when the branch already holds the base), record, push with a lease, read GitHub, settle with
   `Outcome::Settled { updated, owed }`. One caller at a time per pull request (`branch_update_claims`): another one waits for
   its next round. Nothing expired lets the merge go on at that head; after bringing an accepted pull request up to date an

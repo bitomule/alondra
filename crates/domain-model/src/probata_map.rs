@@ -2,8 +2,8 @@
 //! What Probata reads of the specs of a task, kept with it when they are proposed and when they
 //! are delivered, so a card shows what was proposed or delivered without reading the worktree.
 use crate::specs::SpecContent;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::{value::RawValue, Value};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProbataMap {
@@ -99,6 +99,35 @@ pub fn probata_name(cited: &str) -> String {
     match named.split_once('/') {
         Some((spec, rest)) => format!("{}/{rest}", spec.replacen('.', "/", 1)),
         None => named.to_owned(),
+    }
+}
+
+/// A map as the domain keeps it: its JSON text, which takes a fraction of the memory of its tree
+/// of values, read only to draw it. It saves and loads as the map itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptMap(Box<str>);
+
+impl KeptMap {
+    pub fn read(&self) -> ProbataMap {
+        serde_json::from_str(&self.0).expect("the text was written from a map")
+    }
+}
+
+impl From<ProbataMap> for KeptMap {
+    fn from(map: ProbataMap) -> Self {
+        Self(serde_json::to_string(&map).expect("a map is JSON").into_boxed_str())
+    }
+}
+
+impl Serialize for KeptMap {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serde_json::from_str::<&RawValue>(&self.0).map_err(serde::ser::Error::custom)?.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for KeptMap {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        ProbataMap::deserialize(deserializer).map(Self::from)
     }
 }
 

@@ -210,7 +210,7 @@ pub fn run_with_slow_host_starts(scenario: &Scenario, by: Duration, io_timeout_s
     }
 }
 
-/// `run`, with every run of a command line or a probe around the Claude hosts taking `by`.
+/// `run`, with every run of a command line or a probe around the hosts taking `by`.
 pub fn run_with_slow_probes(scenario: &Scenario, by: Duration) -> Result<Outcome, ScenarioError> {
     match run_inner(scenario, None, |_| {}, Slowness { probe: Some(by), ..Slowness::default() })? {
         (outcome, None) => Ok(outcome),
@@ -436,6 +436,7 @@ async fn execute(
             _ => crate::codex_peer::launcher(case, transcripts)?,
         };
         peer.hosts = hosts.clone();
+        peer.probe_takes = slowness.probe.unwrap_or_default();
         let (seen, activity) = (peer.seen.clone(), peer.activity.clone());
         let launcher = Launcher::new(peer);
         let backend = native_backend(&config.home, *provider).map_err(|e| invalid(&e))?;
@@ -482,6 +483,9 @@ async fn execute(
         watch_starts(&daemon, &config.home);
     }
     let phone = Phone::pair(&daemon, std::net::SocketAddr::new(config.listen, config.port)).map_err(|e| invalid(&e))?;
+    if claude.is_none() {
+        first_look_told(&daemon).await?;
+    }
     let destination = alondrad::scenario_phone::Phone::new(phone.device(), PHONE_SECRET).map_err(|e| invalid(&format!("{e:#}")))?;
     daemon.register_phone_push(&destination, PUSH_DESTINATION).await.map_err(|e| invalid(&format!("{e:#}")))?;
     let mut context = Context {
@@ -539,6 +543,34 @@ async fn execute(
     drop(home);
     context.outcome.timings.torn_down(tearing_down);
     Ok((context.outcome, result.err()))
+}
+
+/// The hosts a transcript plays answer no probe, so the daemon's first look at the accounts finds none
+/// signed in and tells every phone. The scenario's phone registers for pushes once that was said: its
+/// first checkpoint reads the same however late the look ends.
+async fn first_look_told(daemon: &assemble::Assembled) -> Result<(), ScenarioError> {
+    let domain = daemon.domain.clone();
+    if !within_patience(move || alondra_daemon_engine::accounts::require_initial_check(&*domain).is_ok()).await {
+        return Err(ScenarioError::Invalid("the daemon never finished its first look at the accounts".into()));
+    }
+    Context::threads_rest().await
+}
+
+/// Whether `done` holds before the patience ends, looked at in the runtime's blocking pool, which
+/// keeps the clock where it is.
+async fn within_patience(done: impl Fn() -> bool + Send + 'static) -> bool {
+    let patience = patience();
+    alondra_core::clock::spawn_blocking_unwatched(move || {
+        for _ in 0..patience.as_millis() / 2 {
+            if done() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        done()
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Runs the daemon's watch over starts that went wrong after every change of the domain, as the
@@ -770,6 +802,11 @@ impl Context<'_> {
         }
     }
 
+    fn role_of(&self, task: &str) -> Result<Option<alondra_domain_model::ExecutionRole>, ScenarioError> {
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(0, e))?;
+        Ok(state.tasks.get(&task.into()).filter(|task| task.stages.staged).and_then(|task| task.stages.role()))
+    }
+
     fn failed(index: usize, reason: impl std::fmt::Display) -> ScenarioError {
         ScenarioError::Step { index, reason: reason.to_string() }
     }
@@ -892,7 +929,9 @@ impl Context<'_> {
                     allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch, worktree,
                 }).await?;
             }
-            Step::Present { task, id, prs, text, body, refused, attachments, scenarios, links, says, omits, naming_head } => {
+            Step::Present { task, id, prs, text, body, refused, attachments, scenarios, links, says, omits, naming_head, own_decisions, unsaid } => {
+                let validator = self.role_of(task)? == Some(alondra_domain_model::ExecutionRole::Validator);
+                let own_decisions = (!unsaid && !validator).then(|| own_decisions.clone());
                 let mut targets = Vec::new();
                 for number in prs {
                     let records = self.later_records(index, task, *number)?;
@@ -920,7 +959,7 @@ impl Context<'_> {
                     targets,
                     is_final: true,
                     nothing_to_review: false,
-                    card: CardSpec { summary: Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("The work is ready"))), ..CardSpec::delivery("Review the result", &[], true) },
+                    card: CardSpec { own_decisions, summary: Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("The work is ready"))), ..CardSpec::delivery("Review the result", &[], true) },
                 }).await?;
                 let said = std::mem::take(&mut self.refusal).unwrap_or_default();
                 let named = naming_head.map(|number| self.github.head_of(number));
@@ -1119,9 +1158,9 @@ impl Context<'_> {
                 self.node_command(index, task, &format!("/tasks/{task}/spec-changes"), None, Command::RequestSpecChange { task_id: task.clone().into(), reason: reason.clone() }).await?;
                 self.settle().await?;
             }
-            Step::ReadyForValidation { task, refused } => {
+            Step::ReadyForValidation { task, refused, own_decisions, unsaid } => {
                 self.node_command(index, task, &format!("/tasks/{task}/validation-ready"), refused.as_deref(), Command::ReadyForValidation {
-                    pull_request: None, task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![],
+                    pull_request: None, task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: (!unsaid).then(|| own_decisions.clone()), language: None
                 }).await?;
                 self.settle().await?;
             }
@@ -1129,6 +1168,7 @@ impl Context<'_> {
                 let kind = alondra_domain_model::ValidationKind::parse(check).ok_or_else(|| Self::failed(index, format!("{check} is not a check")))?;
                 let verdict = alondra_domain_model::ValidationVerdict::parse(verdict).ok_or_else(|| Self::failed(index, format!("{verdict} is not a verdict")))?;
                 let judged = kind.judgment() || verdict == alondra_domain_model::ValidationVerdict::Incomplete;
+                self.probata_judge(index, task, subject, kind, verdict)?;
                 self.node_command(index, task, &format!("/tasks/{task}/validations"), refused.as_deref(), Command::RecordValidation {
                     task_id: task.clone().into(), subject: subject.clone(), check: kind, verdict,
                     reasoning: judged.then(|| "Read the scenario and the tests that declare it".to_owned()),
@@ -1144,6 +1184,7 @@ impl Context<'_> {
                     let kind = alondra_domain_model::ValidationKind::parse(&result.check).ok_or_else(|| Self::failed(index, format!("{} is not a check", result.check)))?;
                     let verdict = alondra_domain_model::ValidationVerdict::parse(&result.verdict).ok_or_else(|| Self::failed(index, format!("{} is not a verdict", result.verdict)))?;
                     let judged = kind.judgment() || verdict == alondra_domain_model::ValidationVerdict::Incomplete;
+                    self.probata_judge(index, task, &result.subject, kind, verdict)?;
                     listed.push(alondra_domain_model::ValidationResult {
                         subject: result.subject.clone(), kind, verdict,
                         reasoning: judged.then(|| "Read the scenario and the tests that declare it".to_owned()),
@@ -1322,8 +1363,9 @@ impl Context<'_> {
                 self.edge(index)?.read(task, &text).map_err(|why| Self::failed(index, why))?;
                 self.settle().await?;
             }
-            Step::CleanupDone { task } => {
-                self.node_command(index, task, &format!("/tasks/{task}/cleanup"), None, Command::ConfirmCleanup { task_id: task.clone().into(), discard: Vec::new() }).await?;
+            Step::CleanupDone { task, not_done, refused } => {
+                self.node_command(index, task, &format!("/tasks/{task}/cleanup"), refused.as_deref(),
+                    Command::ConfirmCleanup { task_id: task.clone().into(), discard: Vec::new(), not_done: not_done.clone() }).await?;
             }
             Step::PostMergeWork { task, reason } => {
                 self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/post-merge-work"), None, Command::DeclarePostMergeWork {
@@ -1620,22 +1662,11 @@ impl Context<'_> {
             return Ok(());
         }
         let domain = self.daemon().domain.clone();
-        let patience = patience();
-        let checked = alondra_core::clock::spawn_blocking_unwatched(move || {
-            let done = || {
-                alondra_daemon_engine::accounts::require_initial_check(&*domain).is_ok()
-                    && domain.read().state().accounts.iter().any(|account| account.provider == Provider::Claude && account.state != AccountState::Unchecked)
-            };
-            for _ in 0..patience.as_millis() / 2 {
-                if done() {
-                    return true;
-                }
-                std::thread::sleep(Duration::from_millis(2));
-            }
-            done()
+        let checked = within_patience(move || {
+            alondra_daemon_engine::accounts::require_initial_check(&*domain).is_ok()
+                && domain.read().state().accounts.iter().any(|account| account.provider == Provider::Claude && account.state != AccountState::Unchecked)
         })
-        .await
-        .unwrap_or(false);
+        .await;
         if !checked {
             return Err(ScenarioError::Invalid("the daemon never finished its first look at the Claude accounts".into()));
         }
@@ -1837,8 +1868,7 @@ impl Context<'_> {
 
     fn spec_run(&mut self, index: usize, task: &str, message: &str) -> Result<(), ScenarioError> {
         let top = self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
-        let settings = std::fs::read_to_string(top.join("alondra.toml")).ok().and_then(|text| toml::from_str::<toml::Table>(&text).ok());
-        if settings.as_ref().and_then(|settings| settings.get("specs")?.get("engine")?.as_str()) == Some("probata") {
+        if reads_probata(&top) {
             return self.probata_run(index, task, top);
         }
         let files = owed_ledger(&top, Owed::Suites).map_err(|e| Self::failed(index, e))?;
@@ -1856,6 +1886,34 @@ impl Context<'_> {
         match runs.run(&alondra_engine_ports::suite_runs::RunRequest { worktree, head }) {
             alondra_engine_ports::suite_runs::Ran::Tested(untested) if untested.is_empty() => Ok(()),
             other => Err(failed(&format!("the tests of {task} did not all pass: {other:?}"))),
+        }
+    }
+
+    /// The node's tool writes a judgment of a Probata project to its ledger before it tells the
+    /// daemon, as `alondra mcp-node` does.
+    fn probata_judge(&self, index: usize, task: &str, subject: &str, kind: alondra_domain_model::ValidationKind, verdict: alondra_domain_model::ValidationVerdict) -> Result<(), ScenarioError> {
+        use alondra_domain_model::{ValidationKind, ValidationVerdict};
+        use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict};
+        let Some(top) = self.worktrees.get(task).filter(|top| reads_probata(top)) else { return Ok(()) };
+        let kind = match kind {
+            ValidationKind::Composition => RecordKind::Composition,
+            ValidationKind::Judged => RecordKind::Judged,
+            _ => return Ok(()),
+        };
+        let verdict = match verdict {
+            ValidationVerdict::Met => RecordVerdict::Met,
+            ValidationVerdict::Unmet => RecordVerdict::Unmet,
+            _ => return Ok(()),
+        };
+        let judgment = LedgerJudgment {
+            subject: subject.to_owned(), kind, verdict, evidence: vec![],
+            reasoning: Some("Read the rule and what it rests on".to_owned()), nearest_wrong: Some("One part changes and the other does not follow".to_owned()),
+        };
+        let mut said = vec![];
+        match alondra_spec_cli::record_at(top, &judgment, &mut said) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Self::failed(index, format!("{subject} was not judged: {}", String::from_utf8_lossy(&said)))),
+            Err(error) => Err(Self::failed(index, format!("{subject} was not judged: {error:#}"))),
         }
     }
 
@@ -2953,6 +3011,11 @@ fn recorded_on_main(kind: crate::format::MainLedger, entry: &str) -> String {
     }
     written.push_str(rest);
     written
+}
+
+fn reads_probata(top: &Path) -> bool {
+    let settings = std::fs::read_to_string(top.join("alondra.toml")).ok().and_then(|text| toml::from_str::<toml::Table>(&text).ok());
+    settings.as_ref().and_then(|settings| settings.get("specs")?.get("engine")?.as_str()) == Some("probata")
 }
 
 /// The ledger entries, met, that the spec engine owes for the files under `top`, as

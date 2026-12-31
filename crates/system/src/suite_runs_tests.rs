@@ -46,8 +46,8 @@ fn failed(ran: Ran) -> FailedTest {
 
 fn state(project: &Project) -> (ProbataState, Option<bool>) {
     let reading = crate::probata_reading::read(&project.root, &project.head(), None).expect("the commit is read");
-    let check = reading.checks.into_iter().find(|check| check.subject == CHECK).expect("the check is listed");
-    (check.state, check.shared)
+    let check = reading.checks.iter().find(|check| check.subject == CHECK).expect("the check is listed");
+    (check.state.clone(), check.shared)
 }
 
 fn origin(project: &Project, pattern: &str) -> String {
@@ -105,6 +105,36 @@ fn a_runner_still_running_after_its_time_limit_is_stopped() {
     let failed = failed(run(&project));
 
     assert!(failed.check.starts_with("unit") && failed.why == Unmet::TimedOut && failed.detail.starts_with("no answer within 2s"), "{failed:?}");
+}
+
+// spec: merge-queue/expired-suites/tests-the-repository-s-bazel-runner-stops-at-their-time-limit-go-back-at-once
+#[test]
+fn tests_the_bazel_runner_stops_at_their_limit_ran_out_of_time() {
+    let line = "the tests ran more than {limit}s after Bazel started (queue wait not counted): cut, nothing recorded";
+    assert!(include_str!("../../../extensions/bazel/probata-bazel").contains(line), "the runner of this repository says it with other words");
+    assert_eq!(ends_with_error(&line.replace("{limit}", "1800")), Unmet::TimedOut);
+}
+
+// spec: merge-queue/expired-suites/a-run-cut-without-a-result-is-run-again-and-the-pull-request-merges
+#[test]
+fn a_bazel_cut_while_it_closes_leaves_no_result() {
+    assert_eq!(ends_with_error("Bazel reported its end but did not exit within 60s: cut, nothing recorded"), Unmet::NotRun);
+}
+
+// spec: merge-queue/expired-suites/a-run-cut-without-a-result-is-run-again-and-the-pull-request-merges
+#[test]
+fn a_task_named_after_its_check_is_no_result_of_that_check() {
+    let runner = RUNNER.replace(r#""id": "all""#, r#""id": ids[0]"#).replace("RUN", "print(json.dumps({'protocol': 'probata.methods/1', 'error': 'cut'})); sys.exit(1)");
+    let failed = failed(run(&Project::with_runner(&runner)));
+    assert!(failed.why == Unmet::NotRun && failed.check.starts_with("unit/billing/"), "{failed:?}");
+}
+
+/// Why no test passed when the runner answers with `error`, as the Bazel runner does.
+fn ends_with_error(error: &str) -> Unmet {
+    let project = project(&format!("print(json.dumps({{'protocol': 'probata.methods/1', 'error': '{error}'}})); sys.exit(1)"));
+    let failed = failed(run(&project));
+    assert!(failed.detail.contains(error), "{failed:?}");
+    failed.why
 }
 
 // spec: merge-queue/expired-suites/unstartable-suite-goes-back

@@ -29,12 +29,12 @@ the application: they talk through ports, and the roots wire them together.
 
 | Layer | Packages |
 |---|---|
-| foundation | `foundation` (with the clock, the daemon's log, its locks and atomic saves), `process-group`, `host` (Bonjour, the Claude Code install and its updater, the record of failed starts, the Homebrew install and the user the process runs as: what the CLI, the server and the clients reach by themselves), `e2e`, `scenarios-transcript`, `spec-engine` (specs, boundaries, decisions and what is validated, read from the files its caller hands it), `spec-cli` (the `alondra spec` commands, which `alondra-spec` runs alone) |
+| foundation | `foundation` (with the clock, the daemon's log, its locks and atomic saves), `process-group`, `host` (Bonjour, the Claude Code install and its updater, the record of failed starts, the Homebrew install and the user the process runs as: what the CLI, the server and the clients reach by themselves), `e2e`, `scenarios-transcript`, `spec-engine` (specs, boundaries, decisions and what is validated, read from the files its caller hands it), `spec-cli` (the `alondra spec` commands, which `alondra-spec` runs alone), `language` (the languages Alondra speaks), `spec-help` (what Probata says of the specs of a project while someone changes them, in the user's language, for the terminal and the apps) |
 | domain | `domain`, `domain-model` (the domain's state, its reads and the guards the screens share), `core` (mixed: its config, options and home lock still read and write Alondra's home) |
 | domain-rules | `domain-rules` (what each command changes, behind the model's `DomainRules` port: the root hands it to the store when it opens it) |
 | ports | `engine-ports`, `provider-contract`, `view-model`, `client-port`, `store`, `agent-application`, `daemon-engine-model` (the launch data, options and replies the engine and its adapters share), `daemon-support` (the domain's authority, its content files, the hook texts and the schedules the engine and its adapters share), `engine-kernel-api` (what the engine's pieces use of the kernel, written on `dyn Runtime`: the journal's records, the SDK backend, handovers, launches, accounts, start failures, the capture of metrics, sessions, the settings projection, the observers of commits and their seals) |
 | application | `engine-kernel` (the `Runtime` itself: only the roots open it, and only they and the tests depend on it), `daemon-engine`, `engine-admission`, `engine-orchestrator`, `engine-sdk`, `engine-github`, `engine-live`, `engine-mcp`, `engine-worktrees`, `views` |
-| adapter-in | `daemon-server` (the daemon's routes, transports, pushes and screens' cache), `cli`, `cli-tui`, `cli-mcp`, `cli-report`, `client-transport` |
+| adapter-in | `daemon-server` (the daemon's routes, transports, pushes and screens' cache), `cli`, `cli-tui`, `cli-mcp`, `cli-report`, `client-transport`, `spec-help-apple` (the spec help behind C functions, the only Rust of this repository the iPhone and Mac apps link) |
 | adapter-out | `github-gh`, `provider-antigravity`, `provider-claude`, `provider-codex`, `store-sqlite`, `agent-runtime`, `system` (git, the task worktrees, the disks, the provider accounts, the processes, Alondra's plugins, the MCP sign-in listeners and the wall clock, behind the `Worktrees`, `Disk`, `Accounts`, `Processes`, `Plugins`, `SignInReturns` and `ScheduleClock` ports) |
 | adapter-private | `agent-protocol` (the wire contract with a provider's host) and `provider-host` (the durable transport to that host), both shared by `provider-antigravity`, `provider-claude` and `provider-codex` |
 | root | `alondrad`, `alondra`, `relay`, `scenarios`, `tools/sandbox` |
@@ -56,7 +56,8 @@ system and sandbox suites), and only shrinks. The tests of the real `alondrad` a
 
 A production crate is declared only with the macro of its layer, from
 [`tools/layers/crates.bzl`](../../tools/layers/crates.bzl): `foundation_crate`, `domain_crate`,
-`port_crate`, `application_crate`, `adapter_in_crate`, `adapter_out_crate`,
+`port_crate`, `application_crate`, `adapter_in_crate`, `adapter_in_static_library` (what Swift
+links), `adapter_out_crate`,
 `adapter_private_crate`, `root_library` and `root_binary`. They take the same fixed parameters
 (`name`, `srcs`, `deps`, `crate_name`, `crate_root`, `compile_data`, `version`, and
 `test_visibility` for the packages whose tests use the crate). Each one:

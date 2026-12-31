@@ -237,7 +237,11 @@ pub enum Step {
         /// Texts the refusal does not say.
         #[serde(default)] omits: Vec<String>,
         /// A PR whose commit on GitHub now the refusal names.
-        #[serde(default)] naming_head: Option<u64> },
+        #[serde(default)] naming_head: Option<u64>,
+        /// What the agent says it decided without asking; none at all with `unsaid`.
+        /// A validator sends none.
+        #[serde(default)] own_decisions: Vec<alondra_domain_model::OwnDecision>,
+        #[serde(default)] unsaid: bool },
     /// The node of `task` asks the user `body` on the card `id`, to answer in writing, and waits
     /// on it: the turn that ends next ends on that question. With `replaces`, the card takes the
     /// place of that open one.
@@ -357,8 +361,10 @@ pub enum Step {
     /// The node of `task` reads the oldest message the user wrote to it that it has not read, in
     /// the turn it has running: the input that message became must still be waiting.
     ReadMessage { task: String },
-    /// The node of `task` says it cleaned up after its task, as `cleanup_done` does.
-    CleanupDone { task: String },
+    /// The node of `task` says it cleaned up after its task, as `cleanup_done` does, and which
+    /// points of its approved plan it will not do. With `refused`, the daemon must turn it down with
+    /// that code.
+    CleanupDone { task: String, #[serde(default)] not_done: Vec<alondra_domain_model::PointNotDone>, #[serde(default)] refused: Option<String> },
     /// The node of `task` declares the work it runs after its pull request merges, as
     /// `post_merge_work` does with `reason`; without it, the node says that work ended.
     PostMergeWork { task: String, #[serde(default)] reason: Option<String> },
@@ -462,8 +468,12 @@ pub enum Step {
     RequestSpecChange { task: String, reason: String },
     /// The implementer of `task` says its work is ready to validate, as `ready_for_validation`
     /// does; with `refused` the daemon must turn it down with that code.
-    ReadyForValidation { task: String, #[serde(default)] refused: Option<String> },
-    /// The validator of `task` records what one check found, as `record_validation` does.
+    ReadyForValidation { task: String, #[serde(default)] refused: Option<String>,
+        /// What the implementer says it decided without asking; none at all with `unsaid`.
+        #[serde(default)] own_decisions: Vec<alondra_domain_model::OwnDecision>,
+        #[serde(default)] unsaid: bool },
+    /// The validator of `task` records what one check found, as `record_validation` does: on a
+    /// Probata project a judgment goes to its ledger first.
     RecordValidation { task: String, subject: String, check: String, verdict: String, #[serde(default)] evidence: Vec<String>, refused: Option<String> },
     /// The validator of `task` records the results of several checks in one call, as
     /// `record_validation` does with `results`.

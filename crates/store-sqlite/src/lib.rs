@@ -223,6 +223,9 @@ const TASK_UNCHECKED_WORKTREES: &str = "CREATE TABLE IF NOT EXISTS task_unchecke
  PRIMARY KEY(task_id,path));";
 /// The pull requests whose merge ended a task, kept beside its wrap-up.
 const TASK_MERGED_ENDS: &str = "CREATE TABLE IF NOT EXISTS task_merged_ends(task_id TEXT PRIMARY KEY REFERENCES tasks(id), pull_requests TEXT NOT NULL);";
+/// The points of its approved plan the user closed a task without, kept beside its wrap-up;
+/// created on every open like task_relations.
+const TASK_UNDONE_POINTS: &str = "CREATE TABLE IF NOT EXISTS task_undone_points(task_id TEXT PRIMARY KEY REFERENCES tasks(id), points TEXT NOT NULL CHECK(json_valid(points)));";
 /// How the node's turns went since Alondra asked it to clean up, kept beside the task's wrap-up;
 /// created on every open like task_relations.
 const TASK_CLEANUP_TURNS: &str = "CREATE TABLE IF NOT EXISTS task_cleanup_turns(\
@@ -818,6 +821,7 @@ impl DomainStore {
         tx.execute_batch(TASK_UNCHECKED_WORKTREES)?;
         tx.execute_batch(TASK_CLEANUP_TURNS)?;
         tx.execute_batch(TASK_MERGED_ENDS)?;
+        tx.execute_batch(TASK_UNDONE_POINTS)?;
         tx.execute_batch(TASK_PRIORITIES)?;
         tx.execute_batch(TASK_QUEUE_PAUSES)?;
         tx.execute_batch(TASK_SLOTS)?;

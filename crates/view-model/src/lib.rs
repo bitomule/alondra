@@ -13,7 +13,6 @@ pub mod screens;
 pub mod spec_sheet;
 pub mod spec_map;
 pub mod spec_editor;
-pub mod probata_words;
 pub mod action_id;
 pub mod command_line;
 pub mod components;

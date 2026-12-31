@@ -18,6 +18,7 @@ VIEWS_DEPS = all_crate_deps(normal = True) + [
     "//crates/domain-model:domain_model",
     "//crates/engine-ports:engine_ports",
     "//crates/foundation:foundation",
+    "//crates/spec-help:spec_help",
     "//crates/view-model:view_model",
 ]
 

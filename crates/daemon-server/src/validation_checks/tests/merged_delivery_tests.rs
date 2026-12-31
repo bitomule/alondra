@@ -48,7 +48,7 @@ fn a_spec_change_on_top_of_the_merged_commit_that_nobody_approved_is_refused() {
 fn asking_for_validation_of_a_commit_already_merged_names_its_pull_request_and_opens_no_round() {
     let (repo, _, earlier, merged) = at_a_merged_commit();
     let state = ended(with_pr(state_with(task(ExecutionRole::Implementer)), "ana/app", 5, &merged), 5, alondra_domain_model::PrState::Merged);
-    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
 
     let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap_err();
 

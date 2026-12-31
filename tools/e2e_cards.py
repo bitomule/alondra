@@ -237,7 +237,7 @@ def seed(asker, deliverer):
         ("present_result", {"task_id": deliverer.task, "interaction_id": "delivery", "title": CARDS["delivery"], "need": CARDS["delivery"],
                             "content": {"kind": "report", "body": "The store moved in one go."},
                             "targets": [{"kind": "text", "text": "The store moved in one go."}], "is_final": True,
-                            "summary": summary("The store moved in one go")}),
+                            "summary": summary("The store moved in one go"), "own_decisions": []}),
     )
     asker.permission(f"{CARDS['permission']} --dry-run")
 

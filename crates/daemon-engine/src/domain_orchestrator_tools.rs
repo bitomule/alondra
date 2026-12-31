@@ -557,7 +557,14 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         (Some((_, key, _)), _) => Some(key.account.clone()),
         (None, Some(pinned)) => Some(pinned.clone()),
         (None, None) if prior_native => Some(task.account_key().account),
-        (None, None) => crate::accounts::choose_for_launch(domain, home, alondra_core::now_millis()),
+        (None, None) => {
+            crate::accounts::require_initial_check(domain)?;
+            let chosen = crate::accounts::choose_for_launch(domain, home, alondra_core::now_millis());
+            if chosen.is_some() && let Some(waits) = crate::accounts::waits_for_sign_in(domain, home, alondra_core::now_millis()) {
+                return Err(waits);
+            }
+            chosen
+        }
     };
     if prior_native && alondra_core::accounts::AccountKey::new(provider,account.clone().unwrap_or_else(alondra_core::accounts::AccountId::default_account)) != task.account_key() {
         return Err(DomainError::new("active_account_immutable","Choose account and provider when creating a node. The existing native session keeps its original account"));

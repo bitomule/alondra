@@ -38,6 +38,8 @@ ALLOWED_DEPENDENCIES = {
 
 CRATE_LAYERS = {
     "crates/foundation": FOUNDATION,
+    "crates/language": FOUNDATION,
+    "crates/spec-help": FOUNDATION,
     "crates/process-group": FOUNDATION,
     "crates/host": FOUNDATION,
     "crates/e2e": FOUNDATION,
@@ -77,6 +79,8 @@ CRATE_LAYERS = {
     "crates/cli-mcp": ADAPTER_IN,
     "crates/cli-report": ADAPTER_IN,
     "crates/cli-tui": ADAPTER_IN,
+    # The spec help behind C functions, for the iPhone and Mac apps.
+    "crates/spec-help-apple": ADAPTER_IN,
     "crates/client-transport": ADAPTER_IN,
     "crates/provider-antigravity": ADAPTER_OUT,
     "crates/provider-claude": ADAPTER_OUT,

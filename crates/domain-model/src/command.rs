@@ -680,11 +680,14 @@ pub enum Command {
         task_id: TaskId,
     },
     /// The node says it deleted what it generated for its closing Task, and which of the task's
-    /// worktrees still hold work it gives up: Alondra deletes those as they are.
+    /// worktrees still hold work it gives up: Alondra deletes those as they are. With points of the
+    /// approved plan in `not_done`, the user decides first whether the task closes without them.
     ConfirmCleanup {
         task_id: TaskId,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         discard: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        not_done: Vec<PointNotDone>,
     },
     /// Someone tells the node of an SDK task `text` outside a card: the orchestrator, the user, or
     /// Alondra itself. It reaches the node's Claude inside the turn that runs, or as a turn of its own;
@@ -1194,6 +1197,10 @@ pub enum Command {
         scope: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         unpassed: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        own_decisions: Option<Vec<crate::OwnDecision>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<alondra_foundation::Lang>,
     },
     /// The validator records what one validation found. Alondra fills `inputs` with the
     /// fingerprint it reads of the subject on the commit the round validates, and `listed` with

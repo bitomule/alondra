@@ -5,9 +5,20 @@ specs under `specs/merge-queue/` are the source of truth; where this page disagr
 spec wins.
 
 ## The order pull requests enter in
-<!-- section: merge-queue.queue-overview explains: merge-queue.queue, decision:an-accepted-pull-request-is-updated-only-when-specs-clash, decision:a-pull-request-is-brought-up-to-date-only-to-merge -->
+<!-- section: merge-queue.queue-overview explains: merge-queue.queue, decision:a-merge-that-skips-the-update-is-validated-first, decision:a-pull-request-is-brought-up-to-date-only-to-merge -->
 
-Once you accept a pull request, Alondra looks at what the default branch gained since its branch was made or last brought up to date. When the two clash, the pull request is brought up to date before it is merged, so what enters the default branch is a commit whose every check holds a valid result. When they do not, it is merged at the head it has: its branch stays as it is, no worktree is made again and no test runs.
+Once you accept a pull request, Alondra looks at what the default branch gained since its branch was made or last brought up to date. When the two clash, the pull request is brought up to date before it is merged, so what enters the default branch is a commit whose every check holds a valid result. When they do not, Alondra reads what the merge itself would leave to validate:
+
+```mermaid
+flowchart TD
+    A[Accepted pull request] --> B{Does it clash with what the default branch gained?}
+    B -- Yes --> C[It is brought up to date before it is merged]
+    B -- No --> D{Would merging it leave anything to validate?}
+    D -- "Yes, or it cannot be read" --> C
+    D -- No --> E[It is merged at the head it has]
+```
+
+Merged at the head it has, its branch stays as it is, no worktree is made again and no test runs.
 
 Two changes clash when:
 
@@ -15,11 +26,13 @@ Two changes clash when:
 - one changes a component with a judgment that rests on a component the other changes, or
 - one changes a file that says how every check runs (`specs/probata.toml` and the files its `global` names).
 
-It is also brought up to date when it cannot be told that they do not clash: what they change cannot be read, GitHub reports a conflict, what is left to validate at its head is not known, or it carries commits of a pull request that already merged.
+Two changes that do not clash can still both reach what a third component rests on. A component `orders` that depends on `billing` and `shipping` has a composition judged for the two as they are: with one pull request that changes `billing` and another that changes `shipping`, each valid alone, nobody judged it for both. So Alondra merges the pull request and the default branch in git's objects, where no branch moves, and asks Probata which checks of that tree hold no valid result. Any of them brings the pull request up to date, and what someone has to judge then goes back to its node. This is read once for each head of the pull request and of the default branch, runs no test, and takes a few seconds in a large project.
 
-A changed file belongs to the components its marks name (`implements:` in code, `spec:` in tests), before or after the change. A file without marks belongs to the component of its specs folder, or to those whose checks read it. A file `ignore` names, and a file nothing places, belong to no component and clash with nothing. All of this is read from git in the project's repository, without a worktree.
+It is also brought up to date when it cannot be told that it is safe: what they change cannot be read, GitHub reports a conflict, what is left to validate at its head is not known, or it carries commits of a pull request that already merged.
 
-The default branch can therefore hold a tree nobody tested whole: two pull requests that do not clash can still break each other.
+A changed file belongs to the components its marks name (`implements:` in code, `spec:` in tests), before or after the change. A file without marks belongs to the component of its specs folder, or to those whose checks read it. A file `ignore` names, and a file nothing places, belong to no component and clash with nothing. All of this is read from git in the project's repository, without a worktree of the task.
+
+The default branch can still hold a tree nobody tested whole: a test whose component neither side changed keeps its result, although code it uses did change.
 
 What keeps Alondra from bringing a pull request up to date never lets it through:
 
@@ -40,9 +53,9 @@ A project whose specs Probata does not read does not use this queue: its pull re
 ## The tests Alondra runs itself
 <!-- section: merge-queue.expired-suites-overview explains: merge-queue.expired-suites -->
 
-When bringing a pull request up to date leaves a test without a valid result, Alondra runs it in the task's worktree without waking the node, as `alondra spec run` does: only what the ledger lacks for that commit, never the repository's whole test suite, and the tests of one pull request at a time. The results are kept outside the branches, so nothing is committed: once GitHub holds them, the pull request is merged at that same head. If they do not reach GitHub, Alondra shares them again without running the tests again, and after 6 tries the pull request goes back to the node. A test that fails goes back with what its runner said; one that runs out of the time limit `specs/probata.toml` gives its runner, or that cannot be run, goes back saying so. A judgment or a composition that expired goes back to the node once the tests have run, naming only that. If the branch moved while a test ran, the pull request is not merged and nothing is pushed over it. A restart while a test runs runs it again. Alondra never creates a task for any of this.
+When bringing a pull request up to date leaves a test without a valid result, Alondra runs it in the task's worktree without waking the node, as `alondra spec run` does: only what the ledger lacks for that commit, never the repository's whole test suite, and the tests of one pull request at a time. The results are kept outside the branches, so nothing is committed: once GitHub holds them, the pull request is merged at that same head. If they do not reach GitHub, Alondra shares them again without running the tests again, and after 6 tries the pull request goes back to the node. A test that fails goes back with what its runner said; one that runs out of the time limit `specs/probata.toml` gives its runner goes back saying so. A run that ends without a result, as when Bazel is cut while it closes, says nothing of the code: your acceptance stands and Alondra runs what still lacks a result again, one run right after the other, and after 3 runs without a result sends the pull request back with the last reason. Code that does not compile leaves no result either, so it also goes back after 3 runs. A restart of the daemon starts the count again. A judgment or a composition that expired goes back to the node once the tests have run, naming only that. If the branch moved while a test ran, the pull request is not merged and nothing is pushed over it. A restart while a test runs runs it again. Alondra never creates a task for any of this.
 
 ## What the queue may reach
 <!-- section: merge-queue.boundary-overview explains: merge-queue.boundary, boundary:merge-queue -->
 
-The queue runs commands only in the task's own worktree and pushes only to that task's branch; what a commit changes it reads with git in the project's repository, where it checks out and writes no file; the results go to the ledger, outside every branch. It rests on the branch update, on the spec reading (what a commit still owes), on the spec commands (how tests are run and shared) and on the spec engine (the settings of the project).
+The queue runs commands only in the task's own worktree and pushes only to that task's branch; what a commit changes, and what merging two commits would leave to validate, it reads with git in the project's repository, where it checks out and writes no file; the results go to the ledger, outside every branch. It rests on the branch update, on the spec reading (what a commit still owes), on the spec commands (how tests are run and shared) and on the spec engine (the settings of the project).

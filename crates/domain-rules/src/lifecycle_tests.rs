@@ -179,7 +179,7 @@ fn a_task_completes_only_once_its_cleanup_and_its_node_are_drained() {
     assert_eq!(kinds(&s, "t").last().map(String::as_str), Some("presented"), "no acceptance is recorded that feedback could undo");
     assert_aggregate_rules(&s);
 
-    must(&mut s, node("a"), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() });
+    must(&mut s, node("a"), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] });
     assert_eq!(lifecycle(&s, "t").0, TaskState::Closing, "the node's session is still open");
     must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
     assert_eq!(lifecycle(&s, "t"), (TaskState::Done, true, Some("a".into()), None));
@@ -210,7 +210,7 @@ fn a_fresh_session_keeps_the_users_acceptance() {
     assert!(!s.open(&s.interactions[&InteractionId::from("d1")]), "the accepted result stays off the inbox");
     assert_eq!(lifecycle(&s, "t").0, TaskState::Closing);
     assert!(s.tasks[&"t".into()].wrap_up.asked_at.is_some(), "the task still waits for its cleanup");
-    must(&mut s, node("b"), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() });
+    must(&mut s, node("b"), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] });
     must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("b".into()) });
     assert_eq!(lifecycle(&s, "t").0, TaskState::Done);
     assert_aggregate_rules(&s);
@@ -451,7 +451,7 @@ fn a_user_message_during_cleanup_reopens_the_work_before_the_node_closes() {
         task_id: "t".into(), text: "Prepare the follow-up report".into(), from_user: true, answers: None,
     });
     assert!(!s.finished(&s.tasks[&TaskId::from("t")]), "the old acceptance cannot settle the new work");
-    let result = exec(&mut s, node("a"), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![] });
+    let result = exec(&mut s, node("a"), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![], not_done: vec![] });
     assert_eq!(result.unwrap_err().code, "pending_user_message");
     assert_aggregate_rules(&s);
 }
@@ -2845,7 +2845,7 @@ fn an_unstarted_task_records_its_wait_for_another_until_it_lands() {
     must(&mut s, node("a"), Command::StartTask { task_id: "first".into() });
     deliver(&mut s, "first", "a", "d1");
     must(&mut s, user(), Command::AcceptDelivery { presentation_id: "d1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }] });
-    must(&mut s, node("a"), Command::ConfirmCleanup { task_id: "first".into(), discard: Vec::new() });
+    must(&mut s, node("a"), Command::ConfirmCleanup { task_id: "first".into(), discard: Vec::new(), not_done: vec![] });
     assert_eq!(last(&s).as_deref(), Some("waits_for_tasks"), "accepted is not landed");
     must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "first".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
     assert_eq!(s.tasks[&"first".into()].state, TaskState::Done);

@@ -747,6 +747,61 @@ async fn a_task_reopened_with_its_node_kept_by_the_user_gets_a_new_execution_tha
     assert!(resumed, "the new execution resumes the saved session: {:?}", f.sdk.starts());
 }
 
+// spec: usage-hold/signed-out-account-keeps-its-work/reopened-task-waits-for-the-sign-in
+#[tokio::test]
+async fn a_reopened_task_that_falls_on_a_signed_out_account_waits_for_its_sign_in() {
+    use alondra_core::accounts::{AccountBilling, AccountId, AccountKey, AccountState, AccountStatus, Provider};
+    use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
+    use alondra_core::model_selection::{AccountModelCatalog, CatalogModel};
+    let f = world_using_sdk(SdkLaunches::enable);
+    std::fs::write(alondra_core::options::path_in(&f.home), "[[accounts.claude]]\nid = \"work\"\nname = \"Work\"\n").unwrap();
+    std::fs::create_dir_all(f.home.join("accounts/work")).unwrap();
+    f.domain.admission().ignore_mac();
+    create(&f, "f1", &[], Some(&plan(&f, "app/f1")));
+    pass(&*f.domain, &f.home).await.unwrap();
+    f.sdk.until_answered("f1").await;
+    let kept = agent_of(&f, "f1").expect("its first node");
+    command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "f1".into(), reason: None });
+    command(&f.domain, Actor::System, Command::RecordNodeEnd { task_id: "f1".into(), end: NodeEnd::KeptByUser, agent_id: Some(kept) });
+
+    let personal = AccountKey::native(Provider::Claude);
+    let work = AccountKey::new(Provider::Claude, AccountId::parse("work").unwrap());
+    let accounts = |personal_state: AccountState| {
+        let status = |id: &AccountKey, name: &str, state| AccountStatus { antigravity: None, provider: Provider::Claude, id: id.account.clone(), name: name.into(),
+            state, native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None };
+        let reserve = f.domain.state().unwrap().account_reserve;
+        Command::RecordAccounts { accounts: vec![status(&personal, "Personal", personal_state), status(&work, "Work", AccountState::SignedIn)], reserve }
+    };
+    command(&f.domain, Actor::System, accounts(AccountState::SignedIn));
+    let now = alondra_core::now_millis();
+    for (account, used) in [(&personal, 0.54), (&work, 0.72)] {
+        let window = WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at: None, exhausted: false, models: vec![] };
+        command(&f.domain, Actor::System, Command::RecordAccountUsage { provider: Provider::Claude, account: account.account.clone(),
+            reading: UsageReading { plan: None, complete: true, windows: vec![window] }, at: now, day: alondra_daemon_engine_model::local_day(now) });
+    }
+    command(&f.domain, Actor::System, accounts(AccountState::SignedOut));
+    command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::ReopenTask { task_id: "f1".into() });
+    for _ in 0..2 {
+        pass(&*f.domain, &f.home).await.unwrap();
+        crate::admission::pass_at(&*f.domain, &f.home, alondra_core::now_millis()).await.unwrap();
+    }
+    assert_eq!(f.sdk.starts().len(), 1, "no host starts while its account is signed out: {:?}", f.sdk.starts());
+    assert!(f.domain.state().unwrap().open_start_problem(&TaskId::from("f1")).is_none(), "nothing asks the user");
+
+    command(&f.domain, Actor::System, accounts(AccountState::SignedIn));
+    let catalog = AccountModelCatalog { account: personal.clone(), revision: "after-sign-in".into(), native_default: None, measured_at: alondra_core::now_millis(),
+        models: vec![CatalogModel { model: "sonnet".into(), display_name: "Native fixture model".into(), reasoning_efforts: vec![], default_reasoning_effort: None,
+            context_window: Some(200000), input_modalities: vec!["text".into()], is_default: false, hidden: false }] };
+    command(&f.domain, Actor::System, Command::RecordModelCatalog { catalog });
+    for _ in 0..2 {
+        pass(&*f.domain, &f.home).await.unwrap();
+        crate::admission::pass_at(&*f.domain, &f.home, alondra_core::now_millis()).await.unwrap();
+    }
+    f.sdk.until_turns_ended("f1", 2).await;
+    assert_eq!(f.sdk.starts().len(), 2, "exactly one host starts once it is signed in: {:?}", f.sdk.starts());
+    assert_eq!(f.domain.state().unwrap().task_account_key(&TaskId::from("f1")), personal);
+}
+
 /// The host of a node the user kept ends after its task was cancelled, and its owner starts to
 /// replace it while the task still reads that node. The task is reopened and its new node starts
 /// before the replacement takes anything: it used to take the new node's execution, since it asked

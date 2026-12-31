@@ -18,6 +18,7 @@ WORKSPACE_DEPS = [
     "//crates/domain-model:domain_model",
     "//crates/e2e:alondra_e2e",
     "//crates/engine-ports:engine_ports",
+    "//crates/spec-help:spec_help",
     "//crates/view-model:view_model",
 ]
 

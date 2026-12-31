@@ -4,9 +4,9 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "tui",
-  "version": "vdd9c250e5bef488a",
+  "version": "v4e9ac71fd4e30f94",
   "cursor": "cursor-1",
-  "title": "Done in part: 1 of 3 tasks was cancelled",
+  "title": "Done in part: “Dos cuentas de Claude”",
   "status": {
     "version": "vef11a7f437e3f8e4",
     "summary": "3 to read · 0 tasks working",
@@ -67,9 +67,8 @@
           "type": "card",
           "id": "request-done-r-accounts",
           "kind": "know",
-          "need": "Done in part: 1 of 3 tasks was cancelled",
-          "why": "Only part of its work was finished; the rest was cancelled.",
-          "meta": "Dos cuentas de Claude",
+          "need": "Done in part: “Dos cuentas de Claude”",
+          "why": "Cancelled: “Documentar las cuentas”. Done: “Guardar varias cuentas de Claude” and “Cambiar de cuenta en Ajustes” (PR #1290 and PR #1291).",
           "reply": {
             "id": "reply:request-done-r-accounts@19",
             "label": "Reply",
@@ -97,8 +96,8 @@
             "text": "FYI",
             "tone": "neutral"
           },
-          "title": "Done in part: 1 of 3 tasks was cancelled",
-          "subtitle": "Only part of its work was finished; the rest was cancelled.",
+          "title": "Done in part: “Dos cuentas de Claude”",
+          "subtitle": "Cancelled: “Documentar las cuentas”. Done: “Guardar varias cuentas de Claude” and “Cambiar de cuenta en Ajustes” (PR #1290 and PR #1291).",
           "badges": [
             {
               "text": "Alondra",
@@ -157,13 +156,19 @@
             },
             {
               "label": "Cancelled",
-              "value": "Documentar las cuentas",
+              "value": "Documentar las cuentas — No reason recorded",
               "link": {
                 "kind": "view",
                 "key": "task:t-docs"
               }
             }
           ]
+        },
+        {
+          "type": "markdown",
+          "text": "[owner/alondra#1290](https://github.com/owner/alondra/pull/1290) · [owner/alondra#1291](https://github.com/owner/alondra/pull/1291)",
+          "truncated": false,
+          "commentable": false
         },
         {
           "type": "markdown",

@@ -40,6 +40,9 @@ pub enum Kind {
     Task,
     Delivery,
     Decision,
+    Change,
+    Validation,
+    Answer,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -105,8 +108,44 @@ pub struct Opened {
     pub next: Option<usize>,
 }
 
+/// The setbacks of the tasks that ended from `since` until before `until`, written as
+/// 2026-12-07T09:00:00Z. Without `since`, `task` says where the period starts: the run of its
+/// schedule before its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetbackSearch {
+    pub since: Option<String>,
+    pub until: Option<String>,
+    pub task: Option<String>,
+    pub reach: Reach,
+    pub offset: usize,
+    pub limit: usize,
+    pub now: i64,
+}
+
+/// An earlier review of the same schedule, and what became of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Review {
+    pub task: Named,
+    pub date: String,
+    pub state: String,
+    pub pull_requests: Vec<PullRequest>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Setbacks {
+    pub since: String,
+    pub until: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviews: Option<Vec<Review>>,
+    #[serde(flatten)]
+    pub found: Found,
+}
+
 pub trait FinishedWork: Send + Sync {
     fn search(&self, search: &Search) -> Result<Found, DomainError>;
+    fn setbacks(&self, search: &SetbackSearch) -> Result<Setbacks, DomainError>;
     fn open(&self, opening: &Opening) -> Result<Opened, DomainError>;
 }
 

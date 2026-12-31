@@ -33,6 +33,16 @@ pub struct PlanItems {
     pub items: Vec<String>,
 }
 
+/// A point of the approved plan the task closes without, and why. A point the user closed on
+/// Alondra's word that it had no evidence carries no reason.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PointNotDone {
+    pub item: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reason: String,
+}
+
 /// A point of the approved plan the final delivery says is done, and what proves it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -49,7 +49,7 @@ fn edit_of(state: &mut DomainState, task: &str, check: SpecCheck) {
 }
 
 fn read_check(read: ProbataMap) -> SpecCheck {
-    SpecCheck { probata: Some(Box::new(read)), ..SpecCheck::default() }
+    SpecCheck { probata: Some(read.into()), ..SpecCheck::default() }
 }
 
 fn edited() -> DomainState {
@@ -289,7 +289,7 @@ fn building() -> DomainState {
 fn validating() -> DomainState {
     let mut state = building();
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(alondra_domain_model::ValidationRound {
-        number: 1, pr: None, head: "head".into(), implemented: "head".into(), items: Default::default(), scope: vec![],
+        number: 1, pr: None, head: "head".into(), implemented: "head".into(), items: Default::default(), own_decisions: None, scope: vec![],
         state: alondra_domain_model::RoundState::Validating, generation: Some(1), findings: None, retried: false, returned: false,
     });
     state
@@ -471,19 +471,19 @@ fn a_plan_whose_specs_the_user_edited_says_so() {
 
 // spec: task-specs-screen/large-maps/edit-too-large-to-show
 #[test]
-fn the_preview_of_an_edit_whose_map_cannot_fit_says_so() {
+fn the_preview_of_an_edit_too_large_for_a_screen_lists_its_files_and_can_be_applied() {
     let mut huge = read_map();
     huge.views["views"].as_array_mut().unwrap().push(scenario("billing/refunds/huge", "Huge", "new", "it is paid", &"a".repeat(alondra_view_model::MAP_BYTES)));
-    for check in [read_check(huge.clone()), SpecCheck { probata_joined: Some(Box::new(huge)), ..read_check(read_map()) }] {
+    for check in [read_check(huge.clone()), SpecCheck { probata_joined: Some(huge.into()), ..read_check(read_map()) }] {
         let mut state = with_map(read_map());
         edit_of(&mut state, "t-1", check);
-        for (lang, reason) in [(Lang::En, "This edit is too large to be shown: undo part of it first"), (Lang::Es, "Esta edición es demasiado grande para mostrarla: deshaz antes una parte")] {
+        for (lang, said) in [(Lang::En, "This edit is too large to be previewed: once applied, its map opens in parts"), (Lang::Es, "Esta edición es demasiado grande para la vista previa: al aplicarla, su mapa se abre en partes")] {
             let view = preview(&state, lang, "t-1");
             assert!(view.sections.iter().all(|section| section.id != "spec_map"));
             assert!(serde_json::to_vec(&view).unwrap().len() <= 744 * 1024);
             let actions = bar(&view);
-            assert_eq!((actions[0].enabled, actions[0].disabled_reason.as_deref()), (false, Some(reason)));
-            assert!(actions[1].enabled);
+            assert!(actions[0].enabled && actions[1].enabled);
+            assert!(view.sections.iter().flat_map(|section| &section.items).any(|item| matches!(item, Item::Notice(notice) if notice.text == said)));
             let rows: Vec<&Row> = view.sections.iter().filter(|section| section.id == "files").flat_map(|section| &section.items)
                 .filter_map(|item| match item { Item::Row(row) => Some(row), _ => None }).collect();
             assert_eq!(rows.iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), ["specs/billing/receipts.feature", REFUNDS]);

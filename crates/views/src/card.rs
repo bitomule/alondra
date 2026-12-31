@@ -145,7 +145,11 @@ pub(super) fn item_for_pr<'a>(context: &'a RenderContext<'_>, pr_id: &PrId) -> O
     }
 }
 pub(super) fn item_for_revision<'a>(context: &'a RenderContext<'_>, revision_id: &DocumentRevisionId) -> Option<std::borrow::Cow<'a, InboxItem>> {
-    first_queued(context, context.index.cards_of_document_revision(revision_id), |i| reviewed_revision(i) == Some(revision_id))
+    let cards = context.index.cards_of_document_revision(revision_id);
+    let about = |i: &Interaction| reviewed_revision(i) == Some(revision_id);
+    // An answered review stays in the queue's order, ahead of the one that asks again.
+    first_queued(context, cards, |i| about(i) && context.index.waiting_card(&i.id).is_some())
+        .or_else(|| first_queued(context, cards, about))
 }
 
 pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
@@ -177,6 +181,10 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if let Some(opening) = opening(found, context) {
         let edited = found.card.summary.is_none().then(|| super::specs::edited_since_summary(found, context)).flatten();
         sections.push(super::common::section("summary", None, edited.into_iter().chain([super::specs::commentable(opening)]).collect()));
+    }
+    // implements: delivery-card/own-decisions/shown-after-the-summary
+    if let Some(section) = own_decisions_section(item, found, context) {
+        sections.push(section);
     }
     let mut technical = None;
     match pr_sections(item, context) {
@@ -244,6 +252,21 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         first_cards: vec![],
         summary: None,
     })
+}
+
+/// What the agent says it decided without asking; on the card of one pull request, only what was
+/// said of it.
+fn own_decisions_section(item: &InboxItem, interaction: &Interaction, context: &RenderContext<'_>) -> Option<super::Section> {
+    let shown: Vec<_> = interaction.card.own_decisions.as_deref()?.iter()
+        .filter(|decision| decision.pr.is_none() || own_pr(item).is_none() || decision.pr.as_ref() == own_pr(item))
+        .collect();
+    if shown.is_empty() {
+        return None;
+    }
+    let origin = markdown(format!("*{}*", alondra_domain_model::own_decisions::origin(context.lang)));
+    let entries = shown.iter().map(|decision| super::specs::commentable(decision.markdown(context.lang)));
+    Some(super::common::section("own_decisions", Some(alondra_domain_model::own_decisions::title(context.lang).into()),
+        std::iter::once(origin).chain(entries).collect()))
 }
 
 // implements: spec-summaries
@@ -913,6 +936,10 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     };
     if plan.is_some() {
         card.meta = card.meta.take().and_then(|meta| unrepeated_meta(meta, item, &card.title, context));
+    }
+    // implements: task-screens/finished-request-card
+    if interaction.is_some_and(|i| i.system_card == Some(SystemCard::RequestDone)) {
+        card.meta = card.meta.take().filter(|meta| !card.title.contains(meta.as_str()));
     }
     if !included {
         return Ok(card);
@@ -1957,7 +1984,7 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
     }
     if interaction.author == Author::System
         && matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
-        && let Some((label, description)) = alondra_domain_model::close_problem::merged_option_text(&option.id, lang)
+        && let Some((label, description)) = alondra_domain_model::close_problem::merged_option_text(&option.id, &option.label, lang)
     {
         return (label.into(), Some(description.into()));
     }
@@ -2793,12 +2820,19 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
         let only_the_subject = matches!(card.tasks.as_slice(), [task] if !task.cancelled && !task.pending && task.absorbed_into.is_none() && names_the_subject(interaction, domain, &task.title));
         let tasks: Vec<Fact> = card.tasks.iter().map(|task| {
-            let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
+            let (label, mut value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
+            if let Some(cancelled) = context.domain.tasks.get(&alondra_domain_model::TaskId(task.id.clone())).filter(|_| task.cancelled && task.absorbed_into.is_none()) {
+                value = format!("{value} — {}", super::task_state::cancel_reason(cancelled, context));
+            }
             let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
             Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
         }).collect();
         if !only_the_subject && !tasks.is_empty() {
             out.push(Item::Facts(Facts { items: tasks }));
+        }
+        let links = card.pr_links();
+        if !links.is_empty() {
+            out.push(markdown(links.join(" · ")));
         }
         out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;

@@ -716,6 +716,16 @@ fn git_admin_dir(worktree: &Path) -> Option<PathBuf> {
     (admin.is_absolute() && admin.parent().is_some_and(|parent| parent.ends_with("worktrees")) && admin.exists()).then_some(admin)
 }
 
+/// When git made the linked worktree at `dir`: when the folder of its record was, which stays the
+/// same folder for as long as git knows the worktree.
+pub fn made_at(dir: &Path) -> Option<alondra_core::model::Millis> {
+    if std::fs::symlink_metadata(dir).ok()?.file_type().is_symlink() {
+        return None;
+    }
+    let made = std::fs::metadata(git_admin_dir(dir)?).ok()?.created().ok()?;
+    made.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis().try_into().ok()
+}
+
 /// Deletes `path` and everything under it, also folders made read-only, as Bazel makes its
 /// outputs. Links are deleted, never followed. Returns the space it gave back to the disk.
 pub(crate) fn remove_tree(path: &Path) -> std::io::Result<u64> {

@@ -52,6 +52,11 @@ struct Worktrees {
     /// What "main" gained; files of billing unless a test says otherwise.
     main: Mutex<Vec<String>>,
     main_unreadable: AtomicBool,
+    /// What merging each head into "main" would leave to validate, `None` when it cannot be read;
+    /// nothing for a head not listed.
+    merges: Mutex<BTreeMap<String, Option<Vec<String>>>>,
+    /// The two commits of each merge that was read.
+    merge_readings: Mutex<Vec<(String, String)>>,
     /// Invoices has a judgment on the rules of billing.
     judged: AtomicBool,
     other_engine: AtomicBool,
@@ -60,6 +65,29 @@ struct Worktrees {
     unreadable: AtomicBool,
     /// The worktrees of a task that has several, each with the branch it has checked out.
     on_branches: Mutex<BTreeMap<PathBuf, String>>,
+    folder: Mutex<Folder>,
+}
+
+/// What git finds in the folder of a task while its accepted pull request is read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Folder {
+    #[default]
+    There,
+    /// Deleted right after its path was looked up.
+    Deleted,
+    /// Deleted once what the pull request changes was read there.
+    DeletedOnceRead,
+    /// Deleted, and the only one the task still holds is of another repository.
+    OfAnotherRepository,
+}
+
+impl Worktrees {
+    fn found(&self, root: &Path) -> Result<(), String> {
+        match *lock(&self.folder) {
+            Folder::Deleted | Folder::OfAnotherRepository if root != Path::new(MAIN_CHECKOUT) => Err(format!("cannot change to '{}': No such file or directory", root.display())),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn worktree_of(task: &str) -> PathBuf {
@@ -76,23 +104,33 @@ impl SpecWorktrees for Worktrees {
         (!released && !self.missing.load(Ordering::SeqCst)).then_some(path)
     }
     fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> { self.own(state, task).or_else(|| Some(MAIN_CHECKOUT.into())) }
+    fn origin(&self, root: &Path) -> Option<String> {
+        (*lock(&self.folder) == Folder::OfAnotherRepository && root != Path::new(MAIN_CHECKOUT)).then(|| "owner/another".into())
+    }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { lock(&self.on_branches).keys().cloned().collect() }
     fn checked_out_branch(&self, root: &Path) -> Option<String> { lock(&self.on_branches).get(root).cloned() }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn base(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn head_commit(&self, _: &Path) -> Result<String, String> { Err("this world does not say where a worktree is".into()) }
-    fn commit(&self, _: &Path, _: &str) -> Result<SpecSource, String> {
+    fn commit(&self, root: &Path, _: &str) -> Result<SpecSource, String> {
+        self.found(root)?;
         if self.unreadable.load(Ordering::SeqCst) {
             return Err("git does not have that commit".into());
         }
         Ok(Box::new(Project { probata: !self.other_engine.load(Ordering::SeqCst), settings: !self.without_settings.load(Ordering::SeqCst) }))
     }
     fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { unimplemented!() }
-    fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { Ok("b".repeat(40)) }
+    fn merge_base(&self, root: &Path, _: &str, _: &str) -> Result<String, String> { self.found(root).map(|()| "b".repeat(40)) }
     fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
-    fn probata(&self, _: &Path, _: &str, _: Option<&str>) -> Result<ProbataReading, ProbataUnread> { Ok(ProbataReading::default()) }
-    fn fetched_tip(&self, _: &Path, _: &str) -> Result<String, String> { Ok(TIP.into()) }
-    fn probata_changes(&self, _: &Path, commit: &str, _: &str) -> Result<ProbataChanges, ProbataUnread> {
+    fn probata(&self, _: &Path, _: &str, _: Option<&str>) -> Result<std::sync::Arc<ProbataReading>, ProbataUnread> { Ok(Default::default()) }
+    fn fetched_tip(&self, root: &Path, _: &str) -> Result<String, String> { self.found(root).map(|()| TIP.into()) }
+    fn probata_changes(&self, root: &Path, commit: &str, _: &str) -> Result<ProbataChanges, ProbataUnread> {
+        self.found(root).map_err(ProbataUnread::Failed)?;
+        let mut folder = lock(&self.folder);
+        if *folder == Folder::DeletedOnceRead {
+            *folder = Folder::Deleted;
+        }
+        drop(folder);
         let files = match commit {
             TIP if self.main_unreadable.load(Ordering::SeqCst) => return Err(ProbataUnread::Failed("git does not have that commit".into())),
             TIP => lock(&self.main).clone(),
@@ -105,6 +143,11 @@ impl SpecWorktrees for Worktrees {
             rests: judged.then(|| ("invoices".to_owned(), BTreeSet::from(["billing".to_owned()]))).into_iter().collect(),
             everything: files.iter().find(|file| *file == "specs/probata.toml").cloned(),
         })
+    }
+    fn probata_merge(&self, root: &Path, ours: &str, theirs: &str) -> Result<Vec<String>, ProbataUnread> {
+        self.found(root).map_err(ProbataUnread::Failed)?;
+        lock(&self.merge_readings).push((ours.to_owned(), theirs.to_owned()));
+        lock(&self.merges).get(ours).cloned().unwrap_or(Some(vec![])).ok_or_else(|| ProbataUnread::Failed("git could not merge them".into()))
     }
     fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { unimplemented!() }
     fn settings(&self, _: &Path) -> Result<Option<Vec<u8>>, String> { unimplemented!() }
@@ -166,6 +209,7 @@ fn task_of(worktree: &Path) -> String {
 }
 
 impl BranchRefresher for Git {
+    fn main_checkout_of(&self, _: &DomainState, _: &TaskId, _: &str) -> Option<PathBuf> { Some(MAIN_CHECKOUT.into()) }
     fn plan(&self, request: &RefreshRequest) -> Planned {
         lock(&self.events).push(format!("plan {} after {} merged", task_of(&request.worktree), lock(&self.github.merged).len()));
         let mut state = lock(&self.state);
@@ -210,7 +254,7 @@ impl BranchRefresher for Git {
     }
 
     fn remote_head(&self, worktree: &Path, _: &str) -> Result<Option<String>, String> {
-        Ok(lock(&self.state).publications.iter().rfind(|(request, _)| request.worktree == worktree).map(|(_, refresh)| refresh.new_head.clone()))
+        Ok(lock(&self.state).publications.iter().rfind(|(request, _)| request.worktree == worktree || worktree == Path::new(MAIN_CHECKOUT)).map(|(_, refresh)| refresh.new_head.clone()))
     }
 
     fn follow(&self, _: &Path, _: &str, _: &str) -> Result<(), ProbataUnread> { Ok(()) }
@@ -354,7 +398,7 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     let events: Events = Arc::default();
     let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate() });
     let suites = Arc::new(Suites::new(git.clone(), events.clone(), gate, hold));
-    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default() });
+    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), merges: Mutex::default(), merge_readings: Mutex::default(), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default(), folder: Mutex::default() });
     domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
@@ -406,6 +450,15 @@ impl World {
 
     fn main_changes(&self, files: &[&str]) {
         *lock(&self.worktrees.main) = files.iter().map(|file| (*file).to_owned()).collect();
+    }
+
+    /// Merging `head` into "main" would leave `left` to validate; `None` when that cannot be read.
+    fn merging_leaves(&self, head: &str, left: Option<&[&str]>) {
+        lock(&self.worktrees.merges).insert(head.to_owned(), left.map(|left| left.iter().map(|check| (*check).to_owned()).collect()));
+    }
+
+    fn merge_readings(&self) -> Vec<(String, String)> {
+        lock(&self.worktrees.merge_readings).clone()
     }
 
     /// The lines of the log that say why pull request 7, at `head`, is brought up to date.
@@ -530,6 +583,8 @@ fn assert_only_told_to_clean_up(world: &World) {
     let told = told(&world.domain);
     assert!(told.len() == 1 && told[0].contains("is finished and is closing"), "{told:?}");
 }
+
+const CUT: &str = "failed (exit status: 1): Bazel reported its end but did not exit within 60s: cut, nothing recorded";
 
 const BILLING: &str = "crates/billing/src/lib.rs";
 const SHIPPING: &str = "crates/shipping/src/lib.rs";
@@ -1055,6 +1110,96 @@ async fn an_accepted_pull_request_that_does_not_clash_is_merged_at_the_head_the_
     assert_eq!(world.domain.state().unwrap().interactions.len(), cards, "the user got no card");
 }
 
+// spec: merge-queue/queue/an-accepted-pull-request-that-does-not-clash-with-what-main-gained-is-merged-at-the-head-the-node-pushed
+#[tokio::test]
+async fn what_it_and_main_change_is_read_although_the_folder_of_its_task_is_gone() {
+    for folder in [Folder::Deleted, Folder::DeletedOnceRead, Folder::OfAnotherRepository] {
+        let world = world(None, Duration::ZERO);
+        world.first(&[BILLING]);
+        world.main_changes(&[SHIPPING]);
+        world.update_to("t", UPDATED);
+        world.accept_first();
+        *lock(&world.worktrees.folder) = folder;
+
+        rounds(&world, &mut now(), ROUNDS).await;
+
+        assert_eq!(world.merged(), [(7, HEAD.to_owned())], "{folder:?}");
+        assert!(world.domain.state().unwrap().branch_refreshes.is_empty() && lock(&world.git.state).requests.is_empty(), "{folder:?}: no update was looked at");
+    }
+}
+
+const COMPOSITION: &str = "orders/checkout";
+
+// spec: merge-queue/queue/an-accepted-pull-request-that-does-not-clash-with-main-is-brought-up-to-date-when-merging-it-would-leave-something-to-validate
+#[tokio::test]
+async fn a_pull_request_whose_merge_would_leave_something_to_validate_is_brought_up_to_date_and_goes_back_to_judge_it() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.main_changes(&[SHIPPING]);
+    world.merging_leaves(HEAD, Some(&[COMPOSITION]));
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_judgment(COMPOSITION));
+
+    rounds(&world, &mut now(), ROUNDS).await;
+
+    assert_eq!(world.merge_readings()[0], (HEAD.to_owned(), TIP.to_owned()));
+    let publications = world.git.publications();
+    assert_eq!(publications.iter().map(|(request, refresh)| (request.head.as_str(), refresh.new_head.as_str())).collect::<Vec<_>>(), [(HEAD, UPDATED)]);
+    assert!(world.merged().is_empty(), "{:?}", world.merged());
+    let told = feedback(&world.domain);
+    assert!(told.len() == 1 && told[0].contains(COMPOSITION) && told[0].contains(UPDATED), "{told:?}");
+    assert!(world.suites.requests().is_empty(), "no test ran");
+}
+
+// spec: merge-queue/queue/an-accepted-pull-request-that-does-not-clash-with-main-is-brought-up-to-date-when-merging-it-would-leave-something-to-validate
+#[tokio::test]
+async fn a_head_alondra_updated_is_not_merged_when_what_main_gained_since_leaves_something_to_validate() {
+    let gate = open_gate();
+    let world = world(Some(gate.clone()), Duration::ZERO);
+    let _open = OpensAtTheEnd(gate.clone());
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    world.suites.ends("t", passed(), Owed::default());
+    let mut merger = now();
+    until(&world, &mut merger, |world| world.suites.requests().len() == 1).await;
+
+    world.main_changes(&[SHIPPING]);
+    world.merging_leaves(UPDATED, Some(&[COMPOSITION]));
+    world.update_to("t", OTHER);
+    world.git.owes("t", OTHER, owes_judgment(COMPOSITION));
+    gate.open();
+    until(&world, &mut merger, |world| !world.merged().is_empty() || !feedback(&world.domain).is_empty()).await;
+
+    assert!(world.merged().is_empty(), "{:?}", world.merged());
+    assert_eq!(world.git.publications().last().map(|(_, refresh)| refresh.new_head.clone()).as_deref(), Some(OTHER));
+    let told = feedback(&world.domain);
+    assert!(told.len() == 1 && told[0].contains(COMPOSITION) && told[0].contains(OTHER), "{told:?}");
+}
+
+// spec: merge-queue/queue/what-a-merge-would-leave-to-validate-is-read-once-while-neither-side-moves
+#[tokio::test]
+async fn what_a_merge_leaves_is_read_once_while_the_pull_request_waits_for_a_check() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.main_changes(&[SHIPPING]);
+    world.accept_first();
+    checks(&world, Checks::Pending);
+    lock(&world.github.required).insert(7, Ok(vec!["CI".into()]));
+    let mut merger = now();
+
+    rounds(&world, &mut merger, 3).await;
+    assert!(world.merged().is_empty());
+    assert_eq!(world.merge_readings(), [(HEAD.to_owned(), TIP.to_owned())]);
+
+    checks(&world, Checks::Passed);
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(world.merged(), [(7, HEAD.to_owned())]);
+    assert_eq!(world.merge_readings().len(), 1);
+}
+
 // spec: merge-queue/queue/what-pull-request-7-and-main-change-decides-whether-it-is-brought-up-to-date
 #[tokio::test]
 async fn what_the_pull_request_and_main_change_decides_whether_it_is_brought_up_to_date() {
@@ -1098,6 +1243,7 @@ fn merged_sibling(domain: &DomainRuntime) {
 #[derive(Debug, Clone, Copy)]
 enum Doubt {
     MainUnreadable,
+    MergeUnreadable,
     ValidationUnknown,
     DerivedConflict,
     CarriesMerged,
@@ -1109,6 +1255,7 @@ enum Doubt {
 fn a_pull_request_that_cannot_be_told_to_be_safe_is_brought_up_to_date_and_the_log_says_why() {
     let cases = [
         (Doubt::MainUnreadable, Some("what main gained could not be read")),
+        (Doubt::MergeUnreadable, Some("what merging it into main would leave to validate could not be read")),
         (Doubt::ValidationUnknown, Some("what is left to validate at its head is not known")),
         (Doubt::DerivedConflict, Some("GitHub reports that it conflicts with main")),
         (Doubt::CarriesMerged, None),
@@ -1120,6 +1267,7 @@ fn a_pull_request_that_cannot_be_told_to_be_safe_is_brought_up_to_date_and_the_l
             world.update_to("t", UPDATED);
             match doubt {
                 Doubt::MainUnreadable => world.worktrees.main_unreadable.store(true, Ordering::SeqCst),
+                Doubt::MergeUnreadable => world.merging_leaves(HEAD, None),
                 Doubt::ValidationUnknown => {
                     let mut reading = world.domain.state().unwrap().tasks[&TaskId::from("t")].validation.reading_of(HEAD, false).unwrap().clone();
                     reading.owed = vec![ValidationItem { subject: "shipping/label [unit]".into(), kind: ValidationKind::Suite, inputs: "i".into() }];
@@ -1157,6 +1305,31 @@ fn the_line_names_the_components_or_the_file_that_made_the_pull_request_be_broug
             let world = world(None, Duration::ZERO);
             world.first(&[BILLING, SHIPPING]);
             world.main_changes(main);
+            world.accept_first();
+            world.update_to("t", UPDATED);
+            let log = alondra_foundation::log::record_run();
+
+            rounds(&world, &mut now(), ROUNDS).await;
+
+            assert_eq!(World::why(&log.lines(), HEAD), [why]);
+        });
+    }
+}
+
+// spec: merge-queue/queue/the-log-says-what-made-a-pull-request-be-brought-up-to-date
+#[test]
+fn the_line_names_what_the_merge_would_leave_to_validate() {
+    let many: Vec<String> = (0..12).map(|number| format!("orders/rule-{number}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    for (left, why) in [
+        (&[COMPOSITION][..], "merging it into main would leave orders/checkout to validate".to_owned()),
+        (&many[..], format!("merging it into main would leave {} and 2 more to validate", many[..10].join(", "))),
+    ] {
+        alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+            let world = world(None, Duration::ZERO);
+            world.first(&[BILLING]);
+            world.main_changes(&[SHIPPING]);
+            world.merging_leaves(HEAD, Some(left));
             world.accept_first();
             world.update_to("t", UPDATED);
             let log = alondra_foundation::log::record_run();
@@ -1555,15 +1728,24 @@ async fn an_expired_test_is_run_without_the_node_and_the_pull_request_is_merged_
 }
 
 async fn back_to_the_node(ran: Ran, after: Owed) -> (World, String) {
+    back_to_the_node_after(vec![ran], after).await
+}
+
+/// Each run leaves `after` owed; the pull request goes back once, after the last of them.
+async fn back_to_the_node_after(runs: Vec<Ran>, after: Owed) -> (World, String) {
+    let expected = runs.len();
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
     world.accept_first();
     world.update_to("t", UPDATED);
     world.git.owes("t", UPDATED, owes_test(UNIT));
-    world.suites.ends("t", ran, after);
+    for ran in runs {
+        world.suites.ends("t", ran, after.clone());
+    }
     let mut merger = now();
     until(&world, &mut merger, |world| !feedback(&world.domain).is_empty()).await;
     rounds(&world, &mut merger, 2).await;
+    assert_eq!(world.suites.requests(), vec![request_of("t", UPDATED); expected], "how often the tests ran");
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
     assert!(world.merged().is_empty());
@@ -1580,6 +1762,7 @@ async fn a_failed_test_goes_back_to_the_node_with_what_its_runner_said() {
 }
 
 // spec: merge-queue/expired-suites/timed-out-suite-goes-back
+// spec: merge-queue/expired-suites/tests-the-repository-s-bazel-runner-stops-at-their-time-limit-go-back-at-once
 #[tokio::test]
 async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
     let (_world, told) = back_to_the_node(not_passed("unit/tests", Unmet::TimedOut, "no answer within 1800s: stopped"), owes_test(UNIT)).await;
@@ -1588,9 +1771,48 @@ async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
 
 // spec: merge-queue/expired-suites/unstartable-suite-goes-back
 #[tokio::test]
-async fn a_test_whose_runner_cannot_start_goes_back_to_the_node_naming_the_program() {
-    let (_world, told) = back_to_the_node(not_passed("unit", Unmet::NotRun, "cannot run extensions/unit: No such file"), owes_test(UNIT)).await;
-    assert!(told.contains("tests of the runner unit could not be run") && told.contains("extensions/unit"), "{told}");
+async fn a_test_without_a_result_in_three_runs_goes_back_to_the_node_with_the_last_reason() {
+    for reason in ["cannot run extensions/unit: No such file", CUT] {
+        let runs = vec![not_passed("unit", Unmet::NotRun, "an earlier reason"), Ran::Unavailable("another reason".into()), not_passed("unit", Unmet::NotRun, reason)];
+        let (_world, told) = back_to_the_node_after(runs, owes_test(UNIT)).await;
+        assert!(told.contains("tests of the runner unit could not be run after 3 tries") && told.contains(reason) && !told.contains("earlier reason"), "{told}");
+    }
+}
+
+// spec: merge-queue/expired-suites/a-run-cut-without-a-result-is-run-again-and-the-pull-request-merges
+#[test]
+fn a_run_cut_without_a_result_runs_again_and_the_accepted_merge_goes_on() {
+    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let world = world(None, Duration::ZERO);
+        world.first(&[BILLING]);
+        world.accept_first();
+        world.update_to("t", UPDATED);
+        world.git.owes("t", UPDATED, owes_test(UNIT));
+        world.suites.ends("t", not_passed("unit", Unmet::NotRun, CUT), owes_test(UNIT));
+        world.suites.ends("t", passed(), Owed::default());
+        let cards = world.domain.state().unwrap().interactions.len();
+        let log = alondra_foundation::log::record_run();
+        let mut merger = now();
+
+        until(&world, &mut merger, |world| !world.merged().is_empty()).await;
+
+        assert_eq!(world.suites.requests(), [request_of("t", UPDATED), request_of("t", UPDATED)]);
+        assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+        assert!(feedback(&world.domain).is_empty() && accepted(&world.domain));
+        assert_only_told_to_clean_up(&world);
+        assert_eq!(world.domain.state().unwrap().interactions.len(), cards, "the user got no card");
+        let said: Vec<String> = log.lines().into_iter().filter(|line| line.contains("try 1 of 3")).collect();
+        assert!(said.len() == 1 && said[0].contains(" pr left no result") && said[0].contains(CUT), "{said:?}");
+    });
+}
+
+// spec: merge-queue/expired-suites/a-test-that-fails-beside-one-left-without-a-result-goes-back-at-once
+#[tokio::test]
+async fn a_failed_test_goes_back_at_once_although_another_was_left_without_a_result() {
+    let failed = FailedTest { check: UNIT.into(), why: Unmet::Failed, detail: "refunds::partial failed".into() };
+    let cut = FailedTest { check: "slow".into(), why: Unmet::NotRun, detail: CUT.into() };
+    let (_world, told) = back_to_the_node(Ran::Tested(vec![cut, failed]), owes_test(UNIT)).await;
+    assert!(told.contains("billing/refund-in-part [unit] failed") && told.contains("tests of the runner slow could not be run"), "{told}");
 }
 
 // spec: merge-queue/expired-suites/expired-judgment-goes-back

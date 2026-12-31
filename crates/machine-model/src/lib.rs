@@ -455,7 +455,7 @@ impl Machine {
             Action::StopsHost(index) => self.stop_host(&task(index)),
             Action::ConfirmsCleanup(index) => {
                 if let Some(agent) = self.agent(&task(index)) {
-                    let _ = self.run(Actor::Agent { agent_id: agent }, Command::ConfirmCleanup { task_id: task(index), discard: vec![] });
+                    let _ = self.run(Actor::Agent { agent_id: agent }, Command::ConfirmCleanup { task_id: task(index), discard: vec![], not_done: vec![] });
                 }
             }
             Action::FactsLate(index) => {
@@ -1421,7 +1421,7 @@ impl Machine {
         } else if role.is_some() {
             let inputs = self.world.id("inputs");
             let _ = self.run(node, Command::ReadyForValidation {
-                pull_request: None, task_id: task.clone(), head: PR_HEAD.into(), items: vec![ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs }], scope: vec![], unpassed: vec![],
+                pull_request: None, task_id: task.clone(), head: PR_HEAD.into(), items: vec![ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs }], scope: vec![], unpassed: vec![], own_decisions: None, language: None
             });
         }
         false

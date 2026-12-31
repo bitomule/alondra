@@ -125,7 +125,7 @@ fn large(rules: Vec<Value>, files: Vec<ProbataFile>) -> ProbataMap {
 fn waiting(map: ProbataMap) -> DomainState {
     let path = "specs/quiet/pull-requests.feature".to_owned();
     let files: SpecFiles = [(path.clone(), Some(SpecContent::Text("Feature: Quiet\n".into())))].into();
-    let check = SpecCheck { mode: specs::SpecMode::Committed, before: [(path, None)].into(), dirs: probata_dirs(), probata: Some(Box::new(map)), ..SpecCheck::default() };
+    let check = SpecCheck { mode: specs::SpecMode::Committed, before: [(path, None)].into(), dirs: probata_dirs(), probata: Some(map.into()), ..SpecCheck::default() };
     planned_with((files, check))
 }
 
@@ -223,8 +223,7 @@ fn what_stays_the_same_keeps_its_title_and_where_it_was() {
     }
     assert!(map.nodes.iter().any(|node| node.parent.as_deref() == Some("spec:part-07/subject-07")));
     let file = node(&map, "file:specs/part-07/subject-007.feature");
-    let [MapBlock::Text { text, .. }] = &file.blocks[..] else { panic!("{file:?}") };
-    assert!(text.contains("-@spec:task-flow.subject-7\n+@spec:part-07.subject-7\n Feature: Subject 7"), "{text}");
+    assert_eq!(file.parent.as_deref(), Some("files"), "{file:?}");
 }
 
 // spec: task-specs-screen/large-maps/a-large-map-draws-the-components-once-in-its-summary
@@ -306,6 +305,73 @@ fn the_notice_of_a_shortened_map_follows_the_users_language() {
     assert!(spec.blocks.iter().any(|block| matches!(block, MapBlock::Notice { text, .. } if text == "Los pasos de los escenarios que no cambian o solo se mueven son los mismos y no se muestran")), "{spec:?}");
 }
 
+/// The scenario `name` as Probata gives it after a move to another engine: its earlier form is how
+/// it was written, run by `bazel`.
+fn reworded(name: &str, then: &str, runner: &str, rested: Option<&str>) -> Value {
+    let mut found = scenario(&format!("quiet/pull-requests/{name}"), name, "changed", "it is read every minute");
+    found["rests_on"] = json!(["quiet/a-decision"]);
+    found["was"] = json!({ "properties": { "given": "a task with a pull request that waits for its checks", "when": "Alondra reads GitHub", "then": then, "verify": [runner] } });
+    if let Some(on) = rested {
+        found["was"]["rests_on"] = json!([on]);
+    }
+    found
+}
+
+// spec: task-specs-screen/large-maps/only-the-way-it-is-checked
+#[test]
+fn a_scenario_that_only_changes_how_it_is_checked_is_shortened() {
+    let same = "it is read every minute";
+    let mut all = rules();
+    all.extend([
+        reworded("verified", same, "bazel", None),
+        reworded("rests", same, "unit", Some("billing.keep")),
+        reworded("both", same, "bazel", Some("billing.keep")),
+        reworded("promise", "it is read every hour", "bazel", Some("billing.keep")),
+    ]);
+    let map = drawn(&waiting(large(all, files())), Lang::En);
+    for (name, notice) in [
+        ("verified", "Only how it is verified changes: it promises the same"),
+        ("rests", "Only what it rests on changes: it promises the same"),
+        ("both", "Only how it is verified and what it rests on change: it promises the same"),
+    ] {
+        let found = node(&map, &format!("scenario:quiet/pull-requests/{name}"));
+        assert_eq!(word(found), Some("changed"));
+        assert!(matches!(&found.blocks[..], [MapBlock::Notice { text, .. }] if text == notice), "{name}: {found:?}");
+    }
+    let whole = node(&map, "scenario:quiet/pull-requests/promise");
+    assert!(has_steps(whole) && serde_json::to_string(&whole.blocks).unwrap().contains("it is read every hour"), "{whole:?}");
+}
+
+// spec: task-specs-screen/large-maps/files-the-specs-already-say
+#[test]
+fn a_large_map_does_not_repeat_the_lines_of_the_spec_files() {
+    let mut all = files();
+    all.extend((0..844).map(|n| ProbataFile { path: format!("specs/ledger/quiet/scenarios/{n}.toml"), before: Some("passed = true\n".into()), text: None }));
+    let map = drawn(&waiting(large(rules(), all)), Lang::En);
+    let changed = node(&map, "file:specs/part-07/subject-007.feature");
+    assert!(changed.diff.is_none() && matches!(&changed.blocks[..], [MapBlock::Notice { text, .. }] if text == "Its specs and scenarios say what changes"), "{changed:?}");
+    assert_eq!(node(&map, "files:records").title, "844 records of validation are removed");
+    assert!(map.nodes.iter().all(|node| !node.id.starts_with("file:specs/ledger/")));
+    let decided = node(&map, "decision:quiet/a-new-decision");
+    assert!(decided.blocks.iter().any(|block| matches!(block, MapBlock::Text { .. })) && !decided.blocks.iter().any(|block| matches!(block, MapBlock::Lines { .. })), "{decided:?}");
+}
+
+// spec: task-specs-screen/large-maps/too-large-goes-on-in-parts
+#[test]
+fn a_change_whose_map_does_not_fit_even_shortened_opens_in_parts() {
+    let added: Vec<Value> = (0..1500).map(|n| scenario(&format!("quiet/pull-requests/case-{n}"), &title(n), "new", &"it is read at once ".repeat(20))).collect();
+    let mut all = vec![rule("quiet/pull-requests", None, "Quiet", "unchanged")];
+    all.extend(added);
+    let parts = alondra_view_model::parts::divide(view(&waiting(large(all, vec![])), Lang::En, "card:i-1", "probata_map"), BUDGET, Lang::En);
+    assert!(parts.len() > 1);
+    let mut shown = std::collections::BTreeSet::new();
+    for part in &parts {
+        assert!(alondra_view_model::parts::weight(part) <= BUDGET);
+        shown.extend(the_map(part).nodes.iter().filter(|node| node.id.contains("/case-") && has_steps(node)).map(|node| node.id.clone()));
+    }
+    assert_eq!(shown.len(), 1500);
+}
+
 // spec: task-specs-screen/large-maps/changes-stay-whole
 #[test]
 fn what_changes_is_never_shortened() {
@@ -335,7 +401,7 @@ fn only_a_map_over_the_limit_is_shortened() {
     }
 }
 
-// spec: task-specs-screen/large-maps/too-large-is-refused
+// spec: task-specs-screen/large-maps/small-maps-stay-whole
 #[test]
 fn the_limit_counts_the_client_whose_map_takes_the_most() {
     let change = alondra_domain_model::RequestedChange { id: "r-1".into(), element: format!("scenario:{ADDED}"), title: "A new one".into(), text: "Read it later".into(), user_id: "u".into(), at: 1, orphaned: false };
@@ -352,7 +418,7 @@ fn the_limit_counts_the_client_whose_map_takes_the_most() {
         });
         assert!(drawn[0] < drawn[2], "the terminal also says which key sends: {drawn:?}");
         let task = &state.tasks[&"t-1".into()];
-        let counted = Views.probata_map_bytes(task, &map, lang);
+        let counted = super::specs::waiting_map_bytes(task, &map, lang);
         let stage = if lang == Lang::En { "Plan waiting for approval" } else { "Plan por aprobar" };
         for client in [Client::Ios, Client::Mac, Client::Tui] {
             let requests = Some(spec_requests::Requests { task, client });

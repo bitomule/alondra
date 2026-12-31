@@ -28,6 +28,24 @@ read and changes nothing.
 
 An answer another program gives in the user's name is stored as the user's, and shown as such.
 
+## Listing setbacks by date
+<!-- section: finished-work.setbacks-overview explains: finished-work.setbacks -->
+
+With `setbacks: true` instead of words, `search_finished_work` lists what came back or had to be
+asked in the tasks that ended between `since` (included) and `until` (not included), both written as
+`2026-12-07T09:00:00Z`: the changes the user asked for on a delivery, the rounds of validation a
+validator sent back and the questions the user answered. A plan approved without writing anything, a
+permission, a delivery the user accepted and a merge conflict are not listed.
+
+The results go from the task that ended first to the last, those of one task together, in pages of 10
+(20 at most) that `next` follows. Each has the kind `change`, `validation` or `answer`, its task and a
+reference that `read_finished_work` opens whole: a validation gives its findings and each unmet check
+with its reasoning. The reach is the same as for words, and a whole list counts as one search. Only the
+tasks of the period are read.
+
+`until` is now when left out. In a scheduled task `since` can be left out too: see
+[the review of repeated failures](failure-review.md).
+
 ## Who finds what
 <!-- section: finished-work.access-overview explains: finished-work.access, decision:an-agent-searches-only-its-project -->
 

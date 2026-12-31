@@ -27,10 +27,10 @@ fn links_to_folders_are_found_at_the_root_and_inside_hidden_folders() {
 fn a_path_that_does_not_exist_is_on_the_volume_of_its_nearest_folder_that_does() {
     let root = Directory::new();
     std::fs::create_dir_all(&root).unwrap();
-    let there = volume(&root).expect("the folder of a test is on a volume that takes builds");
-    let missing = volume(&root.join("out/server.pid")).expect("its nearest folder is read");
-    assert_eq!((missing.mount, missing.space.total), (there.mount, there.space.total));
-    assert_eq!(volume(Path::new("relative/nowhere")), None);
+    let there = mount(&root).expect("the folder of a test is on a volume that takes builds");
+    assert_eq!(space(&there).unwrap().total, space(&root).unwrap().total, "a volume is measured where it is mounted");
+    assert_eq!(mount(&root.join("out/server.pid")), Some(there), "its nearest folder is read");
+    assert_eq!(mount(Path::new("relative/nowhere")), None);
 }
 
 // spec: disk-gate/build-volume-reading/broken-link-is-nothing
@@ -53,6 +53,6 @@ fn only_a_local_writable_volume_takes_builds() {
     {
         let system = Path::new("/System/Library");
         assert!(space(system).is_some(), "it can be read");
-        assert_eq!(volume(system), None, "and no build can write to it");
+        assert_eq!(mount(system), None, "and no build can write to it");
     }
 }

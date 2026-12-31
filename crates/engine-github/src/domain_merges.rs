@@ -12,7 +12,7 @@ use alondra_domain_model::Millis;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{Restack, bring_up_to_date, up_to_date, hand_back_expired, hand_back_tests, folder_of, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, restack_onto, updated_to};
+use crate::branch_refresh_flow::{Restack, bring_up_to_date, up_to_date, hand_back_expired, hand_back_tests, folder_of, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, repository_to_read, restack_onto, updated_to};
 use crate::merge_queue::{Runs, Touched, touched};
 use crate::update_tries::{Seen, UpdateTries};
 use alondra_engine_ports::branch_refresh::{FailedUpdate, Outcome, Owed};
@@ -210,6 +210,14 @@ fn seen(github: &impl PrMerger, item: &Due, status: &Status) -> Seen {
     Seen::of(item.authorization.as_ref(), status, github.answered_again(&item.pr))
 }
 
+/// What merging a pull request at `head` into the default branch at `tip` leaves to validate; none
+/// when it could not be read.
+struct MergeLeaves {
+    head: String,
+    tip: String,
+    left: Option<Vec<String>>,
+}
+
 struct Trouble {
     count: u32,
     since: Instant,
@@ -264,12 +272,16 @@ pub struct Merger {
     runs: Runs,
     /// The heads whose pending tests already ran and passed.
     tested: BTreeSet<(PrId, String)>,
+    /// The runs of the tests of a head that ended without a result, in a row.
+    without_result: BTreeMap<(PrId, String), u32>,
     /// How often the results of a head were found missing on the remote, and why sharing failed.
     unshared: BTreeMap<(PrId, String), (u32, Option<String>)>,
     /// The components each PR changes, by the head it was read at.
     touched: BTreeMap<(PrId, String), Touched>,
     /// The head and the reason of the last line that says why a PR is brought up to date.
     brought: BTreeMap<PrId, (String, String)>,
+    /// What merging each PR would leave to validate, by its head and the one of the default branch.
+    merges: BTreeMap<PrId, MergeLeaves>,
     /// The head of each undecided pull request that needs no replay.
     replayed_at: BTreeMap<PrId, String>,
 }
@@ -284,7 +296,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(), updates: UpdateTries::default(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), brought: BTreeMap::new(), replayed_at: BTreeMap::new() }
+            said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), without_result: BTreeMap::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), brought: BTreeMap::new(), merges: BTreeMap::new(), replayed_at: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -362,10 +374,10 @@ impl Merger {
     }
 
     /// Whether the accepted pull request of `item` merges as it is: what the default branch gained
-    /// since both held the same commit does not clash with what it changes. Otherwise why it is
-    /// brought up to date, which whatever cannot be told is a reason for; `None` leaves that to the
-    /// update itself to say.
-    async fn clear_of_main(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> std::result::Result<(), Option<String>> {
+    /// since both held the same commit does not clash with what it changes. The commit the default
+    /// branch is at then, for `merges_whole`; otherwise why the pull request is brought up to date, which
+    /// whatever cannot be told is a reason for; `None` leaves that to the update itself to say.
+    async fn clear_of_main(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> std::result::Result<String, Option<String>> {
         let pr = &item.pr;
         let base = &status.base;
         let state = domain.state();
@@ -387,10 +399,30 @@ impl Merger {
             return Err(Some("what is left to validate at its head is not known".into()));
         }
         let mine = self.touched_by(domain, item).await;
-        let gained = read_gained(domain, item, default).await;
+        let (tip, gained) = read_gained(domain, item, default).await.ok_or_else(unread)?;
         match mine.clash(&gained, base) {
             Some(reason) => Err(Some(reason)),
-            None => Ok(()),
+            None => Ok(tip),
+        }
+    }
+
+    /// Whether merging `item` at its head into `base`, which is at `tip`, leaves every check with a
+    /// valid result: two changes that do not clash can still both reach what a third component rests
+    /// on. Otherwise why the pull request is brought up to date. Read once while neither side moves.
+    async fn merges_whole(&mut self, domain: &dyn Runtime, item: &Due, base: &str, tip: &str) -> std::result::Result<(), String> {
+        let known = self.merges.get(&item.pr.id).filter(|known| known.head == item.head && known.tip == tip);
+        let left = match known {
+            Some(known) => known.left.clone(),
+            None => {
+                let left = read_merge(domain, item, tip.to_owned()).await;
+                self.merges.insert(item.pr.id.clone(), MergeLeaves { head: item.head.clone(), tip: tip.to_owned(), left: left.clone() });
+                left
+            }
+        };
+        match left {
+            Some(left) if left.is_empty() => Ok(()),
+            Some(left) => Err(format!("merging it into {base} would leave {} to validate", listed(&left))),
+            None => Err(format!("what merging it into {base} would leave to validate could not be read")),
         }
     }
 
@@ -885,8 +917,9 @@ impl Merger {
 
     /// A pull request that conflicts only in derived files is brought up to date by Alondra itself,
     /// and one it already updated is settled. An accepted pull request of a project the queue serves
-    /// is brought up to date before it merges when it clashes with what the default branch gained, so
-    /// the commit that enters the base is the one its ledger certifies; otherwise it merges as it is. What the ledger lacks then is settled here: Alondra runs
+    /// is brought up to date before it merges when it clashes with what the default branch gained, or when
+    /// the merge would leave something to validate, so the ledger certifies what enters the base;
+    /// otherwise it merges as it is. What the ledger lacks then is settled here: Alondra runs
     /// the tests in the background, and what someone has to judge goes back to the node. What keeps it
     /// from being brought up to date never lets it through: it is tried again or goes back.
     async fn brought_up_to_date(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> Result<Refreshed> {
@@ -897,35 +930,51 @@ impl Merger {
         let conflicting = status.merge_state == MergeState::Conflicting;
         let seen = seen(github, item, status);
         let queued = self.touched.get(&(pr.id.clone(), item.head.clone())).is_some_and(|changes| changes.queued);
-        let clear = match queued {
+        let mut clear = match queued {
             true => Some(self.clear_of_main(domain, github, item, status).await),
             false => None,
         };
         let updated = updated_to(&domain.state(), pr);
         let whole = domain.state().tasks.get(&pr.task_id).is_some_and(|task| task.validation.lacks_nothing_at(&pr.head));
-        if matches!(clear, Some(Ok(()))) && whole {
-            self.updated(domain, &pr.id);
-            return Ok(match updated {
-                true => Refreshed::GoesOn,
-                false => Refreshed::AsPushed(format!("nothing {} gained clashes with it", status.base)),
-            });
+        if whole && let Some(Ok(tip)) = &clear {
+            match self.merges_whole(domain, item, &status.base, tip).await {
+                Ok(()) => {
+                    self.updated(domain, &pr.id);
+                    return Ok(match updated {
+                        true => Refreshed::GoesOn,
+                        false => Refreshed::AsPushed(format!("nothing {} gained clashes with it", status.base)),
+                    });
+                }
+                Err(reason) => clear = Some(Err(Some(reason))),
+            }
         }
         if !conflicting && self.updates.wait(&pr.id, &seen) {
             return Ok(Refreshed::Ended(Step::Wait));
         }
         let _in_worktree = domain.ports().branch_update_claims().job(&pr.id);
-        let outcome = match queued || conflicting || domain.state().live_refresh(&pr.id).is_some() {
-            true if matches!(clear, Some(Ok(()))) => {
+        let outcome = match (clear, queued || conflicting || domain.state().live_refresh(&pr.id).is_some()) {
+            (Some(Ok(tip)), _) => {
                 let folder = folder_of(domain, pr).await;
-                up_to_date(domain, pr, folder.as_deref()).await
+                let settled = up_to_date(domain, pr, folder.as_deref()).await;
+                let lacks_nothing = matches!(&settled, Outcome::Settled { owed, .. } if owed.is_empty());
+                match lacks_nothing {
+                    true => match self.merges_whole(domain, item, &status.base, &tip).await {
+                        Ok(()) => settled,
+                        Err(reason) => {
+                            self.say_why(item, reason);
+                            bring_up_to_date(domain, github, pr, status).await?
+                        }
+                    },
+                    false => settled,
+                }
             }
-            true => {
+            (clear, true) => {
                 if let Some(Err(Some(reason))) = clear {
                     self.say_why(item, reason);
                 }
                 bring_up_to_date(domain, github, pr, status).await?
             }
-            false => match left_by_the_update(domain, pr, status).await {
+            (_, false) => match left_by_the_update(domain, pr, status).await {
                 Some(outcome) => outcome,
                 None if updated_to(&domain.state(), pr) => return Ok(Refreshed::GoesOn),
                 None => return Ok(Refreshed::AsPushed("Probata does not read the specs of its project".into())),
@@ -1042,8 +1091,9 @@ impl Merger {
         Ok(Some(Step::Wait))
     }
 
-    /// The job of a PR: it waits while it runs; a test that did not pass goes back to the node, and
-    /// otherwise the PR is looked at again.
+    /// The job of a PR: it waits while it runs. A test that failed or ran out of time goes back to the
+    /// node at once; a run that left no result says nothing of the code, so its tests run again, up to
+    /// `RUN_TRIES` in all. Otherwise the PR is looked at again.
     async fn job_running(&mut self, domain: &dyn Runtime, item: &Due, status: &Status) -> Result<Option<Step>> {
         let pr = &item.pr;
         if self.runs.running_at(&pr.id).is_some_and(|head| head == item.head) {
@@ -1055,8 +1105,20 @@ impl Merger {
             return Ok(Some(Step::Settled));
         }
         let base = &status.base;
+        let without_result = match &ran {
+            Ran::Tested(failed) => !failed.is_empty() && failed.iter().all(|test| test.why == Unmet::NotRun),
+            Ran::Unavailable(_) => true,
+            Ran::Shared(_) => false,
+        };
+        let mut tries = 1;
+        if without_result {
+            let count = self.without_result.entry((pr.id.clone(), head.clone())).or_default();
+            *count += 1;
+            tries = *count;
+        }
         let what = match ran {
             Ran::Tested(failed) if failed.is_empty() => {
+                self.without_result.remove(&(pr.id.clone(), head.clone()));
                 self.tested.insert((pr.id.clone(), head));
                 return Ok(None);
             }
@@ -1064,9 +1126,14 @@ impl Merger {
                 self.unshared.entry((pr.id.clone(), head)).or_default().1 = why;
                 return Ok(None);
             }
-            Ran::Tested(failed) => failed.iter().map(|test| not_passed(test, base)).collect::<Vec<_>>().join("\n"),
-            Ran::Unavailable(reason) => format!("Alondra could not run the tests left after its branch was brought up to date with {base}: {reason}."),
+            Ran::Tested(failed) => failed.iter().map(|test| not_passed(test, base, tries)).collect::<Vec<_>>().join("\n"),
+            Ran::Unavailable(reason) => format!("Alondra could not run the tests left{} after its branch was brought up to date with {base}: {reason}.", after_tries(tries)),
         };
+        if without_result && tries < RUN_TRIES {
+            log!("the tests of {} left no result at {head}, try {tries} of {RUN_TRIES}; they run again: {what}", pr.id);
+            return Ok(None);
+        }
+        self.without_result.remove(&(pr.id.clone(), head.clone()));
         self.clear_action(domain, pr);
         hand_back_tests(domain, &pr.id, &head, &what)?;
         Ok(Some(Step::Settled))
@@ -1235,9 +1302,11 @@ impl Merger {
         self.bypass_refused.remove(pr);
         self.runs.forget(pr);
         self.tested.retain(|(id, _)| id != pr);
+        self.without_result.retain(|(id, _), _| id != pr);
         self.unshared.retain(|(id, _), _| id != pr);
         self.touched.retain(|(id, _), _| id != pr);
         self.brought.remove(pr);
+        self.merges.remove(pr);
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
             self.action.remove(pr), self.review.remove(pr)];
         for card in cards.into_iter().flatten() {
@@ -1249,7 +1318,7 @@ impl Merger {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.said.keys()).chain(self.held.keys()).chain(self.transient.keys()).chain(self.updates.pr_ids()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
             .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.tested.iter().map(|(id, _)| id))
-            .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
+            .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.merges.keys()).chain(self.without_result.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
         for pr in known.difference(due) {
             self.forget(domain, pr);
         }
@@ -1263,20 +1332,12 @@ impl Merger {
 
     pub fn tracked(&self) -> usize {
         self.waited.len() + self.pressed.len() + self.transient.len() + self.updates.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
-            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len() + self.tested.len() + self.unshared.len()
+            + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len() + self.tested.len() + self.without_result.len() + self.unshared.len() + self.merges.len()
     }
 }
 
 fn repository_of(pr: &PullRequest) -> String {
     format!("{}/{}", pr.host, pr.repository)
-}
-
-/// The repository of the project of `item`, where git says what commits change.
-fn repository_of_project(domain: &dyn Runtime, item: &Due) -> Option<std::path::PathBuf> {
-    let port = domain.ports().spec_worktrees()?;
-    let state = domain.state();
-    alondra_engine_ports::spec_worktrees::repository(domain.ports(), &state, &item.pr.task_id)
-        .filter(|root| alondra_engine_ports::spec_reading::of_own_repository(&*port, root, &item.pr))
 }
 
 /// The components the pull request of `item` changes against its base, read from git in the
@@ -1293,7 +1354,7 @@ async fn read_touched(domain: &dyn Runtime, item: &Due) -> Touched {
         log!("what {} changes could not be read: {reason}", item.pr.id);
         Touched::unknown(!known_unserved)
     };
-    let Some(root) = repository_of_project(domain, item) else { return unread("the project's repository is not on this Mac".into()) };
+    let Some(root) = repository_to_read(domain, &item.pr).await else { return unread("the project's repository is not on this Mac".into()) };
     let (head, base) = (item.head.clone(), format!("origin/{}", item.pr.base));
     let read = clock::spawn_blocking(move || {
         let files = port.commit(&root, &head)?;
@@ -1310,21 +1371,54 @@ async fn read_touched(domain: &dyn Runtime, item: &Due) -> Touched {
     }
 }
 
-/// What `default` gained since the commit it and the head of `item` both hold.
-async fn read_gained(domain: &dyn Runtime, item: &Due, default: String) -> Touched {
-    let (Some(port), Some(root)) = (domain.ports().spec_worktrees(), repository_of_project(domain, item)) else { return Touched::unknown(true) };
+/// The commit `default` is at and what it gained since the one it and the head of `item` both hold;
+/// none when it cannot be read.
+async fn read_gained(domain: &dyn Runtime, item: &Due, default: String) -> Option<(String, Touched)> {
+    let (port, root) = (domain.ports().spec_worktrees()?, repository_to_read(domain, &item.pr).await?);
     let head = item.head.clone();
     let read = clock::spawn_blocking(move || {
         let tip = port.fetched_tip(&root, &default)?;
-        port.probata_changes(&root, &tip, &head).map_err(|unread| unread.to_string())
+        port.probata_changes(&root, &tip, &head).map(|found| (tip, touched(found))).map_err(|unread| unread.to_string())
     });
     match clock::timeout(crate::branch_refresh_flow::LIMIT, read).await {
-        Ok(Ok(Ok(found))) => touched(found),
+        Ok(Ok(Ok(gained))) => Some(gained),
         Ok(Ok(Err(reason))) => {
             log!("what {} gained since {} could not be read: {reason}", item.pr.base, item.pr.id);
-            Touched::unknown(true)
+            None
         }
-        Ok(Err(_)) | Err(_) => Touched::unknown(true),
+        Ok(Err(_)) | Err(_) => None,
+    }
+}
+
+/// The checks that would hold no valid result once `item` is merged into the default branch at
+/// `tip`; none when it cannot be read. A head that already holds `tip` leaves what it lacks itself,
+/// which the caller knows to be nothing.
+async fn read_merge(domain: &dyn Runtime, item: &Due, tip: String) -> Option<Vec<String>> {
+    let (port, root) = (domain.ports().spec_worktrees()?, repository_to_read(domain, &item.pr).await?);
+    let head = item.head.clone();
+    let read = clock::spawn_blocking(move || match port.merge_base(&root, &head, &tip)? == tip {
+        true => Ok(vec![]),
+        false => port.probata_merge(&root, &head, &tip).map_err(|unread| unread.to_string()),
+    });
+    let unread = |reason: &str| {
+        log!("what merging {} into {} would leave to validate could not be read: {reason}", item.pr.id, item.pr.base);
+        None
+    };
+    match clock::timeout(crate::branch_refresh_flow::LIMIT, read).await {
+        Ok(Ok(Ok(left))) => Some(left),
+        Ok(Ok(Err(reason))) => unread(&reason),
+        Ok(Err(_)) => unread("its reading did not finish"),
+        Err(_) => unread("it took too long"),
+    }
+}
+
+/// The first of `checks`, and how many more there are.
+fn listed(checks: &[String]) -> String {
+    const SHOWN: usize = 10;
+    let shown = checks.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", ");
+    match checks.len().saturating_sub(SHOWN) {
+        0 => shown,
+        more => format!("{shown} and {more} more"),
     }
 }
 
@@ -1413,15 +1507,22 @@ fn every_owed(owed: &Owed) -> String {
 /// How often results are looked for on the remote before the pull request goes back to its node.
 const SHARE_TRIES: u32 = 6;
 
+/// Runs of the tests of a head that may end without a result before the pull request goes back to its node.
+const RUN_TRIES: u32 = 3;
+
+fn after_tries(tries: u32) -> String {
+    if tries > 1 { format!(" after {tries} tries,") } else { String::new() }
+}
+
 /// What the node is told of a test that did not pass, from what its runner said.
-fn not_passed(test: &FailedTest, base: &str) -> String {
+fn not_passed(test: &FailedTest, base: &str, tries: u32) -> String {
     let after = format!("after its branch was brought up to date with {base}");
     let method = test.check.split('/').next().unwrap_or(&test.check);
     let detail = test.detail.trim_end();
     match test.why {
         Unmet::TimedOut => format!("The tests of the runner {method} ran out of their time limit {after} ({detail})."),
         Unmet::Failed => format!("{} failed {after}: {detail}", test.check),
-        Unmet::NotRun => format!("The tests of the runner {method} could not be run {after}: {detail}"),
+        Unmet::NotRun => format!("The tests of the runner {method} could not be run{} {after}: {detail}", after_tries(tries)),
     }
 }
 

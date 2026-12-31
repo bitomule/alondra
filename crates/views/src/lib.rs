@@ -17,6 +17,7 @@ pub mod mcp_servers;
 pub mod model_prices;
 pub mod programs;
 mod failed_update;
+mod undone_points;
 mod merge_method;
 mod branch_update;
 pub mod metrics;
@@ -61,9 +62,6 @@ use std::sync::Arc;
 pub struct Views;
 
 impl Screens for Views {
-    fn probata_map_bytes(&self, task: &alondra_domain_model::Task, map: &alondra_domain_model::ProbataMap, lang: Lang) -> usize {
-        specs::waiting_map_bytes(task, map, lang)
-    }
     fn build(&self, key: &str, context: RenderContext<'_>) -> Result<View, BuildError> {
         build(key, context)
     }

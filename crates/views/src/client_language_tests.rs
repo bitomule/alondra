@@ -52,7 +52,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
             title: "Publicar la versión".into(), cancelled: false, stop: alondra_domain_model::close_problem::CloseStop::Working, detail: String::new(),
         }.to_body()),
         K::MergedUnproven => (SystemCard::MergedUnproven, alondra_domain_model::close_problem::MergedUnproven {
-            title: "Publicar la versión".into(), pull_requests: vec!["example/repo#12".into()], points: vec!["2".into(), "3".into()],
+            title: "Publicar la versión".into(), pull_requests: vec!["example/repo#12".into()], points: vec!["2".into(), "3".into()], undone: vec![], discard: vec![],
         }.to_body()),
         K::DiscardWorktrees => (SystemCard::DiscardWorktrees, alondra_domain_model::discard_worktrees::DiscardWorktrees { tasks: vec![
             alondra_domain_model::discard_worktrees::CancelledWorktree { task_id: "t-1".into(), title: "Publicar la versión".into(), files: 1, paths: vec!["src/main.rs".into()], holds: vec![] },
@@ -67,7 +67,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         }.to_body()),
         K::StuckProblem => (SystemCard::StuckProblem, alondra_domain_model::orchestrator_cards::StuckProblem { failures: 3, error: String::new() }.to_body()),
         K::RequestDone => (SystemCard::RequestDone, alondra_domain_model::request_outcome::DoneCard {
-            request_id: "r-1".into(), withdrawn: false, summary: None, tasks: vec![alondra_domain_model::request_outcome::DoneTask {
+            request_id: "r-1".into(), request: None, withdrawn: false, summary: None, tasks: vec![alondra_domain_model::request_outcome::DoneTask {
                 id: "t-1".into(), title: "Publicar la versión".into(), cancelled: false, pr: Some(12), absorbed_into: None, pending: false, prs: vec![],
                 result: Some("La 1.2, build 34, ya está en TestFlight.".into()), headline: Some("Subida la versión 1.2 a TestFlight".into()),
             }],

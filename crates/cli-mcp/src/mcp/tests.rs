@@ -176,6 +176,20 @@ fn the_node_has_cleanup_done_and_the_orchestrator_has_set_launch_plan_and_no_can
     assert_eq!(envelope["command"]["kind"], "confirm_cleanup");
 }
 
+// spec: task-close/undone-points/the-agent-names-the-undone-point-and-the-user-gets-one-card
+#[test]
+fn cleanup_done_carries_the_points_that_will_not_be_done() {
+    let undone = json!([{"item": "8", "reason": "It is scheduled for 15 January"}]);
+    let envelope = domain_envelope("cleanup_done", &json!({"task_id": "t-1", "not_done": undone}), "epoch", "one").unwrap();
+    assert_eq!(envelope["command"]["not_done"], undone);
+    for role in [Role::Node, Role::Orchestrator] {
+        let catalog = tools(role, "Ana");
+        let Some(tool) = catalog.as_array().unwrap().iter().find(|tool| tool["name"] == "cleanup_done").cloned() else { continue };
+        assert_eq!(tool["inputSchema"]["properties"]["not_done"]["items"]["required"], json!(["item", "reason"]));
+        assert!(tool["description"].as_str().unwrap().contains("never marked as done"));
+    }
+}
+
 #[test]
 fn the_node_declares_a_typed_task_wait_without_a_card() {
     let node = tools(Role::Node, "Ana");
@@ -215,11 +229,12 @@ fn the_node_hands_alondra_its_commands_and_the_same_call_keeps_its_command_id() 
 }
 
 // spec: node-calls/agent-texts/every-guide-can-be-read
+// spec: failure-review/guide/every-provider-s-agent-can-read-the-guide
 #[test]
 fn a_node_can_read_every_guide_its_texts_send_it_to() {
     let tools = tools(Role::Node, "Ana");
     let read_skill = tools.as_array().unwrap().iter().find(|tool| tool["name"] == "read_skill").unwrap();
-    assert_eq!(read_skill["inputSchema"]["properties"]["name"]["enum"], json!(["alondra", "spec-design", "spec-validation"]));
+    assert_eq!(read_skill["inputSchema"]["properties"]["name"]["enum"], json!(["alondra", "spec-design", "spec-validation", "failure-review"]));
 }
 
 // spec: node-calls/agent-texts/guides-name-no-orchestrator-tool
@@ -230,6 +245,7 @@ fn the_guides_of_a_node_name_no_tool_only_the_orchestrator_has() {
     assert!(only_orchestrator.contains("publish_information"), "{only_orchestrator:?}");
     for (guide, text) in [
         ("alondra", include_str!("../../../../plugin/skills/alondra/SKILL.md")),
+        ("failure-review", include_str!("../../../../plugin/skills/failure-review/SKILL.md")),
         ("spec-design", include_str!("../../../../plugin/skills/spec-design/SKILL.md")),
         ("spec-validation", include_str!("../../../../plugin/skills/spec-validation/SKILL.md")),
     ] {

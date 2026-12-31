@@ -82,7 +82,7 @@ pub trait SpecWorktrees: Send + Sync {
     fn uncommitted(&self, root: &Path) -> Result<Vec<String>, String>;
     /// What the Probata library reads of `commit` in the worktree at `root`, which has to be at it
     /// with nothing left to commit, compared with the commit `base`.
-    fn probata(&self, _root: &Path, _commit: &str, _base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+    fn probata(&self, _root: &Path, _commit: &str, _base: Option<&str>) -> Result<std::sync::Arc<ProbataReading>, ProbataUnread> {
         Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
     }
     /// Runs `first` and `second` once each, neither waiting for the other where it can: two readings
@@ -98,6 +98,11 @@ pub trait SpecWorktrees: Send + Sync {
     /// The components of the files `commit` changed since it left `base`, read from git in the
     /// repository at `root`, where nothing is checked out or written.
     fn probata_changes(&self, _root: &Path, _commit: &str, _base: &str) -> Result<ProbataChanges, ProbataUnread> {
+        Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
+    }
+    /// The checks that would hold no valid result once the commits `ours` and `theirs` of the
+    /// repository at `root` are merged. No test runs, and nothing is checked out or written there.
+    fn probata_merge(&self, _root: &Path, _ours: &str, _theirs: &str) -> Result<Vec<String>, ProbataUnread> {
         Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
     }
     /// Every error Probata finds in the specs of the commit checked out at `root` with `changes`

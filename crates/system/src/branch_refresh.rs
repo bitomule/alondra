@@ -6,14 +6,14 @@ use crate::git_run::{failure, git_within, run_git};
 use crate::probata_reading::at_commit;
 use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
-use alondra_domain_model::BranchUpdate;
+use alondra_domain_model::{BranchUpdate, DomainState, TaskId};
 use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
     BranchRefresher, Owed, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
 };
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -24,6 +24,10 @@ const LOCAL_LIMIT: Duration = Duration::from_secs(60);
 const NETWORK_LIMIT: Duration = Duration::from_secs(120);
 
 impl BranchRefresher for GitBranchRefresher {
+    fn main_checkout_of(&self, state: &DomainState, task: &TaskId, repository: &str) -> Option<PathBuf> {
+        crate::main_checkout::main_checkout_of(state, task, repository)
+    }
+
     fn plan(&self, request: &RefreshRequest) -> Planned {
         match plan(request) {
             Ok(planned) => planned,

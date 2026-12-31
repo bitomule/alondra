@@ -213,7 +213,7 @@ crates/daemon-server/src/public_content.rs	let lower = text.to_lowercase();	secu
 crates/daemon-server/src/public_content.rs	if findings.len() < MAX_FINDINGS && lower.contains(&name.trim().to_lowercase()) {	security-parse	literal configured private identifiers are forbidden content, not interpreted error or model prose
 crates/daemon-server/src/public_content.rs	if let Some(header) = line.strip_prefix("diff --git ") {	format	Git unified diff file header
 crates/daemon-server/src/public_content.rs	} else if line.starts_with("@@ ") {	format	Git unified diff hunk header
-crates/system/src/suite_runs.rs	let why = if detail.starts_with("no answer within") {	own-grammar	the line Probata, at its pinned commit, writes for a stopped runner; it gives no typed reason, and suite_runs_tests runs the real library against it
+crates/system/src/suite_runs.rs	let why = if detail.starts_with("no answer within") || detail.contains("): the tests ran more than ") {	own-grammar	the lines Probata, at its pinned commit, and the Bazel runner of this repository write for tests stopped at their limit; neither gives a typed reason, and suite_runs_tests runs the real library and reads the line from the runner
 crates/scenarios/src/runner.rs	if file.text.starts_with("#!") {	format	the shebang line that makes a file a script, to mark a scenario's file executable
 apple/Data/Transport/Sources/Errors/RegistrationFailure.swift	if status == 410, decoded?.kind == "outcome_unknown", decoded?.reason == "expired" {	own-grammar	HTTP 410 and documented JSON kind/reason tokens identify an expired registration outcome
 crates/system/src/worktree.rs	if !listed.lines().filter_map(|line| line.strip_prefix("worktree ")).any(|dir| Path::new(dir).canonicalize().ok().as_ref() == Some(&canonical)) {	format	git worktree list --porcelain
@@ -303,7 +303,7 @@ crates/cli-tui/src/tui/spec_editor.rs	c.to_lowercase().next().unwrap_or(c)	user-
 crates/cli-tui/src/tui/spec_editor.rs	let query = self.picker.as_ref().map(|picker| picker.query.to_lowercase()).unwrap_or_default();	user-search	what the user types to find a spec file
 crates/cli-tui/src/tui/spec_editor.rs	.filter(|(_, file)| file.path.to_lowercase().contains(&query))	user-search	what the user types to find a spec file
 crates/cli-tui/src/tui/spec_editor.rs	let typed: String = file.before_cursor().chars().skip(list.start).collect::<String>().to_lowercase();	user-search	what the user types to narrow the completions
-crates/cli-tui/src/tui/spec_editor.rs	list.items.iter().filter(|(label, _)| label.to_lowercase().contains(&typed)).collect()	user-search	what the user types to narrow the completions
+crates/cli-tui/src/tui/spec_editor.rs	list.items.iter().filter(|offer| offer.label.to_lowercase().contains(&typed)).collect()	user-search	what the user types to narrow the completions
 crates/daemon-server/src/spec_commands.rs	if handle(&format!("component:{id}")) == target {	own-grammar	compares the handle Alondra built for a node of the map
 crates/daemon-server/src/spec_commands.rs	if handle(&format!("{kind}:{id}/{}", rule.id)) == target {	own-grammar	compares the handle Alondra built for a node of the map
 crates/daemon-server/src/spec_commands.rs	if let Some(decision) = component.decisions.iter().find(|decision| handle(&format!("decision:{id}/{}", decision.id)) == target) {	own-grammar	compares the handle Alondra built for a node of the map
@@ -316,8 +316,8 @@ crates/cli-tui/src/tui/md/mermaid.rs	None => match rest.trim().split_once(" : ")
 crates/system/src/shared_files.rs	settings.insert(name.to_ascii_lowercase(), value.to_ascii_lowercase());	format	git config --list -z: names and booleans of git settings compare without case
 crates/system/src/shared_files.rs	let checked: Vec<&Vec<u8>> = plain.iter().filter(|path| every_text || text.contains(*path)).collect();	format	a file path looked up in the set of paths git check-attr -z marks as text
 crates/daemon-server/src/spec_commands.rs	Some(key.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase())	format	key of a spec's description line, which Probata reads in any case
-crates/view-model/src/probata_words.rs	if let Some(title) = detail.strip_prefix("decision: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
-crates/view-model/src/probata_words.rs	if let Some((kind, boundary)) = detail.split_once(" of boundary ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
-crates/view-model/src/probata_words.rs	let (kind, named) = head.strip_prefix("**")?.split_once("** ")?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
-crates/view-model/src/probata_words.rs	if let Some(path) = detail.strip_prefix("Runner: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
-crates/view-model/src/probata_words.rs	let mut rest = text.strip_prefix(parts.next()?)?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/spec-help/src/words.rs	if let Some(title) = detail.strip_prefix("decision: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/spec-help/src/words.rs	if let Some((kind, boundary)) = detail.split_once(" of boundary ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/spec-help/src/words.rs	let (kind, named) = head.strip_prefix("**")?.split_once("** ")?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/spec-help/src/words.rs	if let Some(path) = detail.strip_prefix("Runner: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/spec-help/src/words.rs	let mut rest = text.strip_prefix(parts.next()?)?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
