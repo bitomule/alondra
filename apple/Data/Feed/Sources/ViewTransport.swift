@@ -371,7 +371,7 @@ struct ViewRoute {
             guard values.count == 2, let section = values["section"], ["active", "finished", "cancelled"].contains(section),
                   let after = values["after"], UInt(after) != nil else { return nil }
             return ViewRoute(path: path, query: [("section", section), ("after", after)])
-        case "new_request", "schedule:new":
+        case "new_request", "schedule:new", "schedule:repeated-failures":
             guard values.count == 1, let project = values["project"] else { return nil }
             return ViewRoute(path: path, query: [("project", project)])
         case "issue_picker":

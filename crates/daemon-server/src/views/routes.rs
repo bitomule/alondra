@@ -436,7 +436,7 @@ fn view_key(base: &str, options: &ViewOptions) -> Option<String> {
             _ => None,
         };
     }
-    if (base == "new_request" || base == "schedule:new")
+    if (base == "new_request" || base == "schedule:new" || base == "schedule:repeated-failures")
         && focus.is_none()
         && section.is_none()
         && after.is_none()

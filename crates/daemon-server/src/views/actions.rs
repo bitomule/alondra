@@ -1199,11 +1199,14 @@ async fn schedule_action(
 ) -> anyhow::Result<Value> {
     use alondra_domain_model::ScheduleId;
     let state = domain.state();
-    if matches!(action.verb, Verb::SchedSave | Verb::ScheduleSelection) && action.subject == "view" {
+    if matches!(action.verb, Verb::SchedSave | Verb::ScheduleSelection) && matches!(action.subject.as_str(), "view" | alondra_view_model::screens::REVIEW_ID) {
         let options = schedule_option_specs(home, &request.input.fields, None);
         let body = schedule_draft(&request.input.fields, None, &options);
         if let Some(rejection) = schedule_field_rejection(&request.input.fields, &body, lang) {
             return Ok(rejection);
+        }
+        if action.subject == alondra_view_model::screens::REVIEW_ID && body["project"].is_null() {
+            return Ok(schedule_field_message(lang, "project", "Choose the project to review", "Elige el proyecto que repasar"));
         }
         let result = api.sdk.schedule_mutation(domain, home, "POST", "/schedules", Some(&body), identity, authorize);
         return Ok(schedule_reply(result, lang, stamp, state.revision));
@@ -4162,6 +4165,143 @@ for line in sys.stdin:
                 assert_eq!(domain.state().revision, revision, "a rejected save changes nothing");
             }
         }
+    }
+
+    const REVIEW_LINE: [(Lang, &str, &str); 2] = [
+        (Lang::En, "Review repeated failures", "Suggests better instructions for the agents of a project"),
+        (Lang::Es, "Repaso de fallos repetidos", "Propone mejoras a las instrucciones de los agentes de un proyecto"),
+    ];
+
+    fn schedule_view(domain: &dyn alondra_engine_ports::Runtime, key: &str, lang: Lang, live: &alondra_view_model::LiveSnapshot) -> alondra_view_model::View {
+        let read = domain.read();
+        alondra_views::build(key, alondra_view_model::RenderContext {
+            domain: read.state(), index: read.index(), live, client: alondra_view_model::Client::Ios, lang,
+            transport: alondra_view_model::Transport::Loopback, cursor: "cursor", rendered_at: "",
+        }).unwrap()
+    }
+
+    fn offered(view: &alondra_view_model::View) -> Vec<(String, String)> {
+        view.sections.iter().filter(|section| section.id == "offers").flat_map(|section| &section.items)
+            .filter_map(|item| match item { alondra_view_model::Item::Row(row) => Some((row.title.clone(), row.subtitle.clone().unwrap_or_default())), _ => None })
+            .collect()
+    }
+
+    fn form_values(view: &alondra_view_model::View) -> std::collections::BTreeMap<String, Value> {
+        view.sections.iter().flat_map(|section| &section.items)
+            .find_map(|item| match item { alondra_view_model::Item::Form(form) => Some(form), _ => None }).unwrap()
+            .fields.iter().map(|field| (field.id.clone(), field.value.clone())).collect()
+    }
+
+    async fn save_review(domain: &dyn alondra_engine_ports::Runtime, client: &std::sync::Arc<crate::client_routes::Client>, home: &std::path::Path, subject: &str, lang: &str, fields: Value) -> Value {
+        let save = ActionId::new(Verb::SchedSave, subject, domain.state().revision, None).unwrap().to_string();
+        let request = action_request(domain, "5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a11", lang, save, None, fields);
+        execute_action(domain, client, home, "test-device", request, None, || Ok(())).await.unwrap()
+    }
+
+    /// An action home whose Projects folder holds the repository `shop`.
+    fn review_home() -> (ActionHome, std::sync::Arc<dyn alondra_engine_ports::Runtime>, std::sync::Arc<crate::client_routes::Client>) {
+        let home = crate::test_support::Directory::new();
+        let root = home.join("projects");
+        std::fs::create_dir_all(root.join("shop/.git")).unwrap();
+        let options = format!("projects_root = {:?}\n", root.display().to_string());
+        std::fs::write(alondra_core::options::path_in(&home), options).unwrap();
+        let domain = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        (ActionHome(home), domain, client)
+    }
+
+    fn review_fields(project: &str) -> Value {
+        let (_home, domain, _client) = action_home();
+        let view = schedule_view(&*domain, "schedule:repeated-failures", Lang::En, &Default::default());
+        let mut fields: serde_json::Map<String, Value> = form_values(&view).into_iter().filter(|(_, value)| !value.is_null()).collect();
+        fields.insert("project".into(), json!(project));
+        Value::Object(fields)
+    }
+
+    // spec: failure-review/form/schedules-offers-it
+    #[tokio::test]
+    async fn schedules_offers_the_review_with_and_without_schedules() {
+        for schedules in [0, 2] {
+            let (home, domain, client) = review_home();
+            for (number, name) in ["One", "Two"].iter().take(schedules).enumerate() {
+                let fields = json!({"name":name, "mission":"Work", "repeat":"daily", "time":"09:00"});
+                let save = ActionId::new(Verb::SchedSave, "view", domain.state().revision, None).unwrap().to_string();
+                let request = action_request(&*domain, &format!("5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a2{number}"), "en", save, None, fields);
+                let reply = execute_action(&*domain, &client, &home.0, "test-device", request, None, || Ok(())).await.unwrap();
+                assert_eq!(reply["outcome"], "applied", "{reply}");
+            }
+            for (lang, title, line) in REVIEW_LINE {
+                let view = schedule_view(&*domain, "schedules", lang, &Default::default());
+                assert_eq!(offered(&view), [(title.to_owned(), line.to_owned())]);
+            }
+            assert_eq!(domain.state().schedule.schedules.len(), schedules, "offering creates nothing");
+        }
+    }
+
+    // spec: failure-review/form/the-form-comes-filled-in
+    #[test]
+    fn the_review_form_comes_filled_in_with_reviewed_pull_requests() {
+        let (_home, domain, _client) = action_home();
+        let options = alondra_core::options::OptionsFile::parse("[projects.shop]\ndefaults = { pr = \"auto_merge\" }\n").unwrap();
+        let live = alondra_view_model::LiveSnapshot {
+            project_options: std::collections::BTreeMap::from([("shop".to_owned(), options.catalog(Some("shop")))]),
+            ..Default::default()
+        };
+        for (lang, title, _) in REVIEW_LINE {
+            let values = form_values(&schedule_view(&*domain, "schedule:repeated-failures?project=shop", lang, &live));
+            assert_eq!(values["name"], title);
+            assert!(values["mission"].as_str().unwrap().contains("\"failure-review\""), "{}", values["mission"]);
+            assert_eq!((&values["project"], &values["repeat"], &values["weekday"], &values["time"], &values["active"], &values["pr"]),
+                (&json!("shop"), &json!("weekly"), &json!(1), &json!("09:00"), &json!(true), &json!("review")));
+        }
+    }
+
+    // spec: failure-review/form/the-form-comes-filled-in
+    #[tokio::test]
+    async fn the_review_form_as_the_mac_serves_it_asks_for_reviewed_pull_requests() {
+        let (home, domain, client) = review_home();
+        let path = alondra_core::options::path_in(&home.0);
+        let options = format!("{}[projects.shop]\ndefaults = {{ pr = \"auto_merge\" }}\n", std::fs::read_to_string(&path).unwrap());
+        std::fs::write(path, options).unwrap();
+        let read = domain.read();
+        for key in ["schedule:repeated-failures", "schedule:repeated-failures?project=shop"] {
+            let live = crate::views::live::gather(&client, &read, Lang::En, &[key.to_owned()], false, false).await;
+            let view = client.views.render(key, &read, &live, alondra_view_model::Client::Ios, Lang::En, alondra_view_model::Transport::Loopback).unwrap();
+            assert_eq!(form_values(&view).get("pr"), Some(&json!("review")), "{key}");
+        }
+    }
+
+    // spec: failure-review/form/it-needs-a-project
+    #[tokio::test]
+    async fn the_review_is_not_saved_without_a_project() {
+        for (lang, message) in [("en", "Choose the project to review"), ("es", "Elige el proyecto que repasar")] {
+            let (home, domain, client) = review_home();
+            let reply = save_review(&*domain, &client, &home.0, "repeated-failures", lang, review_fields("")).await;
+            assert_eq!((&reply["outcome"], &reply["field"], &reply["message"]), (&json!("rejected"), &json!("project"), &json!(message)), "{reply}");
+            assert!(domain.state().schedule.schedules.is_empty());
+        }
+    }
+
+    // spec: failure-review/form/saved-it-is-one-more-schedule
+    #[tokio::test]
+    async fn a_saved_review_is_one_more_schedule() {
+        let (home, domain, client) = review_home();
+        let reply = save_review(&*domain, &client, &home.0, "repeated-failures", "en", review_fields("shop")).await;
+        assert_eq!(reply["outcome"], "applied", "{reply}");
+        let state = domain.state();
+        let schedules: Vec<_> = state.schedule.schedules.values().collect();
+        assert_eq!(schedules.len(), 1);
+        let schedule = schedules[0];
+        assert_eq!((schedule.project.as_deref(), schedule.frequency, schedule.weekday, schedule.hour, schedule.minute, schedule.enabled),
+            (Some("shop"), alondra_domain_model::ScheduleFrequency::Weekly, Some(1), 9, 0, true));
+        let next = schedule.next_run.expect("it will run");
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+        assert!(next > now && next - now <= 7 * 86_400_000 + 3_600_000, "{next} is not the next Monday after {now}");
+        let seconds = (next / 1000) as libc::time_t;
+        let mut local = unsafe { std::mem::zeroed::<libc::tm>() };
+        unsafe { libc::localtime_r(&seconds, &mut local) };
+        assert_eq!((local.tm_wday, local.tm_hour, local.tm_min), (1, 9, 0));
+        assert_eq!(offered(&schedule_view(&*domain, "schedules", Lang::En, &Default::default())).len(), 1);
     }
 
     #[test]

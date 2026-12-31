@@ -1282,12 +1282,12 @@ fn validate_view_fields(fields: &[alondra_view_model::Field], values: &Value) ->
         let value = value.expect("nonmissing value");
         match &field.kind {
             FieldKind::Choice { items }
-                if !value.as_str().is_some_and(|choice| items.iter().any(|item| {
-                    item.id == choice && item.disabled_reason.is_none() && item.available_when.as_ref().is_none_or(|condition| {
+                if !items.iter().any(|item| {
+                    work::chooses(value, &item.id) && item.disabled_reason.is_none() && item.available_when.as_ref().is_none_or(|condition| {
                         let actual = values.get(&condition.field);
                         condition.equals.as_ref().is_some_and(|expected| actual == Some(expected)) || actual.is_some_and(|actual| condition.any_of.contains(actual))
                     })
-                })) =>
+                }) =>
             {
                 anyhow::bail!(trf!(
                     "{label}: choose one of the listed values",
