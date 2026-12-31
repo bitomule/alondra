@@ -10387,6 +10387,7 @@ fn outcome_cards_match_goldens() {
 }
 
 // spec: task-screens/finished-request-card/the-title-names-the-request-and-its-outcome-once
+// spec: task-screens/finished-request-card/a-finished-task-is-shown-as-done-with-its-pull-request
 #[test]
 fn an_outcome_card_names_its_request_once() {
     let state = outcome_state();
