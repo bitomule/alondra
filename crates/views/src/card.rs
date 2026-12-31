@@ -1006,6 +1006,12 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     if plan.is_some() {
         card.meta = card.meta.take().and_then(|meta| unrepeated_meta(meta, item, &card.title, context));
     }
+    if let Some(tasks) = interaction.and_then(|interaction| listed_tasks(interaction, domain)) {
+        card.meta = None;
+        card.context = vec![];
+        let blocked = Label { text: tf!(lang, "Blocks {count} tasks", "Bloquea {count} tareas", count = tasks.len()), tone: Tone::Warning, elapsed: None };
+        card.state = card.state.take().map(|_| blocked);
+    }
     // implements: task-screens/finished-request-card
     if interaction.is_some_and(|i| i.system_card == Some(SystemCard::RequestDone)) {
         card.meta = card.meta.take().filter(|meta| !card.title.contains(meta.as_str()));
@@ -1459,11 +1465,18 @@ fn mcp_way(interaction: &Interaction, domain: &DomainState) -> Option<(alondra_d
 
 const MCP_TASKS_NAMED: usize = 3;
 
+/// The tasks a card belongs to when they are too many to name in its text, so the opened card lists
+/// them and no other part of it names one.
+fn listed_tasks<'a>(interaction: &Interaction, domain: &'a DomainState) -> Option<Vec<&'a str>> {
+    let (server, _) = mcp_way(interaction, domain)?;
+    let tasks: Vec<&str> = domain.mcp_waiting_for(&server).iter().filter_map(|waiting| domain.tasks.get(&waiting.task)).map(|task| task.title.as_str()).collect();
+    (tasks.len() > MCP_TASKS_NAMED).then_some(tasks)
+}
+
 /// The list of what the face of a card only counts, for its opened card.
 fn counted_names(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<String> {
-    if let Some((server, _)) = mcp_way(interaction, domain) {
-        let tasks: Vec<&str> = domain.mcp_waiting_for(&server).iter().filter_map(|waiting| domain.tasks.get(&waiting.task)).map(|task| task.title.as_str()).collect();
-        return (tasks.len() > MCP_TASKS_NAMED).then(|| tasks.iter().map(|title| format!("- {title}")).collect::<Vec<_>>().join("\n"));
+    if let Some(tasks) = listed_tasks(interaction, domain) {
+        return Some(tasks.iter().map(|title| format!("- {title}")).collect::<Vec<_>>().join("\n"));
     }
     if interaction.author != Author::System {
         return None;

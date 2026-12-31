@@ -8733,16 +8733,17 @@ fn mcp_card(client: Client, lang: Lang) -> (DomainState, Card) {
 fn every_task_that_waits_for_a_server_is_named_in_the_opened_card() {
     let state = crate::domain_fixtures::many_waiting_for_linear(8);
     let card = state.mcp_waiting()[0].card.clone();
-    for lang in [Lang::En, Lang::Es] {
-        let view = render(&state, &LiveSnapshot::default(), Client::Mac, lang, &format!("card:{card}"), "");
+    for (client, lang) in [Client::Tui, Client::Ios, Client::Mac].into_iter().flat_map(|client| [(client, Lang::En), (client, Lang::Es)]) {
+        let view = render(&state, &LiveSnapshot::default(), client, lang, &format!("card:{card}"), "");
         let shown = serde_json::to_string(&view).unwrap();
         for n in 0..8 {
-            assert!(shown.contains(&format!("- Task m{n}")), "{lang:?} lists task {n}: {shown}");
-            assert_eq!(shown.matches(&format!("Task m{n}")).count(), 1, "{lang:?} names task {n} once: {shown}");
+            assert!(shown.contains(&format!("- Task m{n}")), "{client:?} {lang:?} lists task {n}: {shown}");
+            assert_eq!(shown.matches(&format!("Task m{n}")).count(), 1, "{client:?} {lang:?} names task {n} once: {shown}");
         }
         let Item::Card(card) = &view.sections[0].items[0] else { panic!("the MCP wait's card") };
         let why = card.why.as_deref().unwrap();
-        assert!(why.ends_with(t!(lang, "every waiting task goes on by itself.", "las tareas que esperan siguen solas.")), "{lang:?} says how many more there are: {why}");
+        let ending = if lang == Lang::En { "every waiting task goes on by itself." } else { "las tareas que esperan siguen solas." };
+        assert!(why.ends_with(ending), "{client:?} {lang:?} says how many more there are: {why}");
     }
 }
 
