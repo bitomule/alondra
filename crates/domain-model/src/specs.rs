@@ -3,7 +3,7 @@
 //! with it, and every later change, which waits for the user too. Alondra reads them with the spec
 //! engine over the files of the task's worktree, and compares what the branch holds with what the
 //! user approved by the content of each file, never by what an agent says.
-use crate::probata_map::ProbataMap;
+use crate::probata_map::KeptMap;
 use crate::{InteractionId, Revision};
 pub use alondra_spec_engine as engine;
 pub use alondra_spec_engine::Files;
@@ -240,11 +240,11 @@ pub struct SpecCheck {
     pub rest: Vec<RestComponent>,
     /// What Probata reads of the change, which its card shows; only in projects it reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probata: Option<Box<ProbataMap>>,
+    pub probata: Option<KeptMap>,
     /// What Probata reads of every change the task approves once this one is, when that is
     /// compared with something else than the change is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probata_joined: Option<Box<ProbataMap>>,
+    pub probata_joined: Option<KeptMap>,
 }
 
 /// The most other specs of one component a task keeps.
@@ -413,7 +413,7 @@ pub struct ApprovedSpecs {
     pub rest: Vec<RestComponent>,
     /// What Probata read of the approved specs when they were approved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probata: Option<Box<ProbataMap>>,
+    pub probata: Option<KeptMap>,
     /// The rules of earlier readings: a later one reads only the components its change touches.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub named: BTreeSet<String>,
@@ -422,7 +422,7 @@ pub struct ApprovedSpecs {
 impl ApprovedSpecs {
     /// Whether Probata read the rule `name` in the specs the user approved for the task.
     pub fn names_rule(&self, name: &str) -> bool {
-        self.named.contains(name) || self.probata.iter().flat_map(|map| map.rule_names()).any(|(rule, removed)| rule == name && !removed)
+        self.named.contains(name) || self.probata.iter().any(|map| map.read().rule_names().any(|(rule, removed)| rule == name && !removed))
     }
 
     /// The files Alondra still writes: the committed ones not yet in the worktree.
@@ -465,9 +465,9 @@ impl ApprovedSpecs {
         self.kept.extend(check.kept.iter().map(|(id, kept)| (id.clone(), kept.clone())));
         if let Some(read) = check.probata_joined.as_ref().or(check.probata.as_ref()) {
             if let Some(replaced) = self.probata.replace(read.clone()) {
-                self.named.extend(replaced.rule_names().filter(|(_, removed)| !removed).map(|(rule, _)| rule.to_owned()));
+                self.named.extend(replaced.read().rule_names().filter(|(_, removed)| !removed).map(|(rule, _)| rule.to_owned()));
             }
-            for (rule, _) in read.rule_names().filter(|(_, removed)| *removed) {
+            for (rule, _) in read.read().rule_names().filter(|(_, removed)| *removed) {
                 self.named.remove(rule);
             }
         }
@@ -629,7 +629,8 @@ pub struct EditReading {
 /// The scenarios a change of specs changed, renamed, added and removed, as Probata marks them
 /// in `check`; the files it writes when Probata marks none.
 pub fn edit_changes(check: &SpecCheck, files: &SpecFiles) -> String {
-    let mut rules: Vec<&serde_json::Value> = check.probata.as_deref().into_iter().flat_map(ProbataMap::rules)
+    let map = check.probata.as_ref().map(KeptMap::read);
+    let mut rules: Vec<&serde_json::Value> = map.iter().flat_map(|map| map.rules())
         .filter(|rule| rule["change"].as_str().is_some_and(|change| change != "unchanged"))
         .collect();
     if rules.iter().any(|rule| !rule["parent"].is_null()) {
@@ -671,14 +672,14 @@ pub struct ProposedDecision {
     pub mode: SpecMode,
     /// What Probata reads of the decision, which its card draws; only in projects it reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probata: Option<Box<ProbataMap>>,
+    pub probata: Option<KeptMap>,
     /// What the decision means for a person, as its author wrote it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<crate::spec_summary::SpecSummary>,
     /// The same read with the specs the user had approved, which the task keeps once the decision
     /// is accepted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probata_joined: Option<Box<ProbataMap>>,
+    pub probata_joined: Option<KeptMap>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -699,7 +700,7 @@ pub struct DecisionAnswer {
     pub revision: Revision,
     /// What Probata read of the decision when it was proposed, to draw it once the worktree is gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probata: Option<Box<crate::ProbataMap>>,
+    pub probata: Option<crate::KeptMap>,
 }
 
 /// The most amendments and decision answers a task keeps; the oldest settled go first.

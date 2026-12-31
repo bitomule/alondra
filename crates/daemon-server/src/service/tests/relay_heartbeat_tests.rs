@@ -1,4 +1,6 @@
+// implements: phone-push
 use super::*;
+use crate::activity_push::{Flags, Sent, tell};
 
 /// A relay that answers every route with 200, records every path it serves, and hands out the
 /// epoch byte held in `epoch`.
@@ -62,17 +64,20 @@ async fn a_restarted_relay_is_followed_to_its_new_epoch_without_enrolling_again(
     server.abort();
 }
 
+// spec: phone-push/live-activity-sends/every-send-is-logged
+// spec: phone-push/live-activity-sends/older-relay-still-accepted
 #[tokio::test]
 async fn the_live_activity_report_goes_signed_to_its_route_sealed_for_the_phone_with_its_flags() {
     let (_directory, mut service, _) = push_fixture();
     activate_push(&service);
     let activity_key = SecretKey::from_slice(&[9u8; 32]).unwrap();
     let bodies = Arc::new(Mutex::new(Vec::new()));
+    let told = Arc::new(Mutex::new(json!({"live_activity": {"state": "no_update_token"}})));
     let answer = Arc::new(std::sync::atomic::AtomicU16::new(202));
     let relay = Router::new().fallback({
-        let (bodies, answer) = (bodies.clone(), answer.clone());
+        let (bodies, answer, told) = (bodies.clone(), answer.clone(), told.clone());
         move |request: axum::http::Request<axum::body::Body>| {
-            let (bodies, answer) = (bodies.clone(), answer.clone());
+            let (bodies, answer, told) = (bodies.clone(), answer.clone(), told.clone());
             async move {
                 let (parts, body) = request.into_parts();
                 match parts.uri.path() {
@@ -82,7 +87,7 @@ async fn the_live_activity_report_goes_signed_to_its_route_sealed_for_the_phone_
                         let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
                         bodies.lock().unwrap().push(serde_json::from_slice::<Value>(&bytes).unwrap());
                         let status = StatusCode::from_u16(answer.load(Ordering::SeqCst)).unwrap();
-                        (status, axum::Json(json!({"error": "activity_registration_gone"}))).into_response()
+                        (status, axum::Json(told.lock().unwrap().clone())).into_response()
                     }
                     _ => StatusCode::NOT_FOUND.into_response(),
                 }
@@ -99,13 +104,21 @@ async fn the_live_activity_report_goes_signed_to_its_route_sealed_for_the_phone_
     assert_eq!(phones[0].1, URL_SAFE_NO_PAD.encode([4u8; 32]));
     let (phone, binding, _) = &phones[0];
     let payload = json!({"inbox": 3, "waiting": 1, "working": 2, "mac_name": "Mac mini", "measured_at_ms": 1, "seq": 2});
-    let flags = crate::activity_push::Flags { active: true, may_start: true, urgent: false };
+    let flags = Flags { active: true, may_start: true, urgent: false };
     let mut epoch = None;
-    let (status, _) = service.send_device_activity(phone, binding, &payload, flags, &mut epoch).await.unwrap();
-    assert_eq!(crate::activity_push::sent(status, ""), crate::activity_push::Sent::Accepted);
+    let counts = alondra_domain_model::ActivityCounts { inbox: 3, needs_you: 1, working: 2, queued: 0 };
+    let line = "Live Activity counts sent to phone-1: inbox 3, waiting 1, working 2, queued 0; active true, may start true, urgent false; ";
+    let mut lines = Vec::new();
+    let sent = tell(&service, (phone, binding), counts, flags, &payload, &mut epoch, |line| lines.push(line)).await.unwrap();
+    assert_eq!((sent, lines), (Sent::Accepted, vec![format!("{line}no_update_token, update token none, no push answered yet")]));
+    *told.lock().unwrap() = Value::Null;
+    let mut lines = Vec::new();
+    let sent = tell(&service, (phone, binding), counts, flags, &payload, &mut epoch, |line| lines.push(line)).await.unwrap();
+    assert_eq!((sent, lines), (Sent::Accepted, vec![format!("{line}the relay did not tell what became of it")]), "an older relay");
     answer.store(410, Ordering::SeqCst);
-    let (status, code) = service.send_device_activity(phone, binding, &payload, flags, &mut epoch).await.unwrap();
-    assert_eq!(crate::activity_push::sent(status, &code), crate::activity_push::Sent::Gone);
+    *told.lock().unwrap() = json!({"error": "activity_registration_gone"});
+    let sent = tell(&service, (phone, binding), counts, flags, &payload, &mut epoch, |line| panic!("nothing was sent: {line}")).await.unwrap();
+    assert_eq!(sent, Sent::Gone);
 
     let sent = bodies.lock().unwrap()[0].clone();
     assert_eq!((sent["device_id"].clone(), sent["active"].clone(), sent["may_start"].clone(), sent["urgent"].clone()),

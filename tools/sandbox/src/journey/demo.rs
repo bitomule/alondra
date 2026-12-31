@@ -73,7 +73,7 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
         let planning = launched(report, &fakes, "t-offline")?;
         state(report, &user, "t-offline", WORKING)?;
         let plan = Step::Call { tool: "present_result".into(), arguments: serde_json::json!({
-            "task_id": "t-offline", "interaction_id": "plan-offline", "language": crate::sandbox::card_language(), "is_final": true,
+            "task_id": "t-offline", "interaction_id": "plan-offline", "language": crate::sandbox::card_language(), "is_final": true, "own_decisions": [],
             "title": "Plan for offline mode", "need": "Approve the plan for offline mode",
             "summary": {
                 "headline": "Lumen keeps working without a connection", "language": crate::sandbox::card_language(),
@@ -95,7 +95,10 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
             Step::Push,
             Step::OpenPr { number: 12, draft: false, checks: crate::fake::Checks::Success },
             Step::RegisterPr { number: 12 },
-            Step::Deliver { need: "Review the dark mode".into(), pr: Some(12), is_final: true },
+            Step::Deliver { need: "Review the dark mode".into(), pr: Some(12), is_final: true, decided: vec![
+                serde_json::json!({"what": "Dark mode follows the system setting until you choose one", "why": "The plan did not say which appearance a new user starts with"}),
+                serde_json::json!({"what": "The appearance picker is in Settings, not in the toolbar", "why": "The toolbar already holds five buttons", "departs_from_plan": true}),
+            ] },
         ];
         act(report, &fakes, &reviewing, "the node delivers PR #12 with its tests", &work)?;
         review_card(report, &user, &reviewing).map(drop)

@@ -357,6 +357,22 @@ fn missing_or_unavailable_providers_do_not_invent_a_claude_quota_reset() {
 }
 
 #[test]
+fn accounts_not_checked_since_the_start_are_no_reason_to_say_none_is_available() {
+    for status in [None, Some(codex_status(AccountState::Unchecked)), Some(codex_status(AccountState::Unavailable)), Some(codex_status(AccountState::SignedOut))] {
+        let home = Directory::new();
+        std::fs::create_dir_all(&home).unwrap();
+        let domain = crate::wiring::open(&home).unwrap();
+        readiness_accounts(&domain, status.into_iter().collect());
+        crate::accounts::begin_initial_check(&domain);
+        follow(&domain, NOW);
+        assert!(domain.live().usage_pause.claim_announcement().is_none(), "what the last daemon saw says nothing of now");
+        crate::accounts::check(&domain, &home);
+        assert!(domain.live().usage_pause.waits_for_session(), "the check that found no session starts the wait itself");
+        assert!(domain.live().usage_pause.claim_announcement().is_some(), "and the user hears about it");
+    }
+}
+
+#[test]
 fn codex_capacity_ends_legacy_global_limits_but_preserves_a_user_pause() {
     let home = Directory::new();
     std::fs::create_dir_all(&home).unwrap();

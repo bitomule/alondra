@@ -1,0 +1,23 @@
+[
+  {
+    "delivery": "alert",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "actions": [],
+        "data_epoch": "<data_epoch>",
+        "protocol": 1
+      },
+      "aps": {
+        "alert": {
+          "body": "No provider account is available: check Accounts",
+          "title": "Alondra"
+        },
+        "interruption-level": "active",
+        "mutable-content": 1,
+        "sound": "default"
+      }
+    },
+    "with_sound": true
+  }
+]

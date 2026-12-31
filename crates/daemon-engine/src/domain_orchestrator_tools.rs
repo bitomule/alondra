@@ -558,6 +558,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         (None, Some(pinned)) => Some(pinned.clone()),
         (None, None) if prior_native => Some(task.account_key().account),
         (None, None) => {
+            crate::accounts::require_initial_check(domain)?;
             let chosen = crate::accounts::choose_for_launch(domain, home, alondra_core::now_millis());
             if chosen.is_some() && let Some(waits) = crate::accounts::waits_for_sign_in(domain, home, alondra_core::now_millis()) {
                 return Err(waits);

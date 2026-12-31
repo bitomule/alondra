@@ -22,6 +22,7 @@ a-pull-request-registered-after-the-merge-takes-the-task-back-to-work	6.00
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
 a-task-ends-although-another-program-locked-its-worktree	4.30
+a-task-in-stages-shows-on-its-card-what-the-implementer-says-still-holds	5.00
 a-task-that-ended-is-reopened-after-a-restart-and-goes-on-where-it-stopped	4.25
 a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated	3.65
 a-task-without-stages-validates-what-its-change-left-stale-before-its-first-delivery	4.50
@@ -37,6 +38,7 @@ an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
 an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
 an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
 an-accepted-task-whose-folder-was-released-goes-on-when-told-what-it-owes	4.61
+an-account-signed-in-again-before-a-restart-is-not-announced-as-missing	1.50
 an-answer-to-a-replaced-card-names-the-new-one-and-changes-nothing	2.00
 an-answered-task-goes-on-at-once-and-the-other-gives-its-slot-back	1.20
 an-implementer-whose-ledger-holds-every-result-delivers-without-a-round	6.34

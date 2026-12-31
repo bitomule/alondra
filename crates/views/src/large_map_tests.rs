@@ -125,7 +125,7 @@ fn large(rules: Vec<Value>, files: Vec<ProbataFile>) -> ProbataMap {
 fn waiting(map: ProbataMap) -> DomainState {
     let path = "specs/quiet/pull-requests.feature".to_owned();
     let files: SpecFiles = [(path.clone(), Some(SpecContent::Text("Feature: Quiet\n".into())))].into();
-    let check = SpecCheck { mode: specs::SpecMode::Committed, before: [(path, None)].into(), dirs: probata_dirs(), probata: Some(Box::new(map)), ..SpecCheck::default() };
+    let check = SpecCheck { mode: specs::SpecMode::Committed, before: [(path, None)].into(), dirs: probata_dirs(), probata: Some(map.into()), ..SpecCheck::default() };
     planned_with((files, check))
 }
 

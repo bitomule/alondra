@@ -8,6 +8,7 @@ import VisionKit
 
 @MainActor
 func makeAccountSession(notifications: NotificationRuntime) -> AccountSession {
+    let application = UIApplication.shared
     let browser = SystemAuthBrowser(anchor: {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive })?.windows.first(where: \.isKeyWindow)
@@ -25,7 +26,11 @@ func makeAccountSession(notifications: NotificationRuntime) -> AccountSession {
     }, willDeactivate: {
         try await notifications.deactivate()
     }, pushBinding: { notifications.pushBinding(for: $0) }, irohDialer: { IrohEndpointDialer(identity: $0) },
-        startsLive: UIApplication.shared.applicationState != .background, keepsLastScreens: true)
+        startsLive: UIApplication.shared.applicationState != .background, keepsLastScreens: true,
+        stayAwake: {
+            let awake = BackgroundTime(name: "alondra.request", in: application)
+            return { awake.end() }
+        })
     account.alerts = SignInClient.Alerts(permission: { await notifications.alertPermission() },
         request: { await notifications.requestAlerts() }, openSettings: {
             await MainActor.run {

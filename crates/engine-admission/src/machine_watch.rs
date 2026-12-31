@@ -373,10 +373,11 @@ impl MachineWatch {
     /// The node of `task` found no room to write `path`.
     pub(crate) fn name_path(&self, task: TaskId, path: PathBuf) {
         let mut record = self.record();
-        record.named.add(task, path);
+        record.named.add(task, path.clone());
         self.save(&record);
         drop(record);
-        self.readings().forget();
+        self.readings().forget(&path);
+        self.low_among(&crate::build_volumes::Places { searched: vec![], plain: vec![path] });
     }
 
     fn forget_named(&self, over: &dyn Fn(&TaskId) -> bool) {
@@ -392,21 +393,43 @@ impl MachineWatch {
         let named = self.record().named.clone();
         // The open tasks of a project write to the same places, but for the paths their nodes named.
         let mut seen: BTreeMap<(&str, &[PathBuf]), Vec<crate::build_volumes::LowVolume>> = BTreeMap::new();
-        let mut readings = self.readings();
-        tasks.map(|task| {
+        let mut readings = self.readings().clone();
+        let low = tasks.map(|task| {
             let mut read = || readings.low(&*self.disk, &writers.places(task, worktrees_root, &named));
             let low = match writers.project_of_open(task) {
                 Some(project) => seen.entry((project, named.of(task))).or_insert_with(read).clone(),
                 None => read(),
             };
             (task, low)
-        }).collect()
+        }).collect();
+        self.readings().learn(readings);
+        low
+    }
+
+    /// Takes a new reading of the volumes `tasks` write to. The gate and the screens go on with the
+    /// latest one until it is whole.
+    pub(crate) fn read_volumes<'a>(&self, writers: &crate::build_volumes::Writers<'_>, tasks: impl Iterator<Item = &'a TaskId>, worktrees_root: Option<&Path>) {
+        let named = self.record().named.clone();
+        let mut next = self.readings().next();
+        let mut read = std::collections::BTreeSet::new();
+        for task in tasks.filter(|task| writers.project_of_open(task).is_none_or(|project| read.insert((project, named.of(task))))) {
+            next.low(&*self.disk, &writers.places(task, worktrees_root, &named));
+        }
+        *self.readings() = next;
+    }
+
+    /// The low volumes `places` lead to, reading what the latest reading lacks with nobody waiting.
+    fn low_among(&self, places: &crate::build_volumes::Places) -> Vec<crate::build_volumes::LowVolume> {
+        let mut readings = self.readings().clone();
+        let low = readings.low(&*self.disk, places);
+        self.readings().learn(readings);
+        low
     }
 
     /// The low volume the folder a launch works in, or a link of it, leads to.
     fn low_volume_of(&self, folder: &Path) -> Option<crate::build_volumes::LowVolume> {
         let places = crate::build_volumes::Places { searched: vec![folder.to_path_buf()], plain: vec![] };
-        self.readings().low(&*self.disk, &places).into_iter().next()
+        self.low_among(&places).into_iter().next()
     }
 
     /// The Mac was sampled: the watcher looks at that sample at once, whichever of the two loops woke first.
@@ -444,7 +467,6 @@ impl MachineWatch {
             return None;
         }
         record.sampled_at = machine.at;
-        self.readings().forget();
         self.checkouts().outdate();
         record.swap.sample(machine.compressor, now);
         let disk = disk_space(machine);
@@ -858,6 +880,7 @@ pub fn pace(domain: &dyn Runtime, machine: &Machine) -> bool {
     crate::load_log::record(domain, machine, now);
     let state = domain.state();
     watch.forget_named(&|task| state.tasks.get(task).is_none_or(|task| task.over()));
+    crate::admission::read_build_volumes(domain);
     let mac = watch.mac();
     let working = crate::admission::working_projects(domain, &domain.state());
     let usable = disk_space(machine).usable();

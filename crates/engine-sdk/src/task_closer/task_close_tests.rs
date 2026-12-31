@@ -378,6 +378,184 @@ async fn a_worktree_in_another_repository_named_after_the_task_goes_with_it() {
     assert_eq!(world.record_of(&other), Some(WorktreeEnd::Removed));
 }
 
+/// Where an agent makes a worktree of another repository, none of them a folder Alondra keeps for it.
+const OTHERS_FOLDERS: [&str; 3] = ["no record", "the record of another repository", "beside the checkout"];
+
+/// A worktree of the project `other` that the agent of `t` made in `folder`, and that Alondra
+/// recorded when its pull request was registered.
+fn made_by_the_agent(world: &World, folder: &str) -> PathBuf {
+    let other = world.project("other");
+    let dir = match folder {
+        "no record" => world.root.join("volume/other/parse-config"),
+        "beside the checkout" => world.root.join("other-parse-config"),
+        _ => on_the_volume(world, "release").with_file_name("parse-config"),
+    };
+    git::make_worktree(&other, &dir).unwrap();
+    git::checkout(&dir, "fix/parse-config");
+    world.entered(&dir);
+    dir
+}
+
+impl World {
+    fn entered(&self, dir: &Path) {
+        self.send(Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: dir.display().to_string(),
+            origin: WorktreeOrigin::Entered, branch: Some("fix/parse-config".into()) });
+    }
+
+    /// Task `t` done with the worktree its agent made recorded as the user's own, as a release that
+    /// could not tell who made it left it.
+    async fn done_as_the_users_own() -> (Self, PathBuf) {
+        let world = Self::undelivered();
+        let made = made_by_the_agent(&world, "no record");
+        let at = alondra_core::now_millis();
+        git::made_at(&made, BEFORE_ANY_TASK);
+        world.end_merged().await;
+        assert_eq!(world.rig.task().state, TaskState::Done);
+        assert_eq!(world.record_of(&made), Some(WorktreeEnd::UsersOwn));
+        git::made_at(&made, at);
+        (world, made)
+    }
+}
+
+const BEFORE_ANY_TASK: i64 = 1;
+
+// spec: task-close/agent-made-worktrees/a-clean-worktree-the-agent-made-goes-when-its-task-ends
+#[tokio::test]
+async fn a_worktree_of_another_repository_the_agent_made_goes_with_its_task() {
+    for folder in OTHERS_FOLDERS {
+        for end in ["cancelled", "merged"] {
+            let world = World::undelivered();
+            let made = made_by_the_agent(&world, folder);
+            if end == "merged" {
+                world.end_merged().await;
+            } else {
+                world.cancel(user());
+                world.close().await;
+            }
+            assert_eq!((world.record_of(&made), made.exists()), (Some(WorktreeEnd::Removed), false), "{folder}, {end}");
+            let branch = format!("worktree-{}", made.file_name().unwrap().to_string_lossy());
+            assert!(git::branch_exists(&world.root.join("other"), &branch), "{folder}, {end}: its branch stays");
+            world.assert_no_card(folder);
+        }
+    }
+}
+
+// spec: task-close/agent-made-worktrees/unsaved-work-in-a-worktree-the-agent-made-goes-to-the-card
+#[tokio::test]
+async fn unsaved_work_in_a_worktree_of_another_repository_goes_to_the_card() {
+    for said in ["1 uncommitted file", "1 commit not pushed"] {
+        let world = World::undelivered();
+        let made = made_by_the_agent(&world, "no record");
+        if said == "1 uncommitted file" {
+            std::fs::write(made.join("notes.md"), "draft").unwrap();
+        } else {
+            git::local_commit(&made);
+        }
+        let before = files_of(&made);
+        world.cancel(user());
+        world.close().await;
+        assert_eq!(files_of(&made), before, "{said}");
+        let detail = world.card().detail(Lang::En);
+        assert!(detail.contains(&format!("volume/other/parse-config`: {said}")), "{detail}");
+        world.rig.answer_discard("discard");
+        world.close().await;
+        assert!(!made.exists(), "{said}: the user discarded it");
+        assert_eq!(world.record_of(&made), Some(WorktreeEnd::Removed), "{said}");
+    }
+}
+
+// spec: task-close/agent-made-worktrees/a-worktree-the-agent-did-not-make-stays-as-the-user-s-own
+#[tokio::test]
+async fn a_recorded_worktree_the_agent_did_not_make_stays_as_the_users_own() {
+    for whose in ["made before the task", "the main checkout"] {
+        let world = World::undelivered();
+        let dir = if whose == "the main checkout" {
+            let other = world.project("other");
+            std::fs::write(other.join("README.md"), "other").unwrap();
+            git::commit(&other);
+            world.entered(&other);
+            other
+        } else {
+            let dir = made_by_the_agent(&world, "no record");
+            git::made_at(&dir, BEFORE_ANY_TASK);
+            dir
+        };
+        let before = files_of(&dir);
+        assert!(!before.is_empty());
+        world.cancel(user());
+        world.close().await;
+        world.start().await;
+        assert_eq!(files_of(&dir), before, "{whose}");
+        assert_eq!(world.record_of(&dir), Some(WorktreeEnd::UsersOwn), "{whose}");
+        world.assert_no_card(whose);
+    }
+}
+
+// spec: task-close/agent-made-worktrees/a-worktree-an-earlier-task-s-agent-made-goes-with-the-task-that-took-it-over
+#[tokio::test]
+async fn a_worktree_an_earlier_tasks_agent_made_goes_with_the_task_that_took_it_over() {
+    let world = World::undelivered();
+    let made = made_by_the_agent(&world, "no record");
+    let elsewhere = crate::test_support::Directory::new();
+    world.never_started("t-b", &elsewhere);
+    world.taken_over_by("t-b", &made);
+    world.cancel(user());
+    world.close().await;
+    assert_eq!((world.record_of(&made), made.exists()), (Some(WorktreeEnd::HandedOver), true));
+    world.send(user(), Command::CancelTask { task_id: "t-b".into(), reason: None });
+    world.close().await;
+    assert_eq!((world.end_of("t-b", &made), made.exists()), (Some(Some(WorktreeEnd::Removed)), false));
+    world.assert_no_card("taken over");
+}
+
+// spec: task-close/agent-made-worktrees/the-start-releases-what-an-older-version-recorded-as-the-user-s-own
+#[tokio::test]
+async fn the_start_releases_a_worktree_an_older_version_took_for_the_users() {
+    let (world, made) = World::done_as_the_users_own().await;
+    world.start().await;
+    assert_eq!((world.record_of(&made), made.exists()), (Some(WorktreeEnd::Removed), false));
+    world.assert_no_card("clean");
+}
+
+// spec: task-close/agent-made-worktrees/the-start-releases-what-an-older-version-recorded-as-the-user-s-own
+#[tokio::test]
+async fn the_start_asks_once_about_unsaved_work_an_older_version_took_for_the_users() {
+    let (world, made) = World::done_as_the_users_own().await;
+    std::fs::write(made.join("notes.md"), "draft").unwrap();
+    let before = files_of(&made);
+    for _ in 0..2 {
+        world.start().await;
+        assert_eq!(files_of(&made), before);
+        let detail = world.card().detail(Lang::En);
+        assert!(detail.contains("volume/other/parse-config`: 1 uncommitted file"), "{detail}");
+    }
+}
+
+// spec: task-close/agent-made-worktrees/the-start-releases-what-an-older-version-recorded-as-the-user-s-own
+#[tokio::test]
+async fn the_start_leaves_a_worktree_taken_for_the_users_that_is_locked_in_use_or_not_the_agents() {
+    for (case, end) in [("locked", WorktreeEnd::LeftLocked), ("in use", WorktreeEnd::UsersOwn),
+        ("made before the task", WorktreeEnd::UsersOwn), ("made after its end", WorktreeEnd::UsersOwn)] {
+        let (world, made) = World::done_as_the_users_own().await;
+        let elsewhere = crate::test_support::Directory::new();
+        match case {
+            "locked" => git::lock_by_other(&made, OTHERS_REASON),
+            "in use" => {
+                world.never_started("t-b", &elsewhere);
+                world.taken_over_by("t-b", &made);
+            }
+            "made before the task" => git::made_at(&made, BEFORE_ANY_TASK),
+            _ => git::made_at(&made, alondra_core::now_millis() + MINUTE),
+        }
+        let before = files_of(&made);
+        assert!(!before.is_empty());
+        world.start().await;
+        assert_eq!(files_of(&made), before, "{case}");
+        assert_eq!(world.record_of(&made), Some(end), "{case}");
+        world.assert_no_card(case);
+    }
+}
+
 // spec: task-close/unrecorded-worktrees/found-by-pull-request-branch
 #[tokio::test]
 async fn a_worktree_on_the_branch_of_a_pull_request_of_the_task_goes_with_it() {
@@ -1025,6 +1203,10 @@ impl World {
         self.rig.domain.store.lock().unwrap().set_task_worktree(&id.into(), dir.to_str().unwrap(), T0).unwrap();
         self.send(Actor::System, Command::RecordTaskWorktree { task_id: id.into(), path: dir.display().to_string(), origin: WorktreeOrigin::Task, branch: Some(format!("worktree-{id}")) });
         dir
+    }
+
+    fn taken_over_by(&self, id: &str, dir: &Path) {
+        self.send(Actor::System, Command::RecordTaskWorktree { task_id: id.into(), path: dir.display().to_string(), origin: WorktreeOrigin::Inherited, branch: None });
     }
 
     /// How the record of `dir` in task `id` ended, if it is recorded.

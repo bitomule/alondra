@@ -14,6 +14,13 @@ HOME while the real daemon keeps working. The memory checks build their own HOME
 a real one: 2,300 tasks, 60 running, 396,000 journal events with 110,000 in one runaway task,
 8,000 cards, validations and saved tool outputs in the proportions measured on a live HOME.
 
+## The spec maps of open tasks
+<!-- section: daemon-memory.spec-maps-overview explains: daemon-memory.spec-maps -->
+
+An open task keeps the map of the specs it proposed, had approved and delivered. The domain holds
+each map as its JSON text and parses it only when a card is drawn: parsed into values it took about
+four times the memory of the text. What is saved on disk did not change.
+
 ## What a command costs
 <!-- section: daemon-memory.command-cost-overview explains: daemon-memory.command-cost, decision:ended-tasks-live-on-disk -->
 

@@ -426,6 +426,17 @@ pub fn card_task_id(card: &Card) -> Option<alondra_domain_model::TaskId> {
     }
 }
 
+/// The task a view without a card names, as a document's own screen does.
+pub fn fact_task_id(view: &View) -> Option<alondra_domain_model::TaskId> {
+    view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+        Item::Facts(facts) => facts.items.iter().find_map(|fact| match fact.link.as_ref()? {
+            alondra_view_model::Link::View { key } => key.strip_prefix("task:").map(|id| alondra_domain_model::TaskId(id.to_owned())),
+            _ => None,
+        }),
+        _ => None,
+    })
+}
+
 fn card_meta(card: &Card) -> Option<String> {
     let mut seen: std::collections::HashSet<_> = card.title.split(" · ").collect();
     card.meta.as_ref().map(|meta| meta.split(" · ").filter(|part| seen.insert(*part)).collect::<Vec<_>>().join(" · "))
@@ -846,6 +857,12 @@ fn quoted(line: Line<'static>, color: Color) -> Line<'static> {
     Line::from(spans)
 }
 
+fn indented(line: Line<'static>) -> Line<'static> {
+    let mut spans = vec![Span::raw("  ")];
+    spans.extend(line.spans);
+    Line::from(spans)
+}
+
 /// The view as one document; `open_checks` shows the checks a summary folds and `open_folds` the
 /// sections the daemon sends folded.
 #[cfg(test)]
@@ -902,6 +919,19 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                     let mut said = Vec::new();
                     markdown(&mut said, &text.text, width.saturating_sub(2), None, None);
                     lines.extend(said.into_iter().map(|line| quoted(line, color)));
+                }
+                // A reason hangs under its decision, or the two cannot be told apart from the next pair.
+                Item::Markdown(text) if section.id == "own_decisions" => {
+                    group_gap(&mut lines);
+                    match text.text.split_once("\n\n") {
+                        Some((decision, reason)) => {
+                            markdown(&mut lines, decision, width, art.as_deref_mut(), None);
+                            let mut under = Vec::new();
+                            markdown(&mut under, reason, width.saturating_sub(2), None, Some(DIM));
+                            lines.extend(under.into_iter().map(indented));
+                        }
+                        None => markdown(&mut lines, &text.text, width, art.as_deref_mut(), None),
+                    }
                 }
                 Item::Markdown(text) => match technical_split(&text.text) {
                     Some((before, detail)) => {

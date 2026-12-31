@@ -484,6 +484,23 @@ screens = ["task:t1"]
     assert_eq!(at_once.checkpoints, late.checkpoints);
 }
 
+/// The hosts a transcript plays answer no probe of an account, so the daemon's first look finds none
+/// signed in and says so. That happens before the phone of the scenario is there, however late a
+/// loaded Mac runs that look: its pushes never depend on which of the two came first.
+#[test]
+fn a_first_look_at_the_accounts_that_ends_late_leaves_the_pushes_of_a_transcript_as_they_were() {
+    let case = tempfile::tempdir().unwrap();
+    std::fs::create_dir(case.path().join("transcripts")).unwrap();
+    let header = r#"{"type": "transcript_start", "provider": "claude", "protocol_version": 1, "sdk_version": "0.3.0", "model": "demo-model", "captured_at": "2026-11-16", "scenario": "harness", "origin": "written", "reports_state": true}"#;
+    let start = r#"{"type": "expect_outbound", "frame": {"protocol_version": 1, "body": {"type": "command", "execution": {"conversation_id": "00000000-0000-4000-8000-000000000050"}, "action": {"type": "start", "input_id": "00000000-0000-4000-8000-000000000901", "prompt": "Add the export"}}}}"#;
+    let accepted = r#"{"type": "emit_inbound", "frame": {"protocol_version": 1, "body": {"type": "receipt", "outcome": {"status": "accepted", "phase": "applied"}}}}"#;
+    std::fs::write(case.path().join("transcripts/host.ndjson"), format!("{header}\n{start}\n{accepted}\n")).unwrap();
+    let mut scenario = scenario(&format!("{SMALL}\n[[step]]\ndo = \"claude_node\"\ntask = \"t1\"\ntranscripts = [\"host.ndjson\"]\n"));
+    scenario.case = Some(case.path().to_path_buf());
+    let late = alondra_scenarios::runner::run_with_slow_probes(&scenario, std::time::Duration::from_millis(1500)).expect("the scenario runs");
+    assert_eq!(late.checkpoints[0].1["pushes.json"].trim(), "[]");
+}
+
 /// 15 November: on a loaded Mac a release run failed «starting the SDK host» for a host that did
 /// start, only later than the daemon's I/O timeout in real time. A host that opens its socket later
 /// than that timeout still starts its node, and the scenario reads the same as with a host that

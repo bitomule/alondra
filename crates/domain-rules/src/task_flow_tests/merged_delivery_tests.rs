@@ -141,7 +141,7 @@ fn the_new_implementer_takes_merged_work_to_another_pull_request_that_is_validat
     next_stage(&mut s, "i", 4);
     registers(&mut s, "i", 2, C2);
 
-    must(&mut s, node("i"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: round_items(), scope: vec![], unpassed: vec![] });
+    must(&mut s, node("i"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: round_items(), scope: vec![], unpassed: vec![], own_decisions: None, language: None });
 
     let t = the(&s, "t");
     assert_eq!(t.validation.current().map(|round| (round.number, round.state)), Some((2, RoundState::Requested)));

@@ -243,6 +243,7 @@ fn a_pr_with_conflicts_or_failing_checks_reaches_the_user_saying_what_keeps_it_f
     }
 }
 
+// spec: delivery-card/own-decisions/not-asked
 // spec: spec-summaries/result/not-needed
 #[test]
 fn the_pr_is_delivered_at_once_whatever_its_checks_and_merge_state_still_do() {

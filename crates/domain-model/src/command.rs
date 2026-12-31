@@ -1194,6 +1194,10 @@ pub enum Command {
         scope: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         unpassed: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        own_decisions: Option<Vec<crate::OwnDecision>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<alondra_foundation::Lang>,
     },
     /// The validator records what one validation found. Alondra fills `inputs` with the
     /// fingerprint it reads of the subject on the commit the round validates, and `listed` with

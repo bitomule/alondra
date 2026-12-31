@@ -5,8 +5,8 @@ real TUI in tmux.
 
 The task's node is the sandbox's scripted native Claude in the Mac's Agent SDK host. It tells the
 orchestrator, without blocking, to create one task per phase, and its turn ends there. The task
-must read «Esperando al orquestador» in the TUI and on the phone, with no card for the user and
-nothing «Te necesita». With --to-user it asks the user instead, blocking: the user's queue holds
+must read that Alondra prepares its next step, in the TUI and on the phone, with no card for the
+user and nothing «Te necesita». With --to-user it asks the user instead, blocking: the user's queue holds
 that question and no card says the task stopped. No model, no account, no tokens; everything is
 removed at the end.
 
@@ -27,15 +27,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from e2e_cards import TIMEOUT, Phone, Sandbox, Terminal  # noqa: E402
 
 TASK, REQUEST = "t-phases", "req-phases"
-WAITING = "Esperando al orquestador"
+WAITING = "Alondra prepara su siguiente paso"
 CLAIMS = ("Te necesita", "sin entregar ni preguntar")
-# The card tools/e2e_fake_orchestrator.py asks the user on its first run, about nothing of this task.
-FAKE_ORCHESTRATOR_CARD = "orchestrator-decide"
-# That fake never answers the node, so Alondra tells the user the orchestrator left its question
-# unanswered: the orchestrator failing them, which is theirs to hear.
-UNANSWERED = "problem-unanswered-question-"
-
-
 def session(sandbox):
     for path in glob.glob(os.path.join(sandbox.dir, "fakes", "sessions", "*", "session.json")):
         found = json.load(open(path))
@@ -114,6 +107,11 @@ def main():
     tui = None
     try:
         phone = Phone(sandbox)
+        if not args.to_user:
+            # An orchestrator that ends its turn without answering has the question withdrawn.
+            hold = os.path.join(sandbox.dir, "fakes", "orchestrator", "hold-owed")
+            os.makedirs(os.path.dirname(hold), exist_ok=True)
+            open(hold, "w").close()
         start_node(sandbox, phone)
         ask(sandbox, args.to_user)
         if args.to_user:
@@ -133,12 +131,12 @@ def main():
         tui.type("tasks")
         tui.keys("Enter")
         tui.until(lambda s: "Rename the queue" in s, "the task never showed in the tasks screen")
-        tui.until(lambda s: "Estado: " + WAITING in s, f"the task's detail never read «{WAITING}»")
+        tui.until(lambda s: "Estado: Trabajando · " + WAITING in s, f"the task's detail never read «{WAITING}»")
         screen = tui.screen()
         assert not any(claim in screen for claim in CLAIMS), f"the tasks screen says the user is needed:\n{screen}"
         tui.capture("tasks")
         queue, _ = phone.queue()
-        assert all(card == FAKE_ORCHESTRATOR_CARD or card.startswith(UNANSWERED) for card in queue), f"a card of the task waits for the user: {queue}"
+        assert all(card.startswith("request-tasks-") for card in queue), f"a card of the task waits for the user: {queue}"
         print(f"ok (tui): the task reads «{WAITING}», nothing for the user", file=sys.stderr, flush=True)
         print("e2e turn end wait: a turn that ended on a message to the orchestrator waits for it, with no card for the user.")
     except BaseException:
