@@ -1,4 +1,5 @@
 @spec:task-specs-screen.spec-editor
+@decision:a-large-map-goes-on-in-parts
 @decision:specs-are-edited-as-sheets
 Feature: The terminal edits the spec files of a Probata project
   This is the advanced view of the editor. Editing an element of the map opens its sheet, which

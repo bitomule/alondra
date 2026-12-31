@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         notifications.pairingsChanged = { [liveActivity] clients, contexts in liveActivity.relayPairings(clients, contexts) }
         let owner = cloudPairing
         notifications.prepareSession = { [weak owner] in try await owner?.prepareNotificationSession() }
+        liveActivity.readPairings = { [weak owner] in try await owner?.prepareNotificationSession() }
         notifications.selectSession = { [weak owner] id in
             guard let owner else { throw CancellationError() }
             try await owner.selectMac(id)

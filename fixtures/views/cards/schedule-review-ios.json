@@ -1,0 +1,396 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "schedule",
+  "key": "schedule:repeated-failures",
+  "client": "ios",
+  "version": "v4bec5497b313de2d",
+  "cursor": "cursor-1",
+  "title": "New Schedule",
+  "status": {
+    "version": "vc639bc370a5a1eed",
+    "summary": "2 questions · 3 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 3,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 5
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [
+      {
+        "id": "memory",
+        "label": "Memory",
+        "value": 0.38,
+        "text": "6.1 GB of 16 GB",
+        "level": "calm"
+      },
+      {
+        "id": "disk",
+        "label": "Disk available",
+        "value": 0.72,
+        "text": "120 GB",
+        "level": "calm"
+      }
+    ],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "form",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "form",
+          "id": "schedule",
+          "fields": [
+            {
+              "id": "name",
+              "label": "Name",
+              "kind": {
+                "kind": "text",
+                "placeholder": null
+              },
+              "value": "Review repeated failures",
+              "required": true,
+              "reload_on_change": false
+            },
+            {
+              "id": "mission",
+              "label": "Mission",
+              "kind": {
+                "kind": "multiline",
+                "placeholder": null
+              },
+              "value": "Review what keeps going wrong in this project and propose better instructions for its agents. Read the guide \"failure-review\" with read_skill and follow it.",
+              "required": true,
+              "reload_on_change": false
+            },
+            {
+              "id": "project",
+              "label": "Project",
+              "kind": {
+                "kind": "choice",
+                "items": [
+                  {
+                    "id": "",
+                    "label": "Projects folder"
+                  },
+                  {
+                    "id": "Demo Garden",
+                    "label": "Demo Garden"
+                  }
+                ]
+              },
+              "value": "",
+              "required": false,
+              "reload_on_change": true
+            },
+            {
+              "id": "repeat",
+              "label": "Repeat",
+              "kind": {
+                "kind": "choice",
+                "items": [
+                  {
+                    "id": "daily",
+                    "label": "Daily"
+                  },
+                  {
+                    "id": "weekly",
+                    "label": "Weekly"
+                  },
+                  {
+                    "id": "every_hours",
+                    "label": "Hours"
+                  },
+                  {
+                    "id": "every_days",
+                    "label": "Days"
+                  },
+                  {
+                    "id": "every_months",
+                    "label": "Months"
+                  },
+                  {
+                    "id": "once",
+                    "label": "Once"
+                  }
+                ]
+              },
+              "value": "weekly",
+              "required": true,
+              "reload_on_change": false
+            },
+            {
+              "id": "weekday",
+              "label": "Weekday",
+              "kind": {
+                "kind": "choice",
+                "items": [
+                  {
+                    "id": "0",
+                    "label": "Sunday"
+                  },
+                  {
+                    "id": "1",
+                    "label": "Monday"
+                  },
+                  {
+                    "id": "2",
+                    "label": "Tuesday"
+                  },
+                  {
+                    "id": "3",
+                    "label": "Wednesday"
+                  },
+                  {
+                    "id": "4",
+                    "label": "Thursday"
+                  },
+                  {
+                    "id": "5",
+                    "label": "Friday"
+                  },
+                  {
+                    "id": "6",
+                    "label": "Saturday"
+                  }
+                ]
+              },
+              "value": 1,
+              "required": true,
+              "visible_when": {
+                "field": "repeat",
+                "equals": "weekly"
+              },
+              "reload_on_change": false
+            },
+            {
+              "id": "interval",
+              "label": "Interval",
+              "kind": {
+                "kind": "stepper",
+                "min": 1,
+                "max": 365
+              },
+              "value": 1,
+              "required": false,
+              "visible_when": {
+                "field": "repeat",
+                "any_of": [
+                  "every_hours",
+                  "every_days",
+                  "every_months"
+                ]
+              },
+              "reload_on_change": false
+            },
+            {
+              "id": "start_at",
+              "label": "Start date",
+              "kind": {
+                "kind": "date"
+              },
+              "value": null,
+              "required": false,
+              "visible_when": {
+                "field": "repeat",
+                "any_of": [
+                  "every_hours",
+                  "every_days",
+                  "every_months",
+                  "once"
+                ]
+              },
+              "reload_on_change": false
+            },
+            {
+              "id": "time",
+              "label": "Time",
+              "kind": {
+                "kind": "time"
+              },
+              "value": "09:00",
+              "required": true,
+              "visible_when": {
+                "field": "repeat",
+                "any_of": [
+                  "daily",
+                  "weekly"
+                ]
+              },
+              "reload_on_change": false
+            },
+            {
+              "id": "active",
+              "label": "Active",
+              "kind": {
+                "kind": "toggle"
+              },
+              "value": true,
+              "required": false,
+              "reload_on_change": false
+            },
+            {
+              "id": "disallowed_tools",
+              "label": "Disallowed tools",
+              "kind": {
+                "kind": "lines",
+                "placeholder": null
+              },
+              "value": "",
+              "required": false,
+              "help": "Codex cannot enforce individual tool restrictions. A Codex launch with a nonempty list is refused; your restrictions are retained.",
+              "reload_on_change": false
+            },
+            {
+              "id": "pr",
+              "label": "PRs",
+              "kind": {
+                "kind": "choice",
+                "items": [
+                  {
+                    "id": "review",
+                    "label": "Review each one",
+                    "description": "Each PR the node opens is a card for you; Alondra merges it when you accept it"
+                  },
+                  {
+                    "id": "auto_merge",
+                    "label": "Auto-merge",
+                    "description": "Alondra merges the PR once its checks pass"
+                  }
+                ]
+              },
+              "value": "review",
+              "required": false,
+              "reload_on_change": false
+            },
+            {
+              "id": "effort",
+              "label": "Effort",
+              "kind": {
+                "kind": "choice",
+                "items": [
+                  {
+                    "id": "auto",
+                    "label": "Auto",
+                    "description": "Use configured task profiles; an explicit model stays selected"
+                  },
+                  {
+                    "id": "light",
+                    "label": "Light",
+                    "description": "Small, focused work; an explicit model stays selected"
+                  },
+                  {
+                    "id": "normal",
+                    "label": "Normal",
+                    "description": "Standard work using the configured task profiles"
+                  },
+                  {
+                    "id": "hard",
+                    "label": "Hard",
+                    "description": "Demanding work; an explicit model and native effort stay binding"
+                  }
+                ]
+              },
+              "value": "auto",
+              "required": false,
+              "reload_on_change": false
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "kind": {
+                "kind": "choice",
+                "items": [
+                  {
+                    "id": "auto",
+                    "label": "Automatic",
+                    "description": "Alondra follows the configured account distribution"
+                  },
+                  {
+                    "id": "claude/default",
+                    "label": "Claude · Principal",
+                    "description": "Keep this request's work on this account"
+                  },
+                  {
+                    "id": "claude/work",
+                    "label": "Claude · Trabajo",
+                    "description": "Keep this request's work on this account"
+                  },
+                  {
+                    "id": "claude/api",
+                    "label": "Claude · API · Pay-per-use",
+                    "description": "Paid per use: used only when explicitly selected"
+                  }
+                ]
+              },
+              "value": "auto",
+              "required": false,
+              "help": "Choosing a pay-per-use account authorizes its scheduled billable usage. Automatic does not authorize a paid account.",
+              "reload_on_change": false
+            }
+          ],
+          "submit": {
+            "id": "sched_save:repeated-failures@6",
+            "label": "Save Schedule",
+            "style": "primary",
+            "role": "advance",
+            "presentation": "button",
+            "input": {
+              "kind": "none"
+            },
+            "attachments": false,
+            "enabled": true,
+            "resolves_card": false
+          }
+        }
+      ]
+    }
+  ]
+}

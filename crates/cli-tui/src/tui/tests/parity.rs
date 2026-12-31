@@ -893,6 +893,98 @@ fn schedule_create_is_a_composer_whose_rows_follow_the_repeat() {
     assert!(sent[0].1["input"]["fields"].get("weekday").is_none());
 }
 
+const REVIEW_KEY: &str = "schedule:repeated-failures";
+
+fn review_composer() -> App {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    let mut app = App::new(tx);
+    app.screen = Screen::Tasks;
+    app.schedules_open = true;
+    app.on_msg(Msg::home(Ok(serde_json::from_value(view_fixture("schedules-ios.json")).unwrap())));
+    app.on_msg(Msg::ViewCard {
+        key: REVIEW_KEY.into(),
+        result: Ok(serde_json::from_value(view_fixture("schedule-review-ios.json")).unwrap()),
+    });
+    let preview = screen(&mut app, 110, 40);
+    assert!(preview.contains("Weekday: Monday"), "{preview}");
+    press(&mut app, KeyCode::Enter);
+    assert!(matches!(
+        app.composer.as_ref().map(|c| &c.target),
+        Some(Target::Form { view }) if view == REVIEW_KEY
+    ));
+    app.on_msg(form_msg(REVIEW_KEY, "schedule-review-ios.json"));
+    app
+}
+
+// spec: failure-review/form/each-app-opens-the-form-from-schedules
+#[test]
+fn the_terminal_opens_the_filled_review_from_schedules_without_any_schedule() {
+    let mut app = review_composer();
+    let shown = screen(&mut app, 110, 40);
+    for expected in ["Review repeated failures", "Weekly", "Monday", "09:00", "failure-review"] {
+        assert!(shown.contains(expected), "{expected} missing from {shown}");
+    }
+}
+
+// spec: failure-review/form/what-the-user-already-wrote-stays-when-the-project-is-chosen
+#[test]
+fn the_terminal_keeps_what_was_written_when_the_project_of_the_review_is_chosen() {
+    let mut app = review_composer();
+    let mut shop = view_fixture("schedule-review-ios.json");
+    for field in shop["sections"][0]["items"][0]["fields"].as_array_mut().unwrap() {
+        if field["id"] == "project" {
+            field["value"] = serde_json::json!("shop");
+            field["kind"]["items"] = serde_json::json!([{"id":"","label":"Projects folder"}, {"id":"shop","label":"shop"}]);
+        }
+    }
+    let mut first = shop.clone();
+    for field in first["sections"][0]["items"][0]["fields"].as_array_mut().unwrap() {
+        if field["id"] == "project" {
+            field["value"] = serde_json::json!("");
+        }
+    }
+    app.on_msg(Msg::FormView {
+        view: REVIEW_KEY.into(),
+        project: Some(String::new()),
+        result: Ok(serde_json::from_value(first).unwrap()),
+    });
+    let mission = app.composer.as_ref().unwrap().input.text().to_owned();
+
+    press(&mut app, KeyCode::Tab);
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Down);
+    }
+    press(&mut app, KeyCode::Enter);
+    for _ in 0..5 {
+        press(&mut app, KeyCode::Backspace);
+    }
+    typed(&mut app, "18:30");
+    press(&mut app, KeyCode::Enter);
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Up);
+    }
+    for code in [KeyCode::Enter, KeyCode::Down, KeyCode::Enter] {
+        press(&mut app, code);
+    }
+    app.on_msg(Msg::FormView {
+        view: REVIEW_KEY.into(),
+        project: Some("shop".into()),
+        result: Ok(serde_json::from_value(shop).unwrap()),
+    });
+    for code in [KeyCode::Esc, KeyCode::Enter] {
+        press(&mut app, code);
+    }
+
+    let sent = posted(&app);
+    assert_eq!(sent.len(), 1, "{}", flash(&app));
+    let fields = &sent[0].1["input"]["fields"];
+    assert_eq!(
+        (&fields["project"], &fields["time"], &fields["mission"], &fields["pr"]),
+        (&serde_json::json!("shop"), &serde_json::json!("18:30"), &serde_json::json!(mission), &serde_json::json!("review")),
+    );
+}
+
 #[test]
 fn enter_on_a_form_view_opens_it_as_a_composer_not_an_external_editor() {
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);

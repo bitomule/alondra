@@ -27,6 +27,64 @@ fn the_pr_review_shows_unproved_points_as_pending_instead_of_completed() {
     }
 }
 
+// spec: task-close/undone-points/a-closed-task-shows-its-undone-point-as-not-done
+// spec: task-close/undone-points/the-card-reads-in-the-language-of-whoever-reads-it
+#[test]
+fn a_task_closed_with_a_point_undone_shows_it_as_not_done() {
+    use alondra_domain_model::close_problem::UNDONE_CLOSE;
+    use alondra_views::{Client, Lang, LiveSnapshot, RenderContext, Transport};
+    let view = |s: &DomainState, key: &str, lang: Lang| {
+        let index = ReadIndex::build(s);
+        serde_json::to_value(alondra_views::build(key, RenderContext {
+            domain: s, index: &index, live: &LiveSnapshot::default(), client: Client::Mac, lang,
+            transport: Transport::Loopback, cursor: "", rendered_at: "",
+        }).unwrap()).unwrap()
+    };
+    let mut s = fixture();
+    let steps = (1..=7).map(|n| format!("- [ ] Step {n}\n")).collect::<String>();
+    approved(&mut s, "plan", &format!("{steps}- [ ] Repeat the count two weeks later\n"));
+    ok(&mut s, agent(), Command::StartTask { task_id: "t".into() });
+    ok(&mut s, agent(), Command::RegisterPr {
+        task_id: "t".into(), pr_id: "release-pr".into(), host: "github.com".into(), repository: "acme/build-tool".into(), number: 49,
+        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+    });
+    ok(&mut s, agent(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Repeat the count".into()), waits_for: vec![] });
+    let mut ready = deliver("final", true, (1..=7).map(|n| mark(&n.to_string(), vec![commit("abcdef0")])).collect(), vec![]);
+    if let Command::PresentResult { targets, .. } = &mut ready { *targets = release_pr(); }
+    ok(&mut s, agent(), ready);
+    let accept = Command::AcceptDelivery { presentation_id: "final".into(), targets: release_pr() };
+    s.seed_mergeable_for_presented(&accept);
+    ok(&mut s, user(), accept);
+    ok(&mut s, Actor::System, Command::ObservePrState {
+        pr_id: "release-pr".into(), head: "abcdef0".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("abcdef0".into()),
+    });
+    let reason = "It is scheduled for 15 January";
+    ok(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![],
+        not_done: vec![PointNotDone { item: "8".into(), reason: reason.into() }] });
+    let card = s.interactions.values().find(|i| i.system_card == Some(SystemCard::MergedUnproven)).unwrap().id.0.clone();
+    for (lang, title, buttons) in [
+        (Lang::En, "Its work is merged, but one point is not done", ["Close without doing it", "Go on with the task"]),
+        (Lang::Es, "Su trabajo está fusionado, pero queda un punto sin hacer", ["Cerrar sin hacerlo", "Seguir con la tarea"]),
+    ] {
+        let shown = view(&s, &format!("card:{card}"), lang).to_string();
+        for text in [title, buttons[0], buttons[1], "Repeat the count two weeks later", reason] {
+            assert!(shown.contains(text), "{text} is missing: {shown}");
+        }
+    }
+    ok(&mut s, user(), answer(&card, UNDONE_CLOSE));
+    ok(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
+    for (lang, count, undone) in [
+        (Lang::En, "7 of 8 done", "Not done: Repeat the count two weeks later. Reason: It is scheduled for 15 January."),
+        (Lang::Es, "7 de 8 hechos", "Sin hacer: Repeat the count two weeks later. Motivo: It is scheduled for 15 January."),
+    ] {
+        let closed = view(&s, "task:t", lang);
+        let items = |id: &str| closed["sections"].as_array().unwrap().iter().find(|section| section["id"] == id).unwrap()["items"].clone();
+        assert!(items("readings")[0]["items"].as_array().unwrap().iter().any(|fact| fact["value"] == count), "{closed}");
+        assert_eq!(items("now").as_array().unwrap().iter().map(|notice| notice["text"].as_str().unwrap()).collect::<Vec<_>>(), [undone]);
+        assert!(!closed.to_string().contains("after merge") && !closed.to_string().contains("tras el merge"));
+    }
+}
+
 fn user() -> Actor {
     Actor::User { user_id: "u".into() }
 }

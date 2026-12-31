@@ -33,31 +33,7 @@ public struct TriageView: View {
                 header.padding(.horizontal, 20)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            if let setAside = store.setAside, let cards = store.setAsideCards {
-                SetAsideAnswersBanner(cards: cards, othersMayBeMissing: setAside.othersMayBeMissing) {
-                    store.send(.setAsideDismissed, animation: .smooth)
-                }
-                .padding(.horizontal, 16).padding(.bottom, 10)
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            ForEach(store.unsent.items) { item in
-                UnsentTextBanner(text: item.text) { store.send(.unsentClosed(item.id), animation: .smooth) }
-                    .padding(.horizontal, 16).padding(.bottom, 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            if let usage = store.status?.usageExhausted {
-                UsageExhaustedBanner(usage)
-                    .padding(.horizontal, 16).padding(.bottom, 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            } else if let wait = store.status?.sessionWait {
-                SessionWaitBanner(wait)
-                    .padding(.horizontal, 16).padding(.bottom, 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            } else if let limit = store.status?.githubLimit {
-                GitHubLimitBanner(limit)
-                    .padding(.horizontal, 16).padding(.bottom, 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            TriageNotices(store: store)
             if let error = store.loadError, indicators.cover == .none {
                 ContentUnavailableView {
                     Label("Couldn’t load this", systemImage: "exclamationmark.triangle")
@@ -85,30 +61,18 @@ public struct TriageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { store.send(.machinePresented(true)) } label: {
-                    MachineBadge(gauges: gauges, light: indicators.light, width: screenWidth)
-                }
-                .popover(isPresented: Binding(get: { store.machinePresented }, set: { store.send(.machinePresented($0)) })) {
-                    MachineDetail(gauges: gauges)
-                        .presentationCompactAdaptation(.popover)
-                }
-                .accessibilityLabel("Mac Status")
-                .accessibilityIdentifier("mac.status.\(String(describing: indicators.light))")
+                MachineButton(store: store, light: indicators.light, width: screenWidth)
             }
         }
         .task { await store.send(.task).finish() }
         .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
-        .onDisappear { store.send(.disappeared) }
+        .onDisappear { if !store.listsQueue { store.send(.disappeared) } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.smooth(duration: 0.3)) { keyboardVisible = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(.smooth(duration: 0.3)) { keyboardVisible = false }
         }
-    }
-
-    private var gauges: [AlondraContract.Gauge] {
-        store.status?.gauges ?? []
     }
 
     private var indicators: ConnectionIndicators {
@@ -318,6 +282,91 @@ public struct TriageView: View {
         }
         .frame(minWidth: 88).padding(.vertical, 12)
         .background(Palette.card.opacity(0.7), in: .rect(cornerRadius: 18))
+    }
+}
+
+/// What the Mac or an answer has to say above the queue, wherever the queue shows.
+struct TriageNotices: View {
+    let store: StoreOf<TriageFeature>
+
+    var body: some View {
+        if let setAside = store.setAside, let cards = store.setAsideCards {
+            SetAsideAnswersBanner(cards: cards, othersMayBeMissing: setAside.othersMayBeMissing) {
+                store.send(.setAsideDismissed, animation: .smooth)
+            }
+            .padding(.horizontal, 16).padding(.bottom, 10)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        ForEach(store.unsent.items) { item in
+            UnsentTextBanner(text: item.text) { store.send(.unsentClosed(item.id), animation: .smooth) }
+                .padding(.horizontal, 16).padding(.bottom, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        if let usage = store.status?.usageExhausted {
+            UsageExhaustedBanner(usage)
+                .padding(.horizontal, 16).padding(.bottom, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        } else if let wait = store.status?.sessionWait {
+            SessionWaitBanner(wait)
+                .padding(.horizontal, 16).padding(.bottom, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        } else if let limit = store.status?.githubLimit {
+            GitHubLimitBanner(limit)
+                .padding(.horizontal, 16).padding(.bottom, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+}
+
+/// How the Mac is doing, as the plain symbol a vertical toolbar can hold: its figures open on a tap.
+public struct MachineStatus: View {
+    let store: StoreOf<TriageFeature>
+    @Environment(\.connectionState) private var connection
+    @Environment(\.savedSince) private var savedSince
+
+    public init(store: StoreOf<TriageFeature>) { self.store = store }
+
+    private var light: ConnectionIndicators.Light {
+        ConnectionIndicators(connection, hasSavedData: store.screen.document != nil, savedSince: savedSince).light
+    }
+
+    private var tint: Color {
+        switch light {
+        case .live: Palette.sage
+        case .connecting: Palette.slate
+        case .down: Palette.rose
+        }
+    }
+
+    public var body: some View {
+        Button("Mac Status", systemImage: "desktopcomputer") { store.send(.machinePresented(true)) }
+            .tint(tint)
+            .popover(isPresented: Binding(get: { store.machinePresented }, set: { store.send(.machinePresented($0)) })) {
+                MachineDetail(gauges: store.status?.gauges ?? []).presentationCompactAdaptation(.popover)
+            }
+            .accessibilityValue(light.description)
+            .accessibilityIdentifier("mac.status.\(String(describing: light))")
+    }
+}
+
+/// How the Mac is doing, and its figures in full on a tap.
+struct MachineButton: View {
+    let store: StoreOf<TriageFeature>
+    let light: ConnectionIndicators.Light
+    let width: CGFloat
+
+    private var gauges: [AlondraContract.Gauge] { store.status?.gauges ?? [] }
+
+    var body: some View {
+        Button { store.send(.machinePresented(true)) } label: {
+            MachineBadge(gauges: gauges, light: light, width: width)
+        }
+        .popover(isPresented: Binding(get: { store.machinePresented }, set: { store.send(.machinePresented($0)) })) {
+            MachineDetail(gauges: gauges)
+                .presentationCompactAdaptation(.popover)
+        }
+        .accessibilityLabel("Mac Status")
+        .accessibilityIdentifier("mac.status.\(String(describing: light))")
     }
 }
 

@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: iphone-duo
 // implements: phone-connection/launch
 import AlondraContract
 import AlondraNetworkReachability
@@ -66,6 +67,7 @@ public final class AccountSession {
     /// a silent push starts the app, is connected to only while a request needs it.
     @ObservationIgnored private var isResting = false
     @ObservationIgnored private let stayAwake: IrohCarrier.StayAwake
+    @ObservationIgnored private var windowsInFront: Set<UUID> = []
     @ObservationIgnored private let directPairing: DirectPairingClient
     @ObservationIgnored private var discovered: [String: DiscoveredMac] = [:]
     @ObservationIgnored private var directAttempt: UUID?
@@ -401,7 +403,11 @@ public final class AccountSession {
         }
     }
 
-    /// Saves only the addresses a sealed answer proved.
+    /// The windows of the app share these connections, which last while any of them is in front.
+    public var hasWindowInFront: Bool { !windowsInFront.isEmpty }
+    public func windowCameToFront(_ window: UUID) { windowsInFront.insert(window) }
+    public func windowLeftFront(_ window: UUID) { windowsInFront.remove(window) }
+
     /// The app came to the foreground: every paired Mac opens its live connection, not only the
     /// one on screen, so switching Macs never waits for one.
     public func goLive() async {
@@ -419,9 +425,11 @@ public final class AccountSession {
     }
 
     /// The app went to the background: the live connections close; push is what reaches it now.
+    /// Nothing closes while another window is in front, also one that came there meanwhile.
     /// With `pausingUpdates` nothing asks the Macs what changed until the app is back, and this
     /// returns once every connection is closed.
     public func goIdle(pausingUpdates: Bool) async {
+        guard !hasWindowInFront else { return }
         isLive = false
         isResting = pausingUpdates
         for entry in registry.snapshot.entries where !isLive { await entry.session.goIdle(pausingUpdates: pausingUpdates) }
@@ -430,6 +438,7 @@ public final class AccountSession {
         for entry in registry.snapshot.entries { await entry.session.untilReleased() }
     }
 
+    /// Saves only the addresses a sealed answer proved.
     private func keepProvenRoutes() async {
         for entry in registry.snapshot.entries {
             if let endpoint = entry.session.learnedIrohEndpoint, endpoint != entry.approved.irohEndpoint {

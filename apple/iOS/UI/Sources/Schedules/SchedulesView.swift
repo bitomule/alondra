@@ -50,6 +50,7 @@ public struct SchedulesView: View {
                         .tint(Palette.dawn)
                 }
                 .padding(.top, 60)
+                offers(list.offers)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(list.entries.enumerated()), id: \.element.id) { index, entry in
@@ -63,9 +64,42 @@ public struct SchedulesView: View {
                 .animation(.smooth, value: list.entries.map(\.id))
                 .padding(.horizontal, 16)
                 .padding(.top, 20)
+                offers(list.offers)
             }
         } else {
             ScreenPhaseView(phase: store.screen.phase, missing: "Scheduled tasks are unavailable") { store.send(.task) }
+        }
+    }
+
+    @ViewBuilder private func offers(_ offers: [ScheduleList.Offer]) -> some View {
+        ForEach(offers) { offer in
+            Button { store.send(.open(offer.link)) } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Glyph(symbol: "arrow.triangle.2.circlepath", tint: Palette.dawn)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: offer.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                        if let line = offer.line {
+                            Text(verbatim: line)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .padding(16)
+                .contentShape(.rect)
+            }
+            .buttonStyle(PressStyle())
+            .background(Palette.card.opacity(0.85), in: .rect(cornerRadius: 24, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.top, 20)
         }
     }
 }

@@ -46,7 +46,12 @@ final class SchedulesSnapshotTests: XCTestCase {
 
     func test_schedules_empty() throws {
         let document = try SampleViews.document("schedules-ios")
-        assertScreen(lightAndDark) { ScreenFrame(height: 420) { SchedulesView(store: schedules(document)) } }
+        assertScreen(lightAndDark) { ScreenFrame(height: 560) { SchedulesView(store: schedules(document)) } }
+    }
+
+    func test_scheduleEditor_failureReview() throws {
+        let document = try SampleViews.document("schedule-review-ios")
+        assertScreen([.light], inWindow: true) { ScreenFrame(height: 1400) { ScheduleEditorView(store: editor(document)) } }
     }
 
     func test_scheduleEditor_existing() throws {

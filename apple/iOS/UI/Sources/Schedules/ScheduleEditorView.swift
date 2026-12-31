@@ -26,7 +26,7 @@ public struct ScheduleEditorView: View {
             }
         }
         .background(DawnBackground())
-        .navigationTitle(store.isNew ? Text("New Schedule") : Text(verbatim: store.title ?? ""))
+        .paneTitle(store.isNew ? Text("New Schedule") : Text(verbatim: store.title ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

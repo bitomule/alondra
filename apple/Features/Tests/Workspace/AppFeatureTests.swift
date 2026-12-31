@@ -56,6 +56,16 @@ final class AppFeatureTests: XCTestCase {
         await store.send(.tabSelected(.tasks))
         openings.drawn(key("card:i-1"))
         XCTAssertEqual(opened.value.map(\.screen).suffix(1), ["task"], "a screen left for a tab with another one open is not measured")
+
+        let measured = opened.value.count
+        await store.send(.arranged(.columns))
+        await store.send(.deskOpened(key("card:i-3")))
+        openings.drawn(key("card:i-3"))
+        await store.send(.deskOpened(key("task:t-3")))
+        openings.drawn(key("task:t-3"))
+        await store.send(.deskOpened(key("task:t-3")))
+        openings.drawn(key("task:t-3"))
+        XCTAssertEqual(opened.value.dropFirst(measured).map(\.screen), ["card", "task"], "a row already open does not open again")
         await store.skipInFlightEffects()
     }
 
@@ -507,6 +517,18 @@ final class AppFeatureTests: XCTestCase {
         await store.send(.triage(.screen(.loaded(try Fixtures.home(queue: [waiting], version: "v2")))))
         XCTAssertEqual(store.state.triage.orderedIDs, [waiting])
         XCTAssertNil(store.state.savedSince)
+    }
+
+    // spec: phone-push/live-activity-current/the-app-s-counts-are-current-only-once-the-mac-confirms-them
+    @MainActor
+    func testTheCountsAreCurrentOnlyOnceTheMacConfirmsTheQueue() async throws {
+        let store = try await storeWithSavedQueue([Fixtures.questionID])
+        XCTAssertFalse(store.state.showsCurrentQueue)
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        XCTAssertEqual(store.state.triage.iconBadge, 1)
+        XCTAssertFalse(store.state.showsCurrentQueue, "the Mac answered something else")
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v1"]))))
+        XCTAssertTrue(store.state.showsCurrentQueue)
     }
 
     // spec: phone-connection/saved-data/mark-goes-with-nothing-new

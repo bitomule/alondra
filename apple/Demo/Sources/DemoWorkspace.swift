@@ -55,6 +55,7 @@ enum DemoWorkspace {
         if key.hasPrefix("pull_request:") { return "pull-request-ios" }
         if key == "machine" { return "machine-ios" }
         if key == "schedules" { return "schedules-ios" }
+        if key.hasPrefix("schedule:repeated-failures") { return "schedule-review-ios" }
         if key.hasPrefix("schedule:") { return "schedule-new-ios" }
         guard key.hasPrefix("card:") else { return nil }
         let cardID = String(key.dropFirst("card:".count))

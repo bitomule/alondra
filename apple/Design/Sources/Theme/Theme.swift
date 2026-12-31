@@ -73,10 +73,15 @@ private extension NSColor {
 
 public struct DawnBackground: View {
     public var glow: Color
+    @Environment(\.sharesBackground) private var sharesBackground
 
     public init(glow: Color = Palette.dawn) { self.glow = glow }
 
     public var body: some View {
+        if !sharesBackground { sky }
+    }
+
+    private var sky: some View {
         ZStack {
             LinearGradient(colors: [Palette.dusk, Palette.night], startPoint: .top, endPoint: .center)
             RadialGradient(colors: [glow.opacity(0.28), glow.opacity(0.06), .clear], center: .init(x: 0.85, y: -0.05), startRadius: 10, endRadius: 520)
@@ -84,6 +89,11 @@ public struct DawnBackground: View {
         }
         .ignoresSafeArea()
     }
+}
+
+extension EnvironmentValues {
+    /// Whether the screens side by side leave the background to the one that holds them, so it shows no seam.
+    @Entry public var sharesBackground = false
 }
 
 extension Font {
