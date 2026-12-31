@@ -1363,8 +1363,9 @@ impl Context<'_> {
                 self.edge(index)?.read(task, &text).map_err(|why| Self::failed(index, why))?;
                 self.settle().await?;
             }
-            Step::CleanupDone { task } => {
-                self.node_command(index, task, &format!("/tasks/{task}/cleanup"), None, Command::ConfirmCleanup { task_id: task.clone().into(), discard: Vec::new() }).await?;
+            Step::CleanupDone { task, not_done, refused } => {
+                self.node_command(index, task, &format!("/tasks/{task}/cleanup"), refused.as_deref(),
+                    Command::ConfirmCleanup { task_id: task.clone().into(), discard: Vec::new(), not_done: not_done.clone() }).await?;
             }
             Step::PostMergeWork { task, reason } => {
                 self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/post-merge-work"), None, Command::DeclarePostMergeWork {

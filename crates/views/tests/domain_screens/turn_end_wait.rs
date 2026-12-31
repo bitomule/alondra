@@ -88,7 +88,7 @@ fn a_turn_that_ends_while_the_task_depends_on_another_waits_for_it_and_goes_on_w
         targets: vec![DeliveryTarget::Text { text: "Done".into() }], checklist: vec![], card: CardSpec::delivery("Review the result", &[], true),
     });
     must(&mut s, user(), Command::AcceptDelivery { presentation_id: "d1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }] });
-    must(&mut s, node("b"), Command::ConfirmCleanup { task_id: "d".into(), discard: Vec::new() });
+    must(&mut s, node("b"), Command::ConfirmCleanup { task_id: "d".into(), discard: Vec::new(), not_done: vec![] });
     let done = must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "d".into(), end: NodeEnd::Closed, agent_id: Some("b".into()) });
     assert_eq!(s.tasks[&TaskId::from("d")].state, TaskState::Done);
     assert!(told(&done), "the node hears its dependency is done");
@@ -233,7 +233,7 @@ fn a_node_declares_a_task_wait_without_a_question_or_review_card() {
         targets: vec![DeliveryTarget::Text { text: "The audit found no issue".into() }], checklist: vec![], card: CardSpec::delivery("Review the result", &[], true),
     });
     must(&mut s, user(), Command::AcceptDelivery { presentation_id: "d1".into(), targets: vec![DeliveryTarget::Text { text: "The audit found no issue".into() }] });
-    must(&mut s, node("b"), Command::ConfirmCleanup { task_id: "d".into(), discard: Vec::new() });
+    must(&mut s, node("b"), Command::ConfirmCleanup { task_id: "d".into(), discard: Vec::new(), not_done: vec![] });
     let done = must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "d".into(), end: NodeEnd::Closed, agent_id: Some("b".into()) });
     assert!(told(&done));
     let messages: Vec<_> = done.effects.iter().filter_map(|e| match e {

@@ -433,7 +433,7 @@ fn already_ended_tasks_do_not_hold_a_declared_wait() {
             });
         }
         if !cancelled {
-            must(&mut s, node("b"), Command::ConfirmCleanup { task_id: "d".into(), discard: vec![] });
+            must(&mut s, node("b"), Command::ConfirmCleanup { task_id: "d".into(), discard: vec![], not_done: vec![] });
         }
         must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "d".into(), end: NodeEnd::Closed, agent_id: Some("b".into()) });
         sdk_turn(&mut s, "t", "a");

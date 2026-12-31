@@ -218,7 +218,7 @@ pub(crate) fn checklist_marks_cover_the_plan(domain: &DomainState, task_id: &Tas
     let later_prs = !domain.left_out_prs(task_id, targets).is_empty();
     if !missing.is_empty() && !after_merge && !later_prs {
         return refuse("checklist_incomplete", "checklist", &format!(
-            "the approved plan has {} points and these are not marked done: {}. Finish them and add each to checklist with its evidence ({kinds}). For work that follows an open PR's merge, declare post_merge_work with reason first, then present that PR with only the completed points in checklist; omitted points remain pending. To deliver only the lower pull requests of a stack, name them by their commit in targets: the points left to the ones above remain pending too. After the merge, present every point with evidence before ending post_merge_work or calling cleanup_done. If a point no longer applies, send a revised plan with ExitPlanMode; once the user approves it, it replaces this checklist",
+            "the approved plan has {} points and these are not marked done: {}. Finish them and add each to checklist with its evidence ({kinds}). For work that follows an open PR's merge, declare post_merge_work with reason first, then present that PR with only the completed points in checklist; omitted points remain pending. To deliver only the lower pull requests of a stack, name them by their commit in targets: the points left to the ones above remain pending too. After the merge, present every point with evidence before ending post_merge_work or calling cleanup_done; once the user accepted and Alondra merged, a point that will not be done goes in cleanup_done's not_done with its reason, and the user decides. Before that, if a point no longer applies, send a revised plan with ExitPlanMode; once the user approves it, it replaces this checklist",
             plan.items.len(), missing.join(", ")));
     }
     Ok(())
@@ -1402,6 +1402,21 @@ pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, before: &Dom
     }
     Ok(())
 }
+/// The cleanup of `task_id` is confirmed: Alondra closes its node and its worktrees, those in
+/// `discard` as they are.
+pub(crate) fn confirm_cleanup(domain: &mut DomainState, task_id: &TaskId, discard: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
+    let revision = domain.revision + 1;
+    let task = domain.tasks.get_mut(task_id).unwrap();
+    for path in discard {
+        if let Some(worktree) = task.worktrees.get_mut(path).filter(|worktree| worktree.end.is_none()) {
+            worktree.discard = true;
+        }
+    }
+    task.wrap_up.cleaned_at = Some(revision);
+    domain.end_post_merge(task_id, PostMergeEnd::Cleanup, lifecycles)?;
+    domain.drain(task_id, lifecycles, |owed| matches!(owed, Drained::Cleanup { .. }))?;
+    domain.reconcile_recovery_cards(task_id, lifecycles)
+}
 /// Asks the node of every task whose delivery just settled to clean up, and forgets the
 /// request of one whose delivery is no longer settled. A task a move left without a node is asked
 /// too: the request waits for the node it starts next.
@@ -1441,6 +1456,7 @@ pub(crate) fn wrap_up_step(domain: &mut DomainState, effects: &mut Vec<DomainEff
             wrap_up.asked_at = None;
             wrap_up.cleaned_at = None;
             wrap_up.cleanup_turn = None;
+            wrap_up.left_undone.clear();
         }
     }
     if told {
@@ -3236,7 +3252,7 @@ pub(crate) fn apply(
             settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             settle_judgment_card(domain, interaction_id, option_id, written.as_deref());
             settle_post_merge_problem(domain, interaction_id, option_id, lifecycles)?;
-            settle_merged_unproven(domain, interaction_id, option_id, effects, lifecycles)?;
+            settle_merged_unproven(domain, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             settle_plan_review_problem(domain, interaction_id, option_id, lifecycles)?;
             if matches!(actor, Actor::User { .. }) {
                 hold_for_plan_review(domain, interaction_id, effects, lifecycles)?;
@@ -3702,6 +3718,9 @@ pub(crate) fn apply(
             }
             let targets = &domain.with_open_prs(task_id, targets);
             domain.node_has_run(task_id, lifecycles)?;
+            if *is_final {
+                withdraw_undone_question(domain, task_id);
+            }
             if *nothing_to_review && !domain.task(task_id)?.pending_user_inputs.is_empty() {
                 return fail("pending_user_message", "A user message requires a visible final result that addresses it or explains why the work cannot be done");
             }
@@ -4288,7 +4307,7 @@ pub(crate) fn apply(
             domain.decide(lifecycles, task_id, record)?;
             domain.tasks.get_mut(task_id).unwrap().final_presentation = None;
         }
-        Command::ConfirmCleanup { task_id, discard } => {
+        Command::ConfirmCleanup { task_id, discard, not_done } => {
             let t = domain.assigned(actor, task_id)?;
             if !t.pending_user_inputs.is_empty() {
                 return fail("pending_user_message", "A user message still needs a final delivery before cleanup");
@@ -4300,21 +4319,18 @@ pub(crate) fn apply(
                 return fail("not_closing", &format!(
                     "Task {} is not closing, so there is nothing to clean up yet: deliver your result with present_result first.", task_id.0));
             }
-            if !t.cancelled() && t.ending != Some(TaskEnding::Cancelling) { domain.require_checklist_proof(t)?; }
+            if !t.cancelled() && t.ending != Some(TaskEnding::Cancelling) {
+                if not_done.is_empty() { domain.require_checklist_proof(t)?; } else { undone_points_account(domain, task_id, not_done)?; }
+            }
             if let Some(path) = discard.iter().find(|path| t.worktrees.get(*path).is_none_or(|w| w.end.is_some())) {
                 return fail("not_found", &format!(
                     "{path} is not a worktree of task {} that still exists: discard only the worktrees Alondra named.", task_id.0));
             }
-            let revision = domain.revision + 1;
-            let task = domain.tasks.get_mut(task_id).unwrap();
-            for path in discard {
-                task.worktrees.get_mut(path).unwrap().discard = true;
+            if not_done.is_empty() {
+                confirm_cleanup(domain, task_id, discard, lifecycles)?;
+            } else {
+                ask_to_leave_undone(domain, task_id, not_done, discard, effects, created)?;
             }
-            let wrap_up = &mut task.wrap_up;
-            wrap_up.cleaned_at = Some(revision);
-            domain.end_post_merge(task_id, PostMergeEnd::Cleanup, lifecycles)?;
-            domain.drain(task_id, lifecycles, |owed| matches!(owed, Drained::Cleanup { .. }))?;
-            domain.reconcile_recovery_cards(task_id, lifecycles)?;
         }
         Command::DeclarePostMergeWork { task_id, reason, waits_for } => {
             role_allows(domain, actor, task_id, RoleTool::PostMergeWork)?;

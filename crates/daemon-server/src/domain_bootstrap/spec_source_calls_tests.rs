@@ -208,7 +208,7 @@ fn too_large() -> Value {
 
 // spec: task-flow/spec-edits/too-large-to-show
 #[tokio::test]
-async fn an_edit_that_would_leave_specs_no_screen_can_show_is_refused() {
+async fn an_edit_that_leaves_specs_too_large_for_one_screen_is_applied() {
     for approved in [false, true] {
         let (fixture, root) = working(json!({})).await;
         call(&fixture, proposing(vec![sourced(SPEC, DRAFT)])).unwrap();
@@ -227,11 +227,12 @@ async fn an_edit_that_would_leave_specs_no_screen_can_show_is_refused() {
         write(&root, GROWN, b"");
         let expected = before.edit.as_ref().unwrap().version;
         let mut apply = Command::ApplySpecEdit { task_id: TASK.into(), expected, reading: Default::default() };
-        let refused = crate::spec_checks::stamp(&*fixture.domain, &mut apply).unwrap_err();
-        assert_eq!(refused.code, "specs_too_large", "approved: {approved}");
-        let sizes: Vec<usize> = refused.message.split(" KB").filter_map(|part| part.rsplit(' ').next()?.parse().ok()).collect();
-        assert!(matches!(sizes[..], [size, 700] if size > 700), "{}", refused.message);
-        assert_eq!(task(&fixture).specs, before, "approved: {approved}");
+        crate::spec_checks::stamp(&*fixture.domain, &mut apply).unwrap();
+        execute(&fixture, user(), apply);
+        let after = task(&fixture).specs;
+        assert!(after.edit.is_none(), "approved: {approved}");
+        let held = after.draft.as_ref().and_then(|draft| draft.files.get(SPEC)).or_else(|| after.approved.as_ref().and_then(|approved| approved.files.get(SPEC)));
+        assert!(matches!(held, Some(Some(SpecContent::Text(text))) if text.contains("30 EUR")), "approved: {approved}: {held:?}");
     }
 }
 

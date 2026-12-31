@@ -132,7 +132,7 @@ fn apply(s: &mut DomainState, disk: &mut Disk, step: &Step) {
         }
         Step::CleanedUp(given_up) => {
             let discard = given_up.iter().map(|i| PATHS[*i].to_owned()).collect();
-            let _ = exec(s, node(), Command::ConfirmCleanup { task_id: TASK.into(), discard });
+            let _ = exec(s, node(), Command::ConfirmCleanup { task_id: TASK.into(), discard, not_done: vec![] });
         }
         Step::Closer => {
             let task = &s.tasks[&TASK.into()];
@@ -214,7 +214,7 @@ fn leaving_a_node_open_marks_none_of_its_worktrees_as_the_users() {
 fn a_node_discards_only_worktrees_of_its_task_that_still_exist() {
     let mut s = working();
     apply(&mut s, &mut Disk { dirty: BTreeSet::new() }, &Step::Cancel);
-    let error = exec(&mut s, node(), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec!["/elsewhere".into()] }).unwrap_err();
+    let error = exec(&mut s, node(), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec!["/elsewhere".into()], not_done: vec![] }).unwrap_err();
     assert_eq!(error.code, "not_found");
 }
 

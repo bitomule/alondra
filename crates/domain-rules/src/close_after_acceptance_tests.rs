@@ -75,11 +75,11 @@ fn an_accepted_task_plans_nothing_and_asks_nothing_once_its_cleanup_is_confirmed
     let planned = plan(&mut s, 2);
     assert!(!s.interactions.contains_key(&decision_card_id(&TASK.into(), 1, 2)), "an accepted task presents no plan");
     assert!(!notifies_user(&planned));
-    assert_eq!(denied_by_policy(&s, 2), Some(plan_after_acceptance_notice()));
+    assert_eq!(denied_by_policy(&s, 2), Some(plan_after_acceptance_notice(&[])));
 
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&TASK.into(), 1, 1),
         option_id: Hold::ALLOW.into(), inputs: BTreeMap::new() });
-    must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
 
     let late = permission(&mut s, 3);
     assert!(!s.interactions.contains_key(&decision_card_id(&TASK.into(), 1, 3)), "a closing node opens no card");
@@ -101,7 +101,7 @@ fn a_task_whose_cleanup_is_confirmed_reads_as_closing_and_is_never_taken_over() 
     let mut asked_to_clean = s.clone();
     must(&mut asked_to_clean, Actor::System, Command::RecordRuntimeFacts { task_id: TASK.into(), generation: 1, facts: vec![RuntimeObservation::TakenOver] });
 
-    must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     let task = s.tasks[&TaskId::from(TASK)].clone();
     assert_eq!(s.lifecycle_of(&task.id).unwrap().activity(), ActivityView::Working, "its last turn is still open");
     assert!(s.node_closing(&task));
@@ -118,7 +118,7 @@ fn a_task_whose_cleanup_is_confirmed_reads_as_closing_and_is_never_taken_over() 
 #[test]
 fn a_confirmed_close_never_offers_an_impossible_retry_after_repeated_host_loss() {
     let mut s = accepted_in_an_open_turn();
-    must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     let journal = s.lifecycle_journal.clone();
     for _ in 0..67 {
         let outcome = must(&mut s, Actor::System, Command::RecordHostLost {
@@ -140,7 +140,7 @@ fn confirming_cleanup_retires_only_the_obsolete_recovery_decision() {
         let before = s.lifecycle_of(&TASK.into()).unwrap();
         let pending = before.pending_inputs().iter().map(|input| input.as_str().to_owned()).collect::<Vec<_>>();
         let activity = before.activity();
-        must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec![] });
+        must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec![], not_done: vec![] });
         let after = s.lifecycle_of(&TASK.into()).unwrap();
         assert!(after.cards().is_empty());
         assert_eq!(after.activity(), activity);
@@ -160,7 +160,7 @@ fn an_open_reply_request_prevents_completion_and_cleanup_of_an_accepted_result()
     assert!(!s.finished(&s.tasks[&TaskId::from(TASK)]));
     for (actor, command) in [
         (Actor::System, Command::CompleteTask { task_id: TASK.into(), presentation_id: "final".into() }),
-        (node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec![] }),
+        (node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec![], not_done: vec![] }),
     ] {
         let before = s.clone();
         assert_eq!(exec(&mut s, actor, command).unwrap_err().code, "pending_user_reply");
@@ -239,7 +239,7 @@ fn confirming_cleanup_retires_the_case_of_a_host_that_ended_on_the_work_after_th
     let execution = before.execution().cloned();
 
     let outcome = must(&mut s, node(NODE), Command::ConfirmCleanup {
-        task_id: task_id.clone(), discard: vec![],
+        task_id: task_id.clone(), discard: vec![], not_done: vec![]
     });
     let after = s.lifecycle_of(&task_id).unwrap();
     assert!(after.cards().is_empty());
@@ -280,7 +280,7 @@ fn a_message_after_the_merge_holds_the_cleanup_until_a_final_result_answers_it()
         RuntimeObservation::TurnStarted { turn: "turn-2".into(), input: message.clone() },
     ] });
     must(&mut s, node(NODE), Command::DeclarePostMergeWork { task_id: TASK.into(), reason: None, waits_for: vec![] });
-    let refused = exec(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec![] }).unwrap_err();
+    let refused = exec(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec![], not_done: vec![] }).unwrap_err();
     assert_eq!(refused.code, "pending_user_message", "{refused}");
     assert!(s.tasks[&TASK.into()].pending_user_inputs.contains(&message), "the user's message is still owed an answer");
     assert!(!s.tasks[&TASK.into()].state.terminal());
@@ -290,7 +290,7 @@ fn a_message_after_the_merge_holds_the_cleanup_until_a_final_result_answers_it()
         body: "Release 0.3.0 published".into(), targets: answer.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Release 0.3.0 published", &[], true) });
     assert!(s.tasks[&TASK.into()].pending_user_inputs.is_empty(), "the final result answers the message");
     must(&mut s, user(), Command::AcceptDelivery { presentation_id: "answer".into(), targets: answer });
-    must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec![] });
+    must(&mut s, node(NODE), Command::ConfirmCleanup { task_id: TASK.into(), discard: vec![], not_done: vec![] });
     must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::Closed, agent_id: Some(NODE.into()) });
     assert_eq!(s.tasks[&TASK.into()].state, TaskState::Done);
     super::lifecycle_tests::assert_aggregate_rules(&s);

@@ -1,5 +1,5 @@
 @spec:task-specs-screen.edits-on-the-map
-@decision:a-probata-map-is-read-and-edited
+@decision:a-large-map-goes-on-in-parts
 @decision:task-flow/an-edit-of-the-specs-waits-in-alondra-until-it-is-applied @bazel
 Feature: The specs of a Probata project are edited, previewed and applied from their map
   In a client that has the editor, each node of the map of a task under way offers to edit the file

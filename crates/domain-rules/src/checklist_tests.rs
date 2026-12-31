@@ -132,14 +132,14 @@ fn a_release_pr_is_reviewable_before_its_publication_installation_and_report() {
     assert!(ReadIndex::build(&s).cards_of(&"release-review".into()).is_empty());
     assert_eq!(refused(&mut s, agent(), deliver("still-pending", true, vec![mark("1", vec![commit("abcdef0")])], vec![])).0, "checklist_incomplete");
     assert_eq!(refused(&mut s, agent(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: None, waits_for: vec![] }).0, "checklist_incomplete");
-    assert_eq!(refused(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![] }).0, "checklist_incomplete");
+    assert_eq!(refused(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![], not_done: vec![] }).0, "checklist_incomplete");
     let proof = (1..=6).map(|n| mark(&n.to_string(), vec![Evidence {
         kind: EvidenceKind::Command, value: format!("verified release step {n}"), detail: None,
     }])).collect();
     ok(&mut s, agent(), deliver("installed-release", true, proof, vec![]));
     ok(&mut s, user(), Command::AcceptDelivery { presentation_id: "installed-release".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }] });
     ok(&mut s, agent(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: None, waits_for: vec![] });
-    ok(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![] });
+    ok(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![], not_done: vec![] });
     ok(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
     assert_eq!(s.tasks[&"t".into()].state, TaskState::Done);
 }

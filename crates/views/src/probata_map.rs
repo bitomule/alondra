@@ -74,7 +74,8 @@ fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
     }
     if !map.files.is_empty() {
         nodes.push(node("files", None, MapKind::Group, t!(lang, "Files", "Archivos")));
-        nodes.extend(map.files.iter().map(|file| builder.file(file)));
+        nodes.extend(map.files.iter().filter(|file| !builder.counted(file)).map(|file| builder.file(file)));
+        nodes.extend(builder.removed_records());
     }
     let listed = components.iter().cloned().collect();
     nodes.extend(spec_map::rest_nodes(&map.rest, &listed, lang).into_iter().filter(|node| !short || node.kind != MapKind::Spec));
@@ -225,6 +226,54 @@ struct Builder<'a> {
     children: HashMap<&'a str, Vec<&'a Value>>,
     reads: HashMap<&'a str, &'a Value>,
     named: HashMap<&'a str, &'a Value>,
+}
+
+/// The one node that counts the removed records of validation in a shortened map.
+const RECORDS: &str = "files:records";
+
+/// Which of how a rule is verified and what it rests on changed, when nothing it promises did.
+enum Reworded {
+    Verified,
+    Rests,
+    Both,
+}
+
+fn reworded(rule: &Value) -> Option<Reworded> {
+    let was = rule["was"].as_object().filter(|_| rule["change"] == "changed")?;
+    if was.keys().any(|key| key != "properties" && key != "rests_on") {
+        return None;
+    }
+    let now = &rule["properties"];
+    let mut rests = was.contains_key("rests_on");
+    let mut verified = false;
+    if let Some(old) = was.get("properties") {
+        let given = written_steps(&old["given"]) == steps(&rule["given"]);
+        let said = ["when", "then"].iter().all(|key| written_steps(&old[*key]) == written_steps(&now[*key]));
+        let examples = old["examples"].as_str().and_then(table) == example_rows(rule);
+        let others = old.as_object().into_iter().chain(now.as_object()).flat_map(|properties| properties.keys())
+            .filter(|key| !["given", "when", "then", "examples", "verify", "rests on"].contains(&key.as_str()))
+            .all(|key| old[key.as_str()] == now[key.as_str()]);
+        if !(given && said && examples && others) {
+            return None;
+        }
+        verified = texts(&old["verify"]) != texts(&now["verify"]);
+        rests |= !old["rests on"].is_null() && texts(&old["rests on"]) != texts(&rule["rests_on"]);
+    }
+    match (verified, rests) {
+        (true, true) => Some(Reworded::Both),
+        (true, false) => Some(Reworded::Verified),
+        (false, true) => Some(Reworded::Rests),
+        (false, false) => None,
+    }
+}
+
+/// The header and the rows of the examples of a rule.
+fn example_rows(rule: &Value) -> Option<Vec<Vec<String>>> {
+    (!rule["examples"].is_null()).then(|| {
+        let columns: Vec<String> = serde_json::from_value(rule["examples"]["columns"].clone()).unwrap_or_default();
+        let rows: Vec<Vec<String>> = serde_json::from_value(rule["examples"]["rows"].clone()).unwrap_or_default();
+        std::iter::once(columns).chain(rows).collect()
+    })
 }
 
 /// The dependencies of a component Probata gives as changing them, none otherwise.
@@ -737,7 +786,7 @@ impl<'a> Builder<'a> {
         let decisions = self.map.decisions().filter(|decision| self.stays(decision)).map(|decision| format!("decision:{}", text(&decision["ref"])));
         let rest = self.map.rest.iter().map(|component| format!("component:{}", component.id));
         let files = self.map.files.iter().map(|file| format!("file:{}", file.path));
-        rules.chain(decisions).chain(rest).chain(files).collect()
+        rules.chain(decisions).chain(rest).chain(files).chain([RECORDS.to_owned()]).collect()
     }
 
     /// Whether `rule` only moved because the spec or rule it is in did, whose node says where it was.
@@ -756,7 +805,8 @@ impl<'a> Builder<'a> {
         found.mark = Some(self.rule_mark(rule));
         found.state = self.state(rule);
         found.open = found.state.as_ref().is_some_and(|state| state.icon != Icon::Check);
-        let same = self.shortened(rule);
+        let reworded = reworded(rule).filter(|_| self.short);
+        let same = self.shortened(rule) || reworded.is_some();
         if !(same && self.moved_with_its_parent(rule)) {
             found.blocks.extend(self.moved_from(rule));
         }
@@ -779,7 +829,8 @@ impl<'a> Builder<'a> {
             let decision = self.map.decisions().find(|decision| decision["ref"] == on)?;
             Some(MapLine { text: text(&decision["title"]).to_owned(), detail: None, mark: None, state: None, node: Some(format!("decision:{on}")) })
         }).collect();
-        if !rests.is_empty() && !self.stays(rule) {
+        found.blocks.extend(reworded.as_ref().map(|reworded| self.says_reworded(reworded)));
+        if !rests.is_empty() && !self.stays(rule) && reworded.is_none() {
             found.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Rests on", "Se apoya en").into()), lines: rests });
         }
         if !same {
@@ -803,6 +854,34 @@ impl<'a> Builder<'a> {
         for child in children {
             self.rule(child, &key, nodes);
         }
+    }
+
+    fn says_reworded(&self, reworded: &Reworded) -> MapBlock {
+        let lang = self.lang;
+        let text = match reworded {
+            Reworded::Verified => t!(lang, "Only how it is verified changes: it promises the same", "Solo cambia cómo se verifica: promete lo mismo"),
+            Reworded::Rests => t!(lang, "Only what it rests on changes: it promises the same", "Solo cambia en qué se apoya: promete lo mismo"),
+            Reworded::Both => t!(lang, "Only how it is verified and what it rests on change: it promises the same", "Solo cambian cómo se verifica y en qué se apoya: promete lo mismo"),
+        };
+        MapBlock::Notice { text: text.into(), tone: Tone::Info, link: None }
+    }
+
+    /// Whether a shortened map only counts `file`: a record of validation that is removed.
+    fn counted(&self, file: &ProbataFile) -> bool {
+        self.short && file.text.is_none() && file.path.contains("/ledger/") && file.path.ends_with(".toml")
+    }
+
+    fn removed_records(&self) -> Option<MapNode> {
+        let lang = self.lang;
+        let count = self.map.files.iter().filter(|file| self.counted(file)).count();
+        let title = match count {
+            0 => return None,
+            1 => t!(lang, "1 record of validation is removed", "Se quita 1 registro de validación").into(),
+            count => tf!(lang, "{count} records of validation are removed", "Se quitan {count} registros de validación"),
+        };
+        let mut found = node(RECORDS, Some("files"), MapKind::File, title);
+        found.mark = Some(self.change(&Value::from("removed"), false));
+        Some(found)
     }
 
     fn moved_from(&self, rule: &Value) -> Option<MapBlock> {
@@ -844,11 +923,7 @@ impl<'a> Builder<'a> {
 
     fn examples(&self, rule: &Value) -> Vec<MapBlock> {
         let lang = self.lang;
-        let now: Option<Vec<Vec<String>>> = (!rule["examples"].is_null()).then(|| {
-            let columns: Vec<String> = serde_json::from_value(rule["examples"]["columns"].clone()).unwrap_or_default();
-            let rows: Vec<Vec<String>> = serde_json::from_value(rule["examples"]["rows"].clone()).unwrap_or_default();
-            std::iter::once(columns).chain(rows).collect()
-        });
+        let now = example_rows(rule);
         let old = &rule["was"]["properties"];
         let before = old["examples"].as_str().and_then(table);
         let block = |label: String, rows: Vec<Vec<String>>| MapBlock::Table { label, rows };
@@ -922,7 +997,7 @@ impl<'a> Builder<'a> {
         found.blocks.push(MapBlock::Text { text: text(&decision["body"]).to_owned(), mark: None });
         let resting: Vec<MapLine> = texts(&decision["rested_on_by"]).into_iter()
             .filter_map(|on| self.map.rules().find(|rule| rule["ref"] == on).map(|rule| self.line(rule))).collect();
-        if !resting.is_empty() {
+        if !resting.is_empty() && !self.short {
             found.blocks.push(MapBlock::Lines { label: Some(t!(lang, "What rests on it", "Lo que se apoya en ella").into()), lines: resting });
         }
         found
@@ -940,6 +1015,7 @@ impl<'a> Builder<'a> {
         let fenced = |text: &str| format!("````\n{}\n````", text.trim_end());
         let whole = |label: &str, text: &str| MapBlock::Text { text: format!("**{label}**\n\n{}", fenced(text)), mark: None };
         match (file.before.as_deref(), file.text.as_deref()) {
+            (Some(_), Some(_)) if self.short && file.path.ends_with(".feature") => found.blocks.push(MapBlock::Notice { text: t!(lang, "Its specs and scenarios say what changes", "Lo que cambia lo dicen sus specs y escenarios").into(), tone: Tone::Info, link: None }),
             (Some(before), Some(text)) => found.blocks.push(MapBlock::Text { text: fenced(&spec_diff::changed_lines(before, text)), mark: None }),
             (before, text) => {
                 found.blocks.extend(text.map(|text| whole(t!(lang, "Now", "Ahora"), text)));
