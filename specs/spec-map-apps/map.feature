@@ -88,6 +88,7 @@ Feature: The apps draw the map of the specs with native views
 
     Examples:
       | block                                                      | drawn                                                                                    |
+      | the fact "Reference" with the value "billing/refunds"      | the label "Reference" and the value "billing/refunds"                                    |
       | a step with a data table of 2 columns and 3 rows           | the table under its step, with its 2 columns and 3 rows                                  |
       | examples with the columns "paid" and "refunded" and 3 rows | a table with those 2 columns as its header and the 3 rows                                |
       | a table wider than the screen                              | the table whole, moving sideways inside its block while the rest of the node stays       |

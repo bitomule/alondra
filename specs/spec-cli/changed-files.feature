@@ -38,6 +38,12 @@ Feature: Validating a Probata project lists the changed files no spec covers
     Examples:
       | change                                                          |
       | adds "src/tax.rs" with the comment "// implements: billing"     |
+      | adds "src/round.rs" with the comment "// implements: billing/full", a rule of "billing" |
+      | adds "tests/full.rs" with the comment "// spec: billing/full", a rule of "billing" |
+      | changes "fixtures/rates.json", which names nothing and is an input of the runner that verifies "billing" |
+      | changes "specs/billing/billing.toml"                            |
+      | adds the decision "specs/billing/adr/round-up.md"               |
+      | changes "docs/reference/billing.md", in the reference folder "alondra.toml" turns on |
       | changes "fixtures/order.json", which "billing" exempts          |
       | changes "Cargo.lock", which "ignore" matches                    |
       | changes "alondra.toml"                                          |

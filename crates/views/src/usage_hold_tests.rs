@@ -117,6 +117,16 @@ fn the_card_of_the_hold_says_what_it_waits_for_and_names_the_provider() {
     }
 }
 
+// spec: usage-hold/held-state/card-names-the-account
+#[test]
+fn with_several_accounts_of_the_provider_the_card_names_the_held_one() {
+    let held = held(Provider::Claude, vec![account(Provider::Claude, "default", "Personal"), account(Provider::Claude, "work", "Trabajo")], "work", None);
+    assert_eq!(explanations(&held), [
+        "Las tareas que van por Claude (Trabajo) esperan a que se reinicie el límite o a que el medidor de uso diga que la cuenta vuelve a tener margen. Entonces Alondra prueba una; cuando Claude responda, siguen todas.",
+        "The tasks that run through Claude (Trabajo) wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Claude answers, every waiting task goes on.",
+    ]);
+}
+
 /// The header and the line of a queued task that has not started, while no account can work.
 fn waiting(waits_for_room: bool, refused_launch: bool, lang: Lang) -> (String, String) {
     let mut state = fixture();

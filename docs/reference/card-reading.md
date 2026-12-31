@@ -40,6 +40,19 @@ description of its own, a line that reads the same on every card of its kind. Wh
 in its own result is its own and is not read for repeats. The failures known today are listed,
 and the list only shrinks.
 
+## A plan card
+<!-- section: card-reading.plan-overview explains: card-reading.plan-face, card-reading.plan-detail, card-reading.whole-lists, decision:card-reading/a-plan-card-tells-one-story -->
+
+The closed card says what changes and why, whole, and how many things the agent chose without
+asking. With specs that is the headline and why of their summary; without them, the two paragraphs
+the plan opens with. A plan a result proposes keeps the result's own sentence first. The points of
+the plan are only in the opened card.
+
+Opened, it reads once from top to bottom: what changes, what the agent chose without asking (the
+list of the plan's first `> [!IMPORTANT]` callout), what will be done, and, folded, the sections
+after the last point of the checklist. Alondra reads the structure of the plan, never its words.
+No card counts what it leaves out: every name is listed.
+
 ## The gallery
 <!-- section: card-reading.gallery-overview explains: card-reading.gallery -->
 

@@ -77,6 +77,8 @@ fn the_detail_of_a_task_has_one_button_to_its_specs_named_by_what_it_allows() {
     for (lang, edit, see) in [(Lang::En, "Edit the specs", "See the specs"), (Lang::Es, "Editar las specs", "Ver las specs")] {
         assert_one_button(&proposed(), lang, edit);
         assert_one_button(&approved(), lang, see);
+        assert_one_button(&probata_map_tests::waiting(), lang, see);
+        assert_one_button(&probata_map_tests::approved_with(Some(probata_map_tests::map())), lang, see);
         let without = fixture();
         assert!(buttons(&without, lang).is_empty());
         let index = alondra_domain_model::ReadIndex::build(&without);
@@ -375,6 +377,14 @@ mod from_the_map {
         assert_eq!(linked, 1, "{label} → {key}: {shown}");
     }
 
+    fn says_the_way_once_with_the_cards_buttons(view: &View, label: &str, key: &str) {
+        let shown = serde_json::to_string(view).unwrap();
+        let leads = |action: &&crate::CardAction| matches!(&action.link, Some(Link::View { key: found }) if found == key);
+        let buttons = view.sections.iter().flat_map(|section| &section.items).filter_map(|item| match item { Item::Card(card) => Some(&card.actions), _ => None }).flatten()
+            .filter(|action| action.label == label).filter(leads).count();
+        assert_eq!((buttons, shown.matches(&format!(r#""key":"{key}""#)).count()), (1, 1), "{label} → {key}: {shown}");
+    }
+
     fn no_map_nor_tab(view: &View) {
         assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.tab.is_none()), "{:?}", view.tabs);
         let shown = serde_json::to_string(view).unwrap();
@@ -399,14 +409,14 @@ mod from_the_map {
             let view = card_view(&summed_up(state), lang, "card:i-1");
             no_map_nor_tab(&view);
             let items = &section_of(&view).items;
-            let [Item::Markdown(count), Item::Actions(_)] = &items[..] else { panic!("{items:?}") };
+            let [Item::Markdown(count)] = &items[..] else { panic!("{items:?}") };
             assert!(count.text.to_lowercase().contains("spec"), "{items:?}");
             let order: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
             assert_eq!(&order[..2], ["card", "summary"], "{order:?}");
             assert!(order.iter().position(|id| *id == "content") < order.iter().position(|id| *id == "specs"), "{order:?}");
             let [Item::Markdown(summary)] = &view.sections[1].items[..] else { panic!("{:?}", view.sections[1]) };
-            assert!(summary.text.starts_with(&format!("*{}*\n\n**Refunds give back what is left**", alondra_domain_model::spec_summary::SpecSummary::origin(lang))) && summary.commentable, "{summary:?}");
-            says_the_way(&view, button, "task_specs:t-1");
+            assert!(summary.text.starts_with("**Refunds give back what is left**") && !summary.text.contains(alondra_domain_model::spec_summary::SpecSummary::origin(lang)) && summary.commentable, "{summary:?}");
+            says_the_way_once_with_the_cards_buttons(&view, button, "task_specs:t-1");
         }
     }
 
@@ -415,13 +425,43 @@ mod from_the_map {
     fn a_plan_proposed_before_summaries_still_leads_to_its_specs() {
         let view = card_view(&planned(), Lang::En, "card:i-1");
         let items = &section_of(&view).items;
-        assert!(matches!(&items[..], [Item::Markdown(_), Item::Actions(_)]), "{items:?}");
-        says_the_way(&view, "Edit the specs", "task_specs:t-1");
+        assert!(matches!(&items[..], [Item::Markdown(_)]), "{items:?}");
+        says_the_way_once_with_the_cards_buttons(&view, "Edit the specs", "task_specs:t-1");
+    }
+
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
+    #[test]
+    fn a_delivery_with_every_scenario_validated_matches_goldens() {
+        let mut state = delivery();
+        let delivered = &mut state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0];
+        for spec in &mut delivered.specs {
+            let one = spec.scenarios[0].clone();
+            spec.scenarios = (0..13).map(|n| alondra_domain_model::DeliveredScenario {
+                id: format!("{}/s{n}", spec.id), title: format!("s{n}"), states: vec![("passes".into(), "valid".into())], judged: None, verdicts: vec![], ..one.clone()
+            }).collect();
+        }
+        for (filename, client, expected) in [
+            ("card-delivery-folded.json", Client::Ios, include_str!("../../../fixtures/views/cards/card-delivery-folded.json")),
+            ("card-delivery-folded-mac.json", Client::Mac, include_str!("../../../fixtures/views/cards/card-delivery-folded-mac.json")),
+            ("card-delivery-folded-tui.json", Client::Tui, include_str!("../../../fixtures/views/cards/card-delivery-folded-tui.json")),
+        ] {
+            let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-3", "2026-09-30T10:00:00Z");
+            let specs = section_of(&view);
+            assert_eq!((specs.collapsed, specs.title.as_deref()), (true, Some("Specs · 26 validated")), "{client:?}");
+            crate::tests::assert_golden(filename, &view, expected);
+        }
     }
 
     // spec: task-specs-screen/from-cards/delivery-card
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
     #[test]
     fn a_final_delivery_keeps_its_rows_and_leads_to_the_specs() {
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let view = render(&delivery(), &LiveSnapshot::default(), client, Lang::En, "card:i-3", "");
+            let specs = section_of(&view);
+            assert!(matches!(specs.items.last(), Some(Item::Actions(_))), "{client:?}: {specs:?}");
+            says_the_way(&view, "See the specs", "task_specs:t-1:card:i-3");
+        }
         let view = card_view(&delivery(), Lang::En, "card:i-3");
         no_map_nor_tab(&view);
         let items = &section_of(&view).items;

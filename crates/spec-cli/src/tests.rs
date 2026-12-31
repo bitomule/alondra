@@ -515,6 +515,33 @@ fn force_runs_a_validated_suite_again_and_records_it() {
     assert!(!lines.contains(&"billing/unit: already validated".to_owned()), "{lines:?}");
 }
 
+/// The checkout of `recorded_unit` with a file of billing changed since, and the entry it held.
+fn stale_unit() -> (Directory, Vec<String>, String) {
+    let (root, paths) = recorded_unit();
+    let before = std::fs::read_to_string(root.join("specs/ledger/billing/suites/unit.toml")).unwrap();
+    std::fs::write(root.join("crates/billing/src/lib.rs"), "pub fn refund() { todo!() }\n").unwrap();
+    assert_eq!(state(&validated(&root, &paths).1, "billing/unit", "suite"), "stale");
+    (root, paths, before)
+}
+
+fn assert_recorded_again(root: &Path, paths: &[String], before: &str) {
+    assert_ne!(std::fs::read_to_string(root.join("specs/ledger/billing/suites/unit.toml")).unwrap(), before);
+    assert_eq!(state(&validated(root, paths).1, "billing/unit", "suite"), "valid");
+}
+
+// spec: spec-cli/run-component/stale-suite-runs
+#[test]
+fn naming_a_component_runs_its_suite_whose_entry_is_stale() {
+    let (root, paths, before) = stale_unit();
+
+    let (code, lines) = run_billing(&root, &paths, None, false);
+
+    assert_eq!(code, CLEAN);
+    assert_eq!(lines.iter().filter(|line| line.starts_with("billing/unit: ") && line.ends_with("--list")).count(), 1, "{lines:?}");
+    assert_eq!(lines.last().map(String::as_str), Some("billing/unit: recorded"));
+    assert_recorded_again(&root, &paths, &before);
+}
+
 // spec: spec-cli/migrate/dry-run
 #[test]
 fn a_dry_run_reads_its_extensions_while_another_dry_run_ends() {

@@ -5,9 +5,9 @@
 use crate::checklist::task_text;
 use crate::spec_summary::{MERMAID_KINDS, WHY_MAX};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Part {
-    Paragraph { chars: usize },
+    Paragraph(String),
     /// A block that shows the change: a table, a drawn Mermaid diagram or an image.
     Shown,
     /// A list, a quote or a block of code: it neither opens the plan nor shows the change.
@@ -20,10 +20,18 @@ pub(crate) fn fix() -> String {
 
 pub(crate) fn opens(plan: &str) -> bool {
     let parts = parts_before_the_checklist(plan);
-    let short = |part: &&Part| matches!(**part, Part::Paragraph { chars } if chars <= WHY_MAX);
-    let paragraphs: Vec<&Part> = parts.iter().filter(|part| matches!(part, Part::Paragraph { .. })).collect();
+    let short = |part: &&Part| matches!(part, Part::Paragraph(text) if text.chars().count() <= WHY_MAX);
+    let paragraphs: Vec<&Part> = parts.iter().filter(|part| matches!(part, Part::Paragraph(_))).collect();
     let [what, why, further @ ..] = paragraphs.as_slice() else { return false };
     parts.first() == Some(*what) && short(what) && short(why) && (parts.contains(&Part::Shown) || further.iter().any(short))
+}
+
+/// The first two paragraphs the plan opens with, before the first point of its checklist.
+pub fn opening_paragraphs(plan: &str) -> Vec<String> {
+    parts_before_the_checklist(plan).into_iter().filter_map(|part| match part {
+        Part::Paragraph(text) if !text.starts_with(['<', '[', '|']) => Some(text),
+        _ => None,
+    }).take(2).collect()
 }
 
 fn parts_before_the_checklist(plan: &str) -> Vec<Part> {
@@ -77,8 +85,7 @@ fn close(paragraph: &mut Vec<&str>, parts: &mut Vec<Part>) {
     if paragraph.is_empty() {
         return;
     }
-    let chars = paragraph.iter().map(|line| line.chars().count() + 1).sum::<usize>() - 1;
-    parts.push(if paragraph.iter().all(|line| is_image(line)) { Part::Shown } else { Part::Paragraph { chars } });
+    parts.push(if paragraph.iter().all(|line| is_image(line)) { Part::Shown } else { Part::Paragraph(paragraph.join(" ")) });
     paragraph.clear();
 }
 

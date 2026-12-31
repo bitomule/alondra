@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use alondra_spec_engine::{Change, InputChange, Kind, Reach, Reopened, Role, reopened, reopened_by_merge};
 use proptest::prelude::*;
 
-use crate::support::{OVERVIEW_PATH, REFUNDS_PATH, Tree, add_component, billing, boundary_keys, fingerprints, project, rich};
+use crate::support::{BOUNDARY_PATH, OVERVIEW_PATH, REFUNDS_PATH, Tree, add_component, billing, boundary_keys, fingerprints, project, rich};
 
 const LIB: &str = "crates/billing/src/lib.rs";
 const BOTH: &str = "crates/billing/tests/both.rs";
@@ -47,6 +47,25 @@ fn editing_a_test_file_of_a_suite_re_opens_it_directly() {
     let suite = find(&found, "billing/unit", Kind::Suite);
     assert_eq!(suite.reach, Reach::Direct);
     assert!(suite.changes.contains(&changed(Role::SuiteTest, "crates/billing/tests/full.rs", None)), "{suite:#?}");
+}
+
+// spec: spec-engine-lint/replay/suite-definition-is-direct
+#[test]
+fn editing_the_command_or_the_tests_of_a_suite_re_opens_it_directly() {
+    for (from, to, role, name) in [
+        ("\"//crates/billing:test\"]", "\"//crates/billing:test\", \"--config=ci\"]", Role::SuiteCommand, "argument --config=ci"),
+        ("[\"crates/billing/tests/**/*.rs\"]", "[\"crates/billing/tests/**/*.rs\", \"crates/billing/more/*.rs\"]", Role::SuitePattern, "crates/billing/more/*.rs"),
+    ] {
+        let before = billing();
+        let mut after = before.clone();
+        after.edit(BOUNDARY_PATH, from, to);
+
+        let found = between(&before, &after);
+
+        let suite = find(&found, "billing/unit", Kind::Suite);
+        assert_eq!(suite.reach, Reach::Direct);
+        assert_eq!(suite.changes, vec![InputChange { role, name: name.to_string(), through: None, change: Change::Added }]);
+    }
 }
 
 // spec: spec-engine-lint/replay/owned-file-is-collateral
@@ -158,6 +177,34 @@ fn editing_a_scenario_re_opens_its_adequacy_directly_and_leaves_its_neighbours()
     assert!(found.iter().all(|item| item.subject != "billing.refunds/partial"), "{found:#?}");
 }
 
+const MOCKUP: &str = "specs/billing/sheet.png";
+
+/// A picture whose header says it is `width` pixels wide.
+fn picture(width: u8) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+    bytes.extend([0, 0, 0, width, 0, 0, 0, 20]);
+    bytes
+}
+
+// spec: spec-engine-lint/replay/background-and-picture-are-direct
+#[test]
+fn editing_the_background_or_a_picture_of_a_scenario_re_opens_its_adequacy_directly() {
+    let mut before = billing();
+    before.edit(REFUNDS_PATH, "Feature: Refunds return the money\n", "Feature: Refunds return the money\n\n  Background:\n    Given an open shop\n");
+    before.edit(REFUNDS_PATH, "@id:full", "@id:full @mockup:sheet.png");
+    before.put_bytes(MOCKUP, &picture(10));
+    let mut by_background = before.clone();
+    by_background.edit(REFUNDS_PATH, "Given an open shop", "Given a shop that opened today");
+    let mut by_picture = before.clone();
+    by_picture.put_bytes(MOCKUP, &picture(11));
+
+    for (after, change) in [(by_background, changed(Role::Background, "billing.refunds", None)), (by_picture, changed(Role::ScenarioPart, MOCKUP, None))] {
+        let found = between(&before, &after);
+        let full = find(&found, "billing.refunds/full", Kind::Adequate);
+        assert_eq!((full.reach, full.changes.clone()), (Reach::Direct, vec![change]));
+    }
+}
+
 // spec: spec-engine-lint/replay/spec-title-is-collateral
 #[test]
 fn editing_the_title_of_a_spec_re_opens_each_adequacy_collaterally() {
@@ -209,6 +256,24 @@ fn a_judgment_is_re_opened_directly_by_its_evidence() {
     let judged = find(&found, "billing.refunds/audited", Kind::Judged);
     assert_eq!(judged.reach, Reach::Direct);
     assert_eq!(judged.changes, vec![changed(Role::Evidence, "shots/receipt.png", None)]);
+}
+
+// spec: spec-engine-lint/replay/judged-scenario-is-direct
+#[test]
+fn a_judgment_is_re_opened_directly_by_the_text_and_the_pictures_of_its_scenario() {
+    let mut before = rich();
+    before.edit(REFUNDS_PATH, "@id:audited", "@id:audited @mockup:sheet.png");
+    before.put_bytes(MOCKUP, &picture(10));
+    let mut by_text = before.clone();
+    by_text.edit(REFUNDS_PATH, "Then the receipt shows the refund", "Then the receipt shows the whole refund");
+    let mut by_picture = before.clone();
+    by_picture.put_bytes(MOCKUP, &picture(11));
+
+    for (after, change) in [(by_text, changed(Role::Scenario, "billing.refunds/audited", None)), (by_picture, changed(Role::ScenarioPart, MOCKUP, None))] {
+        let found = between(&before, &after);
+        let judged = find(&found, "billing.refunds/audited", Kind::Judged);
+        assert_eq!((judged.reach, judged.changes.clone()), (Reach::Direct, vec![change]));
+    }
 }
 
 // spec: spec-engine-lint/replay/section-is-direct

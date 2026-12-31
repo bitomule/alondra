@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:pr-3",
   "client": "tui",
-  "version": "v5b24bf325bac8e6f",
+  "version": "v974b6b241503ce6d",
   "cursor": "cursor-1",
   "title": "Document the parser",
   "status": {
@@ -185,19 +185,6 @@
           "type": "notice",
           "text": "3 de 3 en la pila",
           "tone": "neutral"
-        },
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Build a feature",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

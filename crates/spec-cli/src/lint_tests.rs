@@ -131,3 +131,49 @@ fn lint_of_a_cited_line_ends_with_one_until_it_cites_the_symbol() {
     assert!(out.contains("docs/billing.md:1: line_reference: src/refunds.rs:42: "), "{out}");
     assert_eq!(fixed, CLEAN);
 }
+
+/// A checkout whose document has 4 lines and is an input of 3 components.
+fn checkout_with_a_shared_document() -> (Directory, Vec<String>) {
+    let (root, mut paths) = checkout(&BOUNDARY.replacen("\n\n[[suite]]", "\ninputs = [\"docs/billing.md\"]\n\n[[suite]]", 1));
+    let mut files = vec![("docs/billing.md".to_owned(), "One\nTwo\nThree\nFour\n".to_owned())];
+    for id in ["orders", "shop"] {
+        files.push((format!("specs/{id}/boundary.toml"), format!("id = \"{id}\"\nowns = [\"crates/{id}/**\"]\ninputs = [\"docs/billing.md\"]\n")));
+        files.push((format!("specs/{id}/alone.feature"), REFUNDS.replace("@spec:billing.refunds", &format!("@spec:{id}.alone"))));
+    }
+    for (path, text) in files {
+        std::fs::create_dir_all(root.join(&path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(&path), text).unwrap();
+        paths.push(path);
+    }
+    (root, paths)
+}
+
+// spec: spec-cli/lint/limits-of-documents-and-inputs
+#[test]
+fn the_limits_of_document_lines_and_of_shared_inputs_are_set_apart() {
+    #[derive(clap::Parser)]
+    struct Line {
+        #[command(subcommand)]
+        command: SpecCmd,
+    }
+    let defaults = LintLimits::default();
+    let examples = [("--max-document-lines", "document_lines", "whole_document"), ("--max-shared-inputs", "shared_inputs", "undeclared_global_input")];
+    for (option, limit, rule) in examples {
+        let (root, paths) = checkout_with_a_shared_document();
+        let bytes = || paths.iter().map(|path| std::fs::read(root.join(path)).unwrap()).collect::<Vec<_>>();
+        let before = bytes();
+        for (value, found) in [(3, true), (4, false)] {
+            let line = <Line as clap::Parser>::try_parse_from(["spec", "lint", option, &value.to_string()]).unwrap();
+            let mut out = vec![];
+            run_in(&root, paths.clone(), line.command, true, &mut out).unwrap();
+            let report: Value = serde_json::from_slice(&out).unwrap();
+
+            for (name, default) in [("owned_files", defaults.owned_files), ("document_lines", defaults.document_lines), ("shared_inputs", defaults.shared_inputs)] {
+                assert_eq!(report["limits"][name], if name == limit { value } else { default }, "{option} {value}: {report}");
+            }
+            let warned = report["findings"].as_array().unwrap().iter().any(|finding| finding["rule"] == rule && finding.to_string().contains("docs/billing.md"));
+            assert_eq!(warned, found, "{option} {value}: {report}");
+        }
+        assert_eq!(bytes(), before, "{option}");
+    }
+}

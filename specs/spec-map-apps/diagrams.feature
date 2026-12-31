@@ -29,8 +29,8 @@ Feature: In the apps a diagram drawn from the specs says so and can be read as a
     And neither the drawing nor the list shows or offers Mermaid text
 
   Scenario: A diagram wider than the screen opens drawn
-    Given a diagram drawn from the specs that is 3 times as wide as the screen
-    When its node is opened in the iPhone app
+    Given a diagram drawn from the specs that is 3 times as wide as the space its node has on the screen
+    When its node is opened in the iPhone app and in the Mac app
     Then the drawing is shown, with its text at 11 points or more, and moves sideways inside its block while the rest of the node stays
     And the button "List" is whole on the screen without moving the drawing
 

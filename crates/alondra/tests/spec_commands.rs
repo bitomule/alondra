@@ -590,6 +590,81 @@ fn only_the_suites_not_validated_run() {
     assert_eq!(reported(&root, "billing/contract", "suite"), "valid");
 }
 
+// spec: spec-cli/run-pending/stale-suite-runs
+#[test]
+fn a_suite_whose_entry_is_stale_runs_again() {
+    let root = repository(&suites_boundary(&[("unit", &["unit"])]));
+    inside(&root, &["run"]);
+    let before = std::fs::read_to_string(ledger_of(&root, "unit")).unwrap();
+    std::fs::remove_file(root.join("calls")).unwrap();
+    std::fs::write(root.join("crates/billing/src/lib.rs"), "pub fn refund() { todo!() }\n").unwrap();
+    assert_eq!(reported(&root, "billing/unit", "suite"), "stale");
+
+    let (code, out) = inside(&root, &["run"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(calls(&root), ["unit"]);
+    assert_eq!(out, "billing/unit: met\n");
+    assert_ne!(std::fs::read_to_string(ledger_of(&root, "unit")).unwrap(), before);
+    assert_eq!(reported(&root, "billing/unit", "suite"), "valid");
+}
+
+/// The bytes of every file of the checkout, and what git lists as changed or new.
+fn state_of(root: &Path) -> (Vec<(String, Vec<u8>)>, String) {
+    let listed = git(root, &["ls-files", "--cached", "--others"]);
+    (listed.lines().map(|path| (path.to_owned(), std::fs::read(root.join(path)).unwrap())).collect(), git(root, &["status", "--porcelain", "--untracked-files=all", "--ignored"]))
+}
+
+// spec: spec-cli/replay/writes-no-file
+#[test]
+fn measuring_what_a_change_re_opens_writes_no_file() {
+    let root = repository(&boundary(""));
+    assert_eq!(inside(&root, &["run", "billing"]).0, 0);
+    git(&root, &["init", "--quiet", "--initial-branch=main"]);
+    committed(&root, &[], "c0");
+    committed(&root, &[("crates/billing/src/lib.rs", "pub fn refund() { todo!() }\n".to_owned())], "c1");
+    committed(&root, &[("crates/billing/src/tax.rs", "pub fn tax() {}\n".to_owned())], "c2");
+    assert_eq!(reported(&root, "billing/unit", "suite"), "stale");
+    let before = state_of(&root);
+
+    for (words, code, printed) in [
+        (vec!["replay", "HEAD~2..HEAD"], 0, "Re-opened: "),
+        (vec!["replay", "--merge", "HEAD~1", "HEAD"], 0, "Covered by neither side's validations:"),
+        (vec!["validate", "--why"], 1, "why"),
+    ] {
+        let (ended, out) = inside(&root, &words);
+
+        assert_eq!(ended, code, "{words:?}: {out}");
+        assert!(out.contains(printed), "{words:?}: {out}");
+        assert_eq!(state_of(&root), before, "{words:?}");
+    }
+}
+
+// spec: spec-cli/migrate/writes-no-commit
+#[test]
+fn the_migration_leaves_its_changes_without_a_commit() {
+    for (validated, words) in [(true, vec!["migrate"]), (false, vec!["migrate", "--branch"])] {
+        let root = repository(&boundary(""));
+        if validated {
+            assert_eq!(inside(&root, &["run", "billing"]).0, 0);
+            for scenario in ["billing.refunds/full", "billing.refunds/alone"] {
+                assert!(record_in(&root, paths(&root), &judgment(scenario, RecordKind::Adequate), &mut vec![]).unwrap());
+            }
+        }
+        assert_eq!(inside(&root, &["validate"]).0, if validated { 0 } else { 1 });
+        git(&root, &["init", "--quiet", "--initial-branch=main"]);
+        committed(&root, &[], "c1");
+        let c1 = git(&root, &["rev-parse", "HEAD"]);
+
+        let (code, out) = inside(&root, &words);
+
+        assert_eq!(code, 0, "{words:?}: {out}");
+        assert_eq!(git(&root, &["symbolic-ref", "--short", "HEAD"]).trim(), "main", "{words:?}");
+        assert_eq!(git(&root, &["rev-parse", "main"]), c1, "{words:?}");
+        assert!(git(&root, &["status", "--porcelain"]).lines().any(|line| line == " M alondra.toml"), "{words:?}");
+    }
+}
+
 // spec: spec-cli/run-pending/each-suite-runs-its-own-command
 #[test]
 fn every_suite_not_validated_runs_its_own_command_one_after_another() {
@@ -1317,7 +1392,10 @@ fn changed_files_repository() -> (test_support::Directory, String) {
     committed(
         &root,
         &[
-            ("alondra.toml", format!("{PROBATA_SETTINGS}ignore = ['Cargo.lock']\n")),
+            ("alondra.toml", format!("{PROBATA_SETTINGS}ignore = ['Cargo.lock']\n\n[reference]\nenabled = true\n")),
+            ("specs/probata.toml", PROBATA_METHODS.replace("refund.txt\"]", "refund.txt\", \"fixtures/rates.json\"]")),
+            ("fixtures/rates.json", "{}\n".to_owned()),
+            ("docs/reference/billing.md", "# Billing\n".to_owned()),
             ("specs/billing/billing.toml", "exempt = [\"fixtures/order.json\"]\n".to_owned()),
             ("fixtures/order.json", "{}\n".to_owned()),
             ("Cargo.lock", "version = 3\n".to_owned()),
@@ -1373,11 +1451,25 @@ fn a_changed_file_no_spec_covers_is_left_to_validate() {
 #[test]
 fn a_changed_file_the_project_answers_for_is_not_listed() {
     let mark = concat!("// implem", "ents: billing\npub fn tax() {}\n");
-    let settings = format!("{PROBATA_SETTINGS}ignore = ['Cargo.lock', 'generated/**']\n");
-    let changes: [(&str, Option<&str>); 5] =
-        [("src/tax.rs", Some(mark)), ("fixtures/order.json", Some("[]\n")), ("Cargo.lock", Some("version = 4\n")), ("alondra.toml", Some(&settings)), ("tools/old.py", None)];
-    for (path, text) in changes {
-        let (root, base) = changed_files_repository();
+    let settings = format!("{PROBATA_SETTINGS}ignore = ['Cargo.lock', 'generated/**']\n\n[reference]\nenabled = true\n");
+    let rule = concat!("// implem", "ents: billing/refund-what-is-left\npub fn round() {}\n");
+    let tested = concat!("// sp", "ec: billing/refund-what-is-left\n#[test]\nfn full() {}\n");
+    let changes = [
+        ("src/tax.rs", Some(mark)),
+        ("src/round.rs", Some(rule)),
+        ("tests/full.rs", Some(tested)),
+        ("fixtures/rates.json", Some("[]\n")),
+        ("specs/billing/billing.toml", Some("exempt = [\"fixtures/order.json\", \"notes.txt\"]\n")),
+        ("specs/billing/adr/round-up.md", Some("+++\ntitle = \"Round up\"\ncomponent = \"billing\"\n+++\n\n## Context\n\nHalf cents.\n")),
+        ("docs/reference/billing.md", Some("# Billing, again\n")),
+        ("fixtures/order.json", Some("[]\n")),
+        ("Cargo.lock", Some("version = 4\n")),
+        ("alondra.toml", Some(&settings)),
+        ("tools/old.py", None),
+    ];
+    let (root, base) = changed_files_repository();
+    for (at, (path, text)) in changes.into_iter().enumerate() {
+        git(&root, &["switch", "--quiet", "-c", &format!("change-{at}"), &base]);
         match text {
             Some(text) => put(&root, path, text),
             None => std::fs::remove_file(root.join(path)).unwrap(),

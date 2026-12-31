@@ -140,6 +140,8 @@ final class SpecMapScreenTests: XCTestCase {
         assertSays(part, ["Code"])
         assertSays(try await node("scenario:billing/partial-refunds/part", SpecMapMac(spanish: true, illustrated: true), .spanish), ["Código"])
 
+        assertSays(try await blocks([.facts([MapFact(label: "Reference", value: "billing/refunds")])]), ["Reference, billing/refunds"])
+
         let table = [["item", "price"], ["Lamp", "30"], ["Chair", "12"], ["Table", "45"]]
         let step = try await blocks([.steps([MapLane(kind: .given, label: "Given", steps: [MapStep(text: "a paid order of", table: table)])])])
         assertSays(step, ["Given", "a paid order of", "item", "price", "Lamp", "30", "Chair", "12", "Table", "45"])

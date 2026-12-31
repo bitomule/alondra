@@ -107,7 +107,7 @@ Feature: In the apps changes for the agent are requested from any node and sent 
       | card                                   | button             | send                                  | drop                             |
       | a plan card                            | «Aprobar»          | «Enviarlos en vez de aprobar»         | «Aprobar y descartarlos»         |
       | a final delivery without pull requests | «Dar por hecha»    | «Enviarlos en vez de darla por hecha» | «Darla por hecha y descartarlos» |
-      | a final delivery with one pull request | «Squash and merge» | «Enviarlos en vez de hacer merge»     | «Hacer merge y descartarlos»     |
+      | a final delivery with one pull request | «Squash y merge»   | «Enviarlos en vez de hacer merge»     | «Hacer merge y descartarlos»     |
 
   @id:unconfirmed-request-goes-first
   Scenario Outline: A request the daemon has not confirmed is never left behind

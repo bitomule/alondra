@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use alondra_domain_model::CardKind;
 use alondra_view_model::{
     Action, Card, CommentKind, Facts, FieldKind, Form, Icon, Input, Item, Label, Link, LocalLink, Notice, Presentation, Row,
-    Section, Tone, Trailing, View,
+    Section, SectionStyle, Tone, Trailing, View,
 };
 use ratatui::{
     style::{Color, Modifier, Style, Stylize},
@@ -542,6 +542,55 @@ pub fn technical_split(text: &str) -> Option<(&str, &str)> {
     })
 }
 
+/// The Markdown of the parts of a section the reader draws as text: its facts, checks, rows and
+/// history.
+pub fn item_words(text: &mut String, item: &Item) {
+    match item {
+        Item::Facts(facts) => {
+            for fact in &facts.items {
+                let separator = if fact.label.ends_with('.') { " " } else { ": " };
+                text.push_str(&format!("\n\n{}{separator}{}", fact.label, fact.value));
+            }
+        }
+        Item::Checks(checks) => {
+            if let Some(summary) = &checks.summary {
+                text.push_str(&format!("\n\n{}", summary.text));
+            }
+            for check in &checks.items {
+                text.push_str(&format!("\n\n{} {}", check_state(check.state), check.name));
+            }
+        }
+        Item::Timeline(timeline) => {
+            for entry in &timeline.entries {
+                text.push_str(&format!("\n\n{} — {}", format_time(&entry.at, alondra_view_model::TimeFormat::Absolute), entry.title));
+                if let Some(body) = &entry.text {
+                    text.push_str(&format!("\n\n{body}"));
+                }
+            }
+        }
+        Item::Row(row) => {
+            text.push_str(&format!("\n\n- {}", row.title));
+            for child in &row.children {
+                text.push_str(&format!("\n  - {}", child.title));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What opening a folded section of the reader shows.
+pub fn folded_body(section: &Section, title: &str) -> String {
+    let mut text = String::new();
+    for item in &section.items {
+        match item {
+            Item::Markdown(markdown) if !markdown.text.is_empty() => text.push_str(&format!("\n\n{}", report_body(&markdown.text, title))),
+            Item::Notice(notice) => text.push_str(&format!("\n\n! {}", notice.text)),
+            item => item_words(&mut text, item),
+        }
+    }
+    text.trim_start().to_owned()
+}
+
 pub fn technical_heading() -> Line<'static> {
     Line::from(section_label(tr!("Technical detail", "Detalle técnico"), None))
 }
@@ -562,6 +611,10 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
     if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
         group_gap(out);
         markdown(out, why, width, art.as_deref_mut(), Some(TEXT));
+    }
+    if let Some(chosen) = &card.chosen {
+        group_gap(out);
+        markdown(out, chosen, width, art.as_deref_mut(), Some(TEXT));
     }
     if card.context.iter().any(|line| line.icon == Icon::Warning) || !card.blocked_by.is_empty() || !card.blocks.is_empty() {
         group_gap(out);
@@ -612,6 +665,7 @@ pub fn card_source(card: &Card) -> String {
     if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
         parts.push(why.clone());
     }
+    parts.extend(card.chosen.clone());
     parts.extend(card.meta.clone());
     parts.extend(card.context.iter().map(|line| line.text.clone()));
     parts.extend(card.body.as_ref().map(|body| body.text.clone()));
@@ -891,10 +945,13 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
     }
     for section in view.sections.iter().filter(|section| !section.items.is_empty()) {
         let folds = section.collapsed && section.title.is_some();
+        let boxed = section.style == Some(SectionStyle::Callout);
+        let width = if boxed { width.saturating_sub(2) } else { width };
+        if (section.title.is_some() || boxed) && !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        let start = lines.len();
         if let Some(title) = &section.title {
-            if !lines.is_empty() {
-                lines.push(Line::default());
-            }
             let mut line = vec![];
             if folds {
                 line.push(Span::styled(if open_folds { "▾ " } else { "▸ " }, Style::new().fg(DIM)));
@@ -1043,6 +1100,11 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                 Item::DecisionSheet(sheet) => lines.extend(super::md::render(&super::sheet::decision_blocks(sheet), width).lines),
                 Item::SpecMap(found) => folded = Some(found),
                 Item::Actions(_) | Item::Unknown => {}
+            }
+        }
+        if boxed {
+            for line in &mut lines[start..] {
+                line.spans.insert(0, Span::styled("▌ ", Style::new().fg(Color::Yellow)));
             }
         }
     }

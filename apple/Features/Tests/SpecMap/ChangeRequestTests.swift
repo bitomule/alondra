@@ -51,6 +51,17 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
+    // spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan
+    func testAChoiceAPointAndADetailOfAPlanWithSpecsAreAskedWithTheirWords() async throws {
+        try await both({ try SpecMapMac() }) { reader in
+            let written = ["Long means over 100 lines", "Shorten long code", "With one walk of the text."]
+            for words in written { await (try reader.ask(onPassage: words, "On \(words)")).finished() }
+            XCTAssertEqual(reader.mac.sent.map { $0.input.fields?["element"] }, written.map { .string("passage:" + $0) })
+            XCTAssertEqual(reader.mac.requests.map(\.text), written.map { "On \($0)" })
+            XCTAssertEqual(reader.mac.requests.map(\.title), written)
+        }
+    }
+
     func testTappingAPassageWithARequestCorrectsItInsteadOfAskingAgain() async throws {
         try await both({ try SpecMapMac(requests: SpecMapMac.three) }) { reader in
             await (try reader.ask(onPassage: SpecMapMac.passage, "Split it in three")).finished()
@@ -210,7 +221,7 @@ final class ChangeRequestTests: XCTestCase {
         let cards: [(SpecMapMac.View, SpecMapMac.Taking, String, [String], [String])] = [
             (.plan, .approve, "Aprobar", ["Enviarlos en vez de aprobar", "Aprobar y descartarlos"], ["send", "drop"]),
             (.delivery, .done, "Dar por hecha", ["Enviarlos en vez de darla por hecha", "Darla por hecha y descartarlos"], ["send", "drop"]),
-            (.delivery, .merge, "Squash and merge", ["Enviarlos en vez de hacer merge", "Hacer merge y descartarlos"], ["send", "drop_squash"]),
+            (.delivery, .merge, "Squash y merge", ["Enviarlos en vez de hacer merge", "Hacer merge y descartarlos"], ["send", "drop_squash"]),
         ]
         for (view, taking, button, choices, options) in cards {
             for (choice, option) in zip(choices, options) {

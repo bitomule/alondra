@@ -102,6 +102,53 @@ final class MacSpecMapScreenTests: XCTestCase {
         return said
     }
 
+    /// Presses the control labelled by `label`, as an assistive client does.
+    private func unfold(_ label: String, in view: NSView, line: UInt = #line) {
+        assistiveClient(reading: true)
+        defer { assistiveClient(reading: false) }
+        XCTAssertTrue(settle(view), "the window never stopped changing", line: line)
+        func find(_ element: AnyObject, _ depth: Int) -> AnyObject? {
+            let named: [String] = [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil].compactMap { $0 }
+            if named.contains(where: { $0.hasPrefix(label) }), element.accessibilityPerformPress?() == true { return element }
+            guard depth < 80 else { return nil }
+            for child in (element.accessibilityChildren?() ?? nil) ?? [] {
+                if let found = find(child as AnyObject, depth + 1) { return found }
+            }
+            return nil
+        }
+        XCTAssertNotNil(find(view, 0), "nothing to press is labelled «\(label)»", line: line)
+        XCTAssertTrue(settle(view), "the window never stopped changing", line: line)
+    }
+
+    // spec: card-reading/plan-detail/nothing-is-said-twice
+    // spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings
+    func testAnOpenedPlanFoldsItsDetailsAndSaysEachThingOnce() throws {
+        let store = try open(try Fixtures.document("card-plan-story-mac"), SpecMapMac())
+        let view = detail(store)
+        let folded = said(view)
+        assertSays(folded, ["Measure it", "How", "Limits"])
+        assertNeverSays(folded, ["With one walk of the text.", "Nothing else changes"])
+        unfold("How", in: view)
+        XCTAssertEqual(store.openSections, ["plan_detail_1"])
+        assertSays(said(view), ["How", "With one walk of the text.", "Limits"])
+        unfold("Limits", in: view)
+        let whole = said(view).joined(separator: "\n")
+        for said in ["Long code is shown shortened.", "Today it opens blank.", "Long means over 100 lines", "The card shows 30 lines",
+                     "Shorten long code", "Measure it", "With one walk of the text.", "Nothing else changes", "What I chose without asking you", "What will be done"] {
+            XCTAssertEqual(whole.lowercased().components(separatedBy: said.lowercased()).count - 1, 1, "«\(said)»: \(whole)")
+        }
+    }
+
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
+    func testAFoldedSpecsPartOpensWithItsRowsAndTheButtonToTheSpecs() throws {
+        let store = try open(try Fixtures.document("card-delivery-folded-mac"), SpecMapMac())
+        let view = detail(store)
+        assertNeverSays(said(view), ["billing.refunds", "See the specs"])
+        unfold("Specs · 26 validated", in: view)
+        XCTAssertEqual(store.openSections, ["specs"])
+        assertSays(said(view), ["Specs · 26 validated", "billing.partial", "billing.refunds", "See the specs"])
+    }
+
     /// Presses the first button with those words, as an assistive client does.
     private func press(_ words: String, in view: NSView, line: UInt = #line) throws {
         assistiveClient(reading: true)
@@ -150,8 +197,9 @@ final class MacSpecMapScreenTests: XCTestCase {
         for spanish in [false, true] {
             let text = said(detail(try card(SpecMapMac(spanish: spanish)), CGSize(width: 1200, height: 1400), spanish: spanish))
             assertSays(text, spanish
-                ? ["Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Point 1: refund part of an order", SpecMapMac.passage, "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva", "Ver las specs"]
-                : ["A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "Point 1: refund part of an order", SpecMapMac.passage, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new", "See the specs"])
+                ? ["Ver las specs", "Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Point 1: refund part of an order", SpecMapMac.passage, "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva"]
+                : ["See the specs", "A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "Point 1: refund part of an order", SpecMapMac.passage, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new"])
+            XCTAssertEqual(text.filter { $0 == (spanish ? "Ver las specs" : "See the specs") }.count, 1, "\(text)")
             assertNeverSays(text, ["billing", "Refund in full", "Receipts"])
         }
     }
@@ -248,6 +296,47 @@ final class MacSpecMapScreenTests: XCTestCase {
         XCTAssertEqual(said(view), drawn)
     }
 
+    // spec: spec-map-apps/diagrams/a-diagram-wider-than-the-screen-opens-drawn
+    func test_aGeneratedDiagramWiderThanItsSpaceOpensDrawnAndMovesInsideItsBlock() async throws {
+        let code = "flowchart LR\n" + (0..<24).map { "  n\($0)[\"Refund number \($0)\"] --> n\($0 + 1)[\"Refund number \($0 + 1)\"]" }.joined(separator: "\n")
+        await draw([code])
+        guard case .diagram(let layout, _) = await MermaidRenderCache.shared.rendering(.init(source: code, size: 14)) else { return XCTFail("it is not drawn") }
+        let view = try blocks([.diagram(MapDiagram(title: "Specs of “billing”", code: code, origin: "Generated from the specs", list: ["billing"]))])
+        assertSays(said(view), ["List", "Flowchart", "Specs of “billing”"])
+
+        func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
+        let drawing = try XCTUnwrap(scrolls(view).first { ($0.documentView?.frame.width ?? 0) > $0.contentView.bounds.width + 1 }, "nothing moves sideways")
+        let width = try XCTUnwrap(drawing.documentView).frame.width
+        XCTAssertGreaterThanOrEqual(width, 3 * drawing.contentView.bounds.width)
+        XCTAssertGreaterThanOrEqual(width / layout.size.width * 14, 10.99, "the size of its text")
+        XCTAssertTrue(view.bounds.contains(drawing.convert(drawing.bounds, to: view)), "it stays inside its block")
+
+        let rest = ["List", "Specs of “billing”"]
+        let before = try rest.map { try frame($0, in: view) }
+        let window = try XCTUnwrap(window)
+        XCTAssertTrue(window.frame.contains(before[0]), "the button is whole: \(before[0])")
+        drawing.contentView.scroll(to: CGPoint(x: width - drawing.contentView.bounds.width, y: 0))
+        drawing.reflectScrolledClipView(drawing.contentView)
+        XCTAssertTrue(settle(view))
+        XCTAssertGreaterThan(drawing.contentView.bounds.minX, 0)
+        XCTAssertEqual(try rest.map { try frame($0, in: view) }, before, "the rest of the node stays")
+    }
+
+    /// Where the first element that says exactly those words is on the screen.
+    private func frame(_ words: String, in view: NSView, line: UInt = #line) throws -> CGRect {
+        assistiveClient(reading: true)
+        defer { assistiveClient(reading: false) }
+        XCTAssertTrue(settle(view), line: line)
+        func find(_ element: AnyObject, _ depth: Int) -> CGRect? {
+            guard depth < 80 else { return nil }
+            let value: Any? = element.accessibilityValue?() ?? nil
+            if [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil, value as? String].contains(words) { return element.accessibilityFrame?() }
+            let children = (element.accessibilityChildren?() ?? nil) ?? []
+            return children.lazy.compactMap { find($0 as AnyObject, depth + 1) }.first
+        }
+        return try XCTUnwrap(find(view, 0), "nothing says «\(words)»", line: line)
+    }
+
     // spec: spec-map-apps/diagrams/a-diagram-that-cannot-be-drawn-opens-as-its-list
     func test_aGeneratedDiagramThatCannotBeDrawnOpensAsItsList() async throws {
         for (language, code, words) in SpecMapMac.undrawable {
@@ -278,6 +367,12 @@ final class MacSpecMapScreenTests: XCTestCase {
     private func blocks(_ blocks: [MapBlock], spanish: Bool = false) throws -> NSView {
         let store = try specs(SpecMapMac())
         return show(CGSize(width: 700, height: 700), spanish: spanish) { SpecNodeContent(store: store, node: MapNode(id: "spec:a", kind: .spec, title: "A", blocks: blocks)) { _ in } }
+    }
+
+    // spec: spec-map-apps/map/node-content
+    func test_aFactOfANodeReadsItsLabelAndItsValue() throws {
+        let text = said(try blocks([.facts([MapFact(label: "Reference", value: "billing/refunds")])]))
+        XCTAssertTrue(text.contains { $0.contains("Reference") && $0.contains("billing/refunds") }, "\(text)")
     }
 
     // spec: spec-map-apps/map/unknown-block
