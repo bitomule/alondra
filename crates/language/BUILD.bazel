@@ -1,0 +1,16 @@
+# implements: spec-help
+load("//tools/layers:crates.bzl", "foundation_crate")
+load("//bazel/rules:tree.bzl", "repo_tree")
+load("@crates//:defs.bzl", "all_crate_deps")
+
+foundation_crate(
+    name = "language",
+    srcs = ["src/lib.rs"],
+    crate_name = "alondra_language",
+    version = "0.1.0",
+    deps = all_crate_deps(normal = True),
+)
+
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+
+repo_tree()

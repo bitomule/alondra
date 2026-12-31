@@ -47,6 +47,12 @@ LINKER_STRIPS = [
 
 rust.toolchain(
     edition = "2024",
+    # The apps carry Rust of this repository (//crates/spec-help-apple).
+    # implements: spec-help
+    extra_target_triples = [
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+    ],
     extra_exec_rustc_flags = LINKER_STRIPS,
     extra_rustc_flags = LINKER_STRIPS,
     versions = ["1.98.0"],
@@ -67,6 +73,9 @@ crate.from_cargo(
         "//crates/view-model:Cargo.toml",
         "//crates/views:Cargo.toml",
         "//crates/foundation:Cargo.toml",
+        "//crates/language:Cargo.toml",
+        "//crates/spec-help:Cargo.toml",
+        "//crates/spec-help-apple:Cargo.toml",
         "//crates/spec-engine:Cargo.toml",
         "//crates/spec-cli:Cargo.toml",
         "//crates/domain:Cargo.toml",
@@ -101,6 +110,13 @@ crate.from_cargo(
         "//crates/alondra:Cargo.toml",
         "//crates/relay:Cargo.toml",
         "//tools/ci:Cargo.toml",
+    ],
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-unknown-linux-gnu",
     ],
 )
 
