@@ -170,6 +170,19 @@ class Workflows(unittest.TestCase):
                                  "--build_metadata=COMMIT_SHA=$GITHUB_SHA", TARGET])
         self.assertIn(f"python3 tools/ci/check_build.py {TARGET}", [step.get("run") for step in check["steps"]])
 
+    # spec: ci/linux-tests/main-fills-the-cache-with-the-linux-results
+    def test_main_runs_on_linux_the_tests_without_a_pass_and_uploads_their_results(self):
+        linux = jobs("warm-remote-cache.yml")["linux"]
+        self.assertEqual(linux["runs-on"].split("-")[0], "ubuntu")
+        [tests] = [step for step in linux["steps"] if "pending_tests.py" in step.get("run", "")]
+        options = shlex.split(tests["run"])
+        self.assertEqual(options[:3], ["python3", "tools/ci/pending_tests.py", "linux"])
+        self.assertIn("--config=warming", options)
+        self.assertNotIn("--noremote_upload_local_results", options)
+        self.assertIn("BUILDBUDDY_API_KEY_FILE", tests["env"])
+        for step in linux["steps"]:
+            self.assertNotRegex(step.get("run", ""), r"git push|spec run|refs/probata")
+
     # spec: ci/buildbuddy/main-reports
     def test_main_reports_every_build_and_test_and_waits_for_the_report(self):
         for name, job in jobs("warm-remote-cache.yml").items():
