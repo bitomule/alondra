@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:hf-weekly-2026-09-30",
   "client": "ios",
-  "version": "v73c94e45083712e2",
+  "version": "ve9d38593d93127e5",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
-    "version": "vdf605cd37542c318",
+    "version": "v09cd4b039ef2d2b2",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

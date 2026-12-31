@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "mac",
-  "version": "vfa44ceb4e99706cd",
+  "version": "v033d0dafd787ef61",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "va457b8eb0a5958d1",
+    "version": "v9058be76e2062a43",
     "summary": "3 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 4,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

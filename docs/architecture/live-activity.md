@@ -1,17 +1,21 @@
 <!-- implements: phone-push -->
 # The iPhone Live Activity
 
-Three counts, summed over every Mac of the account, on the Lock Screen and in the Dynamic Island
-while something waits or works: Inbox, Waiting and Working. Neither Apple nor the relay reads them
-here. The Inbox count of a Mac also sets the iPhone's icon badge, and that copy travels in the clear
-when the count drops ([push fields](push-fields.md)).
+Two counts, summed over every Mac of the account, on the Lock Screen and in the Dynamic Island
+while something waits or works: Inbox and Working. Neither Apple nor the relay reads them here.
+Inbox is every card listed in Waiting for You, the ones that are only read included, and it is the
+number of the app's icon and of its tab: the Mac and the open app count the same cards. The report
+still carries `waiting`, the tasks that wait, for the apps installed from before, which cannot open
+one without it. The Inbox count of a Mac also sets the iPhone's icon badge, and that copy travels in
+the clear when the count drops ([push fields](push-fields.md)).
 
 ## Who does what
 
 - **Each Mac** (`crates/daemon-server/src/activity_push.rs`) seals its counts for each phone in an
   envelope of kind `activity`, and posts it to `/v1/mac/activity` with three flags in the clear:
   `active`, `may_start` (the phone is outside its quiet hours) and `urgent` (the Inbox grew).
-  Changes settle for 5 s. While active, the state repeats every 15 min even if nothing changed.
+  Changes settle for 5 s, or for 1 s from the moment the Inbox grows: the notification of that card is
+  already on the phone. While active, the state repeats every 15 min even if nothing changed.
 - **The relay** (`crates/relay/src/activity.rs`) keeps the latest envelope of each Mac for each
   phone, unopened, and starts, updates, rotates and ends the Live Activity through APNs.
 - **The phone** registers its ActivityKit tokens at the relay once per pairing, under one

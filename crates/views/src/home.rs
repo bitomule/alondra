@@ -30,7 +30,7 @@ pub(super) fn build(key: &str, context: &RenderContext<'_>) -> Result<View, Buil
         Client::Ios => {
             let card_ids: Vec<String> = roots.iter().map(|item| public_id(item).to_owned()).collect();
             let card_waits = roots.iter().map(|item| waits_for(item).to_owned()).collect();
-            let count = roots.iter().filter(|item| asks(item)).count() as u32;
+            let count = roots.len() as u32;
             (
                 vec![Section {
                     id: "queue".into(),
@@ -137,7 +137,7 @@ pub(super) fn waits_for(item: &InboxItem) -> &'static str {
     }
 }
 /// Whether the card asks the user for something, by its type's contract: a card that is only
-/// read is listed apart and never counts on the app's icon.
+/// read is listed apart in the terminal.
 pub(super) fn asks(item: &InboxItem) -> bool {
     waits_for(item) != "read"
 }

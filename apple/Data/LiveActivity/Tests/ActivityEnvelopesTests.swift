@@ -41,7 +41,7 @@ private struct Fixture: Decodable {
     @Test func opensWhatTheDaemonSeals() throws {
         let fixture = try Fixture.load()
         let reports = ActivityEnvelopes.open([fixture.body.envelope], with: [try fixture.context()])
-        #expect(reports == [ActivityReport(macID: fixture.macID, macName: "Mac mini", counts: ActivityCounts(inbox: 3, waiting: 1, working: 2),
+        #expect(reports == [ActivityReport(macID: fixture.macID, macName: "Mac mini", counts: ActivityCounts(inbox: 3, working: 2),
                                            measuredAt: Date(timeIntervalSince1970: 1_790_000_000))])
     }
 
@@ -75,7 +75,7 @@ private struct Fixture: Decodable {
 
     @Test func theNewestWordOfEachMacWins() {
         let older = ActivityReport(macID: "mac", macName: nil, counts: .zero, measuredAt: Date(timeIntervalSince1970: 10))
-        let newer = ActivityReport(macID: "mac", macName: nil, counts: ActivityCounts(inbox: 1, waiting: 0, working: 0),
+        let newer = ActivityReport(macID: "mac", macName: nil, counts: ActivityCounts(inbox: 1, working: 0),
                                    measuredAt: Date(timeIntervalSince1970: 20))
         #expect(ActivityContentState(reports: [older]).merged(with: [newer]) == [newer])
         #expect(ActivityContentState(reports: [newer]).merged(with: [older]) == [newer])

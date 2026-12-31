@@ -1,3 +1,4 @@
+// implements: phone-push/live-activity-counts
 //! Keeps the phone's Live Activity up to date with this Mac's counts, the ones the status header
 //! shows: the cards in Waiting for You, and the tasks in the inbox, working and queued. Each phone gets them sealed
 //! with its own key, so neither the relay nor Apple reads this copy: the relay keeps the latest
@@ -32,6 +33,9 @@ use std::time::Duration;
 
 /// Changes come in bursts (an answer closes a task and its node): one report for all.
 const SETTLE: Duration = Duration::from_secs(5);
+/// A new card waits only this long: its notification is already on the phone, and the Live Activity
+/// under it must not go on showing the count from before.
+const GROWTH_SETTLE: Duration = Duration::from_secs(1);
 /// How long the Mac stays active once everything is back to zero, so the Live Activity does not
 /// leave and come back between one task ending and the next one starting.
 const GRACE: Duration = Duration::from_secs(15 * 60);
@@ -113,6 +117,8 @@ struct Schedule {
     active_until: Option<Instant>,
     /// The first change no phone was told of yet.
     changed: Option<Instant>,
+    /// The first of those changes in which the Inbox grew.
+    grew: Option<Instant>,
     dormant_until: Option<Instant>,
     phones: BTreeMap<String, Phone>,
 }
@@ -121,7 +127,7 @@ impl Schedule {
     /// The first report after a start tells every phone where things stand, even at zero: the
     /// relay may still hold a report from before the restart.
     fn new(counts: ActivityCounts, now: Instant) -> Self {
-        Schedule { counts, active_until: None, changed: Some(now), dormant_until: None, phones: BTreeMap::new() }
+        Schedule { counts, active_until: None, changed: Some(now), grew: None, dormant_until: None, phones: BTreeMap::new() }
     }
 
     fn observe(&mut self, counts: ActivityCounts, now: Instant) {
@@ -133,8 +139,17 @@ impl Schedule {
         } else if counts.any() {
             self.active_until = None;
         }
+        if counts.inbox > self.counts.inbox {
+            self.grew.get_or_insert(now);
+        }
         self.counts = counts;
         self.changed.get_or_insert(now);
+    }
+
+    /// When the changes no phone was told of go out.
+    fn settled_at(&self) -> Option<Instant> {
+        let grown = self.grew.map(|grew| grew + GROWTH_SETTLE);
+        self.changed.map(|changed| changed + SETTLE).into_iter().chain(grown).min()
     }
 
     fn active(&self, now: Instant) -> bool {
@@ -169,7 +184,7 @@ impl Schedule {
         let at = if let Some(retry) = phone.retry_at {
             retry
         } else if phone.told != Some(report) {
-            self.changed.map_or(now, |changed| changed + SETTLE)
+            self.settled_at().unwrap_or(now)
         } else if report.active {
             phone.told_at? + REPEAT
         } else {
@@ -201,8 +216,9 @@ impl Schedule {
                 urgent: report.counts.inbox > phone.told.map_or(0, |told| told.counts.inbox),
             })
             .collect();
-        if self.changed.is_some_and(|changed| changed + SETTLE <= now) {
+        if self.settled_at().is_some_and(|at| at <= now) {
             self.changed = None;
+            self.grew = None;
         }
         due
     }
@@ -379,18 +395,60 @@ mod tests {
         schedule
     }
 
+    // spec: phone-push/live-activity-counts/a-new-card-reaches-the-live-activity-with-its-notification
     #[test]
-    fn a_burst_of_changes_within_five_seconds_is_one_report() {
+    fn a_new_card_goes_out_one_second_after_it_arrives() {
         let start = Instant::now();
         let mut schedule = told(counts(0, 0, 1), start);
         let at = start + Duration::from_secs(60);
-        schedule.observe(counts(1, 0, 1), at);
-        schedule.observe(counts(1, 1, 1), at + Duration::from_secs(2));
-        schedule.observe(counts(2, 1, 2), at + Duration::from_secs(4));
+        schedule.observe(counts(1, 1, 1), at);
+        assert_eq!(schedule.next(at), Some(at + Duration::from_secs(1)));
+        assert!(tick(&mut schedule, at + Duration::from_millis(999), Sent::Accepted).is_empty());
+        let due = tick(&mut schedule, at + Duration::from_secs(1), Sent::Accepted);
+        assert_eq!(due, vec![Due { phone: "phone".into(), binding: "binding".into(), counts: counts(1, 1, 1), active: true, urgent: true }]);
+    }
+
+    // spec: phone-push/live-activity-counts/cards-that-arrive-together-go-as-one-report
+    #[test]
+    fn cards_that_arrive_within_a_second_go_as_one_report() {
+        let start = Instant::now();
+        let mut schedule = told(counts(0, 0, 1), start);
+        let at = start + Duration::from_secs(60);
+        for (inbox, after) in [(1, 0), (2, 400), (3, 900)] {
+            let now = at + Duration::from_millis(after);
+            schedule.observe(counts(inbox, 1, 1), now);
+            assert!(tick(&mut schedule, now, Sent::Accepted).is_empty(), "card {inbox}");
+        }
+        let due = tick(&mut schedule, at + Duration::from_secs(1), Sent::Accepted);
+        assert_eq!(due.iter().map(|due| due.counts.inbox).collect::<Vec<_>>(), vec![3]);
+        assert!(tick(&mut schedule, at + SETTLE, Sent::Accepted).is_empty(), "nothing is left of the burst");
+    }
+
+    #[test]
+    fn a_new_card_takes_along_the_changes_that_were_waiting() {
+        let start = Instant::now();
+        let mut schedule = told(counts(0, 0, 1), start);
+        let at = start + Duration::from_secs(60);
+        schedule.observe(counts(0, 0, 2), at);
+        schedule.observe(counts(1, 0, 2), at + Duration::from_secs(2));
+        assert_eq!(schedule.next(at + Duration::from_secs(2)), Some(at + Duration::from_secs(3)));
+        assert_eq!(tick(&mut schedule, at + Duration::from_secs(3), Sent::Accepted)[0].counts, counts(1, 0, 2));
+        assert!(tick(&mut schedule, at + SETTLE, Sent::Accepted).is_empty());
+    }
+
+    // spec: phone-push/live-activity-counts/a-change-that-adds-no-card-waits-5-seconds
+    #[test]
+    fn a_burst_of_changes_that_add_no_card_is_one_report_after_five_seconds() {
+        let start = Instant::now();
+        let mut schedule = told(counts(2, 0, 3), start);
+        let at = start + Duration::from_secs(60);
+        schedule.observe(counts(2, 0, 4), at);
+        schedule.observe(counts(2, 1, 4), at + Duration::from_secs(2));
+        schedule.observe(counts(1, 1, 5), at + Duration::from_secs(4));
         assert!(tick(&mut schedule, at + Duration::from_millis(4_999), Sent::Accepted).is_empty(), "the burst settles first");
         assert_eq!(schedule.next(at + Duration::from_secs(4)), Some(at + SETTLE), "from its first change, not its last");
         let due = tick(&mut schedule, at + SETTLE, Sent::Accepted);
-        assert_eq!(due, vec![Due { phone: "phone".into(), binding: "binding".into(), counts: counts(2, 1, 2), active: true, urgent: true }]);
+        assert_eq!(due, vec![Due { phone: "phone".into(), binding: "binding".into(), counts: counts(1, 1, 5), active: true, urgent: false }]);
         assert!(tick(&mut schedule, at + SETTLE + Duration::from_secs(1), Sent::Accepted).is_empty());
     }
 
@@ -596,8 +654,9 @@ mod tests {
         assert!(envelope.open(mac_signing.verifying_key(), &other, "mac-1", "phone-1", "mac-1", envelope.expires_at_ms).is_err(), "only that phone opens it");
     }
 
-    /// The Live Activity says what the header counts: the tasks in the inbox, working and queued, under the
-    /// keys the installed apps already read, and no count the header no longer has.
+    /// The report carries what the header counts, under the keys the installed apps already read: those
+    /// from before the Live Activity dropped its Waiting count open no report without `waiting`.
+    // spec: phone-push/live-activity-counts/an-app-from-before-this-change-still-reads-the-reports
     #[test]
     fn the_live_activity_carries_the_three_counts_of_the_header() {
         let counts = ActivityCounts { inbox: 5, needs_you: 2, working: 3, queued: 4 };

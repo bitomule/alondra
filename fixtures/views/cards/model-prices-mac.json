@@ -4,12 +4,12 @@
   "view": "model_prices",
   "key": "model_prices",
   "client": "mac",
-  "version": "vb6376c35667164ca",
+  "version": "v38e418ce0d20b37a",
   "cursor": "cursor-1",
   "title": "Models and prices",
   "summary": "Updated automatically",
   "status": {
-    "version": "v373eae28b1bd0fe8",
+    "version": "v1436268c54d02ddb",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -31,7 +31,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

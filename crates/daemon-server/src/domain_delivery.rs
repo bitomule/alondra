@@ -1136,7 +1136,7 @@ mod tests {
         assert_eq!(payload["aps"]["alert"]["body"], "Sí: se cifran en el cliente antes de subirlas a R2");
         assert_eq!(payload["aps"]["interruption-level"], "passive");
         assert_eq!(payload["aps"]["thread-id"], "a7efd99d", "the answer groups with its Request");
-        assert_eq!(payload["aps"]["badge"], 0, "the answer waits in the inbox to read, and a card only read never counts on the icon");
+        assert_eq!(payload["aps"]["badge"], 1, "the answer waits in the inbox to read and counts on the icon like any other card");
         let push = Push::open(&home).unwrap();
         deliver_from_runtime(&*domain, &home, &push, None, &client, user[0].clone(), Duration::ZERO).await.unwrap();
         assert!(domain.store().lock().unwrap().delivery_evidence_page(0).unwrap()

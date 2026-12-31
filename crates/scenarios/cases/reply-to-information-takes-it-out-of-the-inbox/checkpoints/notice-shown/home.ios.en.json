@@ -2,10 +2,6 @@
   "client": "ios",
   "cursor": "<cursor>",
   "data_epoch": "<data_epoch>",
-  "empty": {
-    "text": "Nothing is waiting for you",
-    "tone": "neutral"
-  },
   "first_cards": [
     {
       "client": "ios",
@@ -85,7 +81,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -192,7 +188,7 @@
         "read"
       ],
       "collapsed": false,
-      "count": 0,
+      "count": 1,
       "id": "queue",
       "items": [],
       "title": "Waiting for You"
@@ -215,7 +211,7 @@
     }
   },
   "status": {
-    "badge": 0,
+    "badge": 1,
     "counts": [
       {
         "id": "inbox",
