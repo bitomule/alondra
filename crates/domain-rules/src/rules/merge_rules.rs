@@ -403,7 +403,7 @@ pub(crate) fn observe_pr_state(domain: &mut DomainState, actor: &Actor, pr_id: &
     let number = p.number;
     let staged = domain.tasks.get(&task).is_some_and(Task::gated);
     let retargeted = p.base != *base && !domain.follows_the_merge_below(p, &p.base, base);
-            let (changed, base_moved) = (p.head != *sha, retargeted && staged);
+    let (changed, base_moved) = (p.head != *sha, retargeted && staged);
     let announced = branch_refresh_rules::observed(domain, pr_id, sha, *state);
     if (changed && !announced) || base_moved {
         domain.invalidate(&task);

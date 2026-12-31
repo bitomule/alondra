@@ -1788,11 +1788,16 @@ truth = ["sqlite:interactions", "sqlite:interaction_attachments", "sqlite:intera
 
 ```toml state-machine
 id = "M-CARDS-2"
-code = ["crates/domain-model/src/model.rs::Acceptance", "crates/domain-model/src/model.rs::MergeAuthorization", "crates/domain-model/src/model.rs::MergeAttemptState"]
+code = ["crates/domain-model/src/model.rs::Acceptance", "crates/domain-model/src/model.rs::MergeAuthorization", "crates/domain-model/src/model.rs::MergeAttemptState", "crates/domain-model/src/standing_acceptance.rs::AcceptanceState"]
 truth = ["sqlite:merge_authorizations", "sqlite:stack_readiness", "sqlite:delivery_feedback", "sqlite:delivery_targets", "sqlite:lifecycle_delivery", "sqlite:pr_decisions"]
+states = "crates/domain-model/src/standing_acceptance.rs::AcceptanceState"
+variants = ["Stands", "Returned", "Merged", "Ended"]
+terminals = ["Merged", "Ended"]
+initial = ["Stands"]
+transitions = ["Stands -> Returned", "Stands -> Merged", "Stands -> Ended", "Returned -> Stands", "Returned -> Merged", "Returned -> Ended"]
 ```
 
-- **Kind**: explicit, composite. **Defined in**: `Acceptance{valid}` (`crates/domain-model/src/model.rs::Acceptance`), `MergeAuthorization{valid, attempt}` with `MergeAttemptState{Unclaimed, Claimed, Uncertain, Confirmed, Failed}` (`crates/domain-model/src/model.rs::MergeAttemptState`), `Feedback{instruction}`, `stack_readiness`, lifecycle journal (`Presented`/`HandedBack`/`Accepted`).
+- **Kind**: explicit, composite. **Defined in**: `Acceptance{valid}` (`crates/domain-model/src/model.rs::Acceptance`), `MergeAuthorization{state, attempt}` with `AcceptanceState{Stands, Returned, Merged, Ended}` (`crates/domain-model/src/standing_acceptance.rs::AcceptanceState`) and `MergeAttemptState{Unclaimed, Claimed, Uncertain, Confirmed, Failed}` (`crates/domain-model/src/model.rs::MergeAttemptState`), `Feedback{instruction}`, `stack_readiness`, lifecycle journal (`Presented`/`HandedBack`/`Accepted`).
 - **Source of truth**: `interactions.payload`, `merge_authorizations`, `pull_requests.review`, `stack_readiness`.
 - **Transitions** (summary):
 
@@ -6202,9 +6207,9 @@ transitions = ["Unclaimed -> Claimed", "Claimed -> Confirmed", "Claimed -> Faile
 ```
 
 - **Kind**: explicit. **Defined in**: `crates/domain-model/src/model.rs::MergeAttemptState`: `MergeAttemptState {Unclaimed, Claimed, Uncertain, Confirmed,
-  Failed}` + `valid: bool` + `claimed_by: Option`. Transitions: `AuthorizeMerge`/`AcceptDelivery` (`crates/domain-rules/src/rules.rs::apply`),
+  Failed}` + `state: AcceptanceState` (M-CARDS-2) + `claimed_by: Option`. Transitions: `AuthorizeMerge`/`AcceptDelivery` (`crates/domain-rules/src/rules.rs::apply`),
   `ClaimMergeAuthorization` (`crates/domain-rules/src/rules.rs::apply`), `ObserveMergeAttempt` (`crates/domain-rules/src/rules.rs::apply`), `ObservePrState`
-  (Confirmed), `invalidate`/`invalidate_feedback` (`crates/domain-rules/src/rules/delivery_rules.rs::invalidate_feedback`, set `valid=false`).
+  (Confirmed), `invalidate`/`invalidate_feedback` (`crates/domain-rules/src/rules/delivery_rules.rs::invalidate_feedback`, which end the acceptance or leave it returned).
 - **Source of truth**: the authorizations table in `domain.db`. **Copies and derivatives**: `Merger.pressed` (memory).
 
 | From | Event [guard] | To |
