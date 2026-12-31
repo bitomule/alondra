@@ -288,6 +288,11 @@ impl Listed {
     }
 }
 
+/// Brings what the ledger of the remote holds to the clone at `root`.
+pub(crate) fn bring_ledger(root: &Path) -> Result<(), String> {
+    bring(root, ask_remote(root, LEDGER_FETCH_LIMIT)?, LEDGER_FETCH_LIMIT)
+}
+
 /// What the remote answered of its ledger.
 enum Asked {
     /// The clone has no remote to share a ledger with.
