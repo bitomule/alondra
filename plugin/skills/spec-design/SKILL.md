@@ -225,8 +225,8 @@ test mark is not proven, and a changed file that no mark covers holds back the d
    `summary` (below). For a draft of many files, write it in the `.scratch/` folder of your
    worktree and send each one with its `source`, never its text: Alondra reads it once, when you
    call, and that text is what the user approves, whatever you change later. A `source` may also
-   be the spec file itself. A change holds up to 256 files and 2 MB of text; one that no screen
-   can open even shortened is refused (`specs_too_large`): propose it in parts. `spec_view` and
+   be the spec file itself. A change holds up to 256 files and 2 MB of text; a map too large for one
+   screen opens in parts, so propose it whole. `spec_view` and
    `propose_amendment` take the same files. Alondra reads them with the spec engine over your
    worktree and refuses the call with every problem by file and line: fix them all and send the
    whole set again.

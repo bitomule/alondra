@@ -1,18 +1,46 @@
 use super::*;
 
-// spec: task-specs-screen/large-maps/too-large-is-refused
+// spec: task-specs-screen/large-maps/too-large-goes-on-in-parts
 #[tokio::test]
-async fn a_change_whose_map_cannot_fit_is_refused_when_it_is_proposed() {
-    for command in [proposing as fn(Vec<SpecFile>) -> Command, amending] {
-        let (fixture, _) = working(too_large()).await;
-        let before = fixture.domain.state().unwrap();
-        let refused = call(&fixture, command(vec![sourced(SPEC, DRAFT)])).unwrap_err();
-        assert_eq!(refused.code, "specs_too_large");
-        let size = refused.message.split_once("takes ").and_then(|(_, rest)| rest.split_once(" KB")).and_then(|(size, _)| size.parse::<usize>().ok());
-        assert!(size.is_some_and(|size| size > 700), "the size of the map: {}", refused.message);
-        assert!(refused.message.contains("limit is 700 KB") && refused.message.contains("in parts"), "{}", refused.message);
-        assert_eq!(fixture.domain.state().unwrap().revision, before.revision, "nothing is held and no card is raised");
-    }
+async fn a_change_whose_map_does_not_fit_even_shortened_is_proposed() {
+    let (fixture, _) = working(too_large()).await;
+    call(&fixture, proposing(vec![sourced(SPEC, DRAFT)])).unwrap();
+    approve(&fixture);
+    let written = task(&fixture).specs.due().iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect();
+    execute(&fixture, Actor::System, Command::RecordSpecsWritten { task_id: TASK.into(), written });
+    execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::RequestSpecChange { task_id: TASK.into(), reason: "Refunds give back 30 EUR".into() });
+    call(&fixture, amending(vec![sourced(SPEC, DRAFT)])).unwrap();
+    assert_eq!(task(&fixture).specs.amendments.len(), 1);
+}
+
+/// A move of 757 rules from another engine: 510 that only say another way how they are verified,
+/// 55 that are new and the rest unchanged.
+fn engine_change() -> Value {
+    let step = "a task with a pull request that waits for its checks, ".repeat(6);
+    let rules = (0..757).map(|n| {
+        let change = match n { 0..510 => "changed", 510..565 => "new", _ => "unchanged" };
+        let mut rule = json!({ "view": "rule", "ref": format!("billing/refunds/case-{n:04}"), "id": format!("case-{n:04}"),
+            "component": "billing", "title": format!("What the person sees when case {n} happens to the task"), "parent": "billing/refunds",
+            "rests_on": [], "background": [], "given": [{ "text": step }], "examples": null, "properties": { "when": step, "then": step, "verify": ["unit"] },
+            "change": change, "source": { "file": SPEC } });
+        if change == "changed" {
+            rule["was"] = json!({ "properties": { "given": step, "when": step, "then": step, "verify": ["bazel"] } });
+        }
+        rule
+    });
+    let subject = json!({ "view": "rule", "ref": "billing/refunds", "id": "refunds", "component": "billing", "title": "Refunds", "parent": null,
+        "rests_on": [], "background": [], "given": [], "examples": null, "properties": {}, "change": "unchanged", "source": { "file": SPEC } });
+    json!({ "schema": "probata.views/0", "components": [{ "id": "billing", "depends": [], "change": "changed" }],
+        "views": std::iter::once(subject).chain(rules).collect::<Vec<_>>(),
+        "against": { "counts": { "rules": { "new": 55, "changed": 510, "moved": 0, "renamed": 0, "removed": 0, "unchanged": 193 }, "decisions": { "new": 0, "changed": 0, "removed": 0 } } } })
+}
+
+// spec: task-specs-screen/large-maps/only-the-way-it-is-checked
+#[tokio::test]
+async fn a_move_of_the_specs_to_another_engine_is_proposed_whole() {
+    let (fixture, _) = working(engine_change()).await;
+    call(&fixture, proposing(vec![sourced(SPEC, DRAFT)])).unwrap();
+    assert!(task(&fixture).specs.draft.is_some());
 }
 
 // spec: task-specs-screen/edits-on-the-map/apply-refused-with-errors
