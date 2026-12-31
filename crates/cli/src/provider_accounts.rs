@@ -1,3 +1,4 @@
+// implements: antigravity-keys/key
 //! `alondra accounts`: provider accounts nodes may run on. The daemon keeps their configuration.
 //! Alondra never signs an account in: the user runs the provider's own command in Terminal, and
 //! `add` says which one. The user names an account, never a folder.
