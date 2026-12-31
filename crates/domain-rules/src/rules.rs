@@ -51,36 +51,11 @@ mod delivery_rules;
 mod card_rules;
 mod request_rules;
 mod task_rules;
+mod run_rules;
 
-pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, requested_changes::*, scheduled_launch::*, snooze::*, spec_edit_rules::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*, close_rules::*, transition::*, account_rules::*, merge_rules::*, delivery_rules::*, card_rules::*, request_rules::*, task_rules::*};
+pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, requested_changes::*, scheduled_launch::*, snooze::*, spec_edit_rules::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*, close_rules::*, transition::*, account_rules::*, merge_rules::*, delivery_rules::*, card_rules::*, request_rules::*, task_rules::*, run_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
-
-/// What the user chose on a start problem card that the domain does itself: cancel the task, or
-/// let it start without the cancelled task it waited for. "Try again" is the daemon's to do.
-pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card: &InteractionId, option: &str, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
-    let Some(i) = domain.interactions.get(card).filter(|i| i.system_card == Some(SystemCard::StartProblem) && i.author == Author::System) else { return Ok(()) };
-    let Scope::Task { task_id } = i.scope.clone() else { return Ok(()) };
-    let Ok(problem) = serde_json::from_str::<StartProblem>(&i.body) else { return Ok(()) };
-    if domain.tasks.get(&task_id).is_none_or(Task::over) {
-        return Ok(());
-    }
-    match (option, problem) {
-        (START_CANCEL, _) => domain.close_task(actor, &task_id, effects, lifecycles)?,
-        (START_RETRY, StartProblem::StageStartRefused { .. }) => retry_stage_handover(domain, &task_id),
-        (START_WITHOUT, StartProblem::DependencyCancelled { dependency }) => {
-            domain.invalidate(&task_id);
-            let t = domain.tasks.get_mut(&task_id).unwrap();
-            t.dependencies.remove(&dependency);
-            t.delivered_dependencies.remove(&dependency);
-            if t.stack.as_ref().is_some_and(|stack| stack.upstream_task == dependency) {
-                t.stack = None;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
 
 pub(crate) fn schedule_unchanged(domain: &DomainState, id: &ScheduleId, expected: Option<i64>) -> Result<()> {
     let Some(expected) = expected else {
@@ -287,46 +262,7 @@ pub(crate) fn apply(
                 domain.schedule.record_launch_handed(run_id, session_id.clone(), None, *finished_at)?;
             }
         }
-        Command::RaiseStartProblem { task_id, problem } => {
-            system(actor)?;
-            let task = domain.task(task_id)?;
-            if task.over() {
-                return fail("task_not_active", "A closed Task has nothing to start");
-            }
-            if domain.open_start_problem(task_id).is_some() {
-                return Ok(());
-            }
-            let title = task.title.clone();
-            let n = domain.interactions.keys().filter(|i| i.0.starts_with(&format!("{START_PROBLEM_PREFIX}{}-", task_id.0))).count() + 1;
-            let problem_id = InteractionId(format!("{START_PROBLEM_PREFIX}{}-{n}", task_id.0));
-            let dependency = match problem {
-                StartProblem::DependencyCancelled { dependency } => domain.tasks.get(dependency).map(|t| t.title.as_str()),
-                _ => None,
-            };
-            let card = CardSpec { system: Some(SystemCard::StartProblem), ..alondra_domain_model::start_problem::card(&title, problem, dependency, alondra_core::text::Lang::En) };
-            let options = alondra_domain_model::start_problem::options(problem, alondra_core::text::Lang::En);
-            let recipient = match problem {
-                StartProblem::PlanRefused { .. } => Recipient::Orchestrator,
-                _ => Recipient::User,
-            };
-            domain.insert_interaction(
-                actor,
-                &problem_id,
-                &Scope::Task { task_id: task_id.clone() },
-                &recipient,
-                &serde_json::to_string(problem).map_err(|e| DomainError::new("invalid_input", e.to_string()))?,
-                false,
-                &[],
-                InteractionPayload::Question { options, answer: None },
-                &card,
-                Source::Problem,
-            )?;
-            created.push(problem_id.0.clone());
-            effects.push(match recipient {
-                Recipient::Orchestrator => DomainEffect::NotifyOrchestrator { interaction_id: Some(problem_id), request_id: None },
-                _ => DomainEffect::NotifyUser { task_id: Some(task_id.clone()), interaction_id: problem_id },
-            });
-        }
+        Command::RaiseStartProblem { task_id, problem } => raise_start_problem(domain, actor, task_id, problem, effects, created)?,
         Command::RecordScheduleRunFailed {
             run_id,
             reason,
@@ -374,11 +310,7 @@ pub(crate) fn apply(
             system(actor)?;
             domain.schedule.interrupt_on_restart();
         }
-        Command::ReviewWaits => {
-            system(actor)?;
-            set_right_unseen_merged_reviews(domain, lifecycles)?;
-            review_all_merged_work(domain, effects, created, lifecycles)?;
-        }
+        Command::ReviewWaits => review_waits(domain, actor, effects, created, lifecycles)?,
         Command::BeginAccountLogin { account, attempt, started_at } => begin_account_login(domain, actor, account, attempt, *started_at)?,
         Command::CancelAccountLogin { account, attempt } => cancel_account_login(domain, actor, account, attempt)?,
         Command::RecordAccountLogin { login } => record_account_login(domain, actor, login)?,
@@ -405,70 +337,20 @@ pub(crate) fn apply(
         Command::CreateCardReply { request_id, interaction_id, body, auto_merge } => create_card_reply(domain, actor, request_id, interaction_id, body, auto_merge, effects, created, lifecycles)?,
         Command::CreateRequest { request_id, body, auto_merge, maintenance, message } => create_request(domain, actor, request_id, body, auto_merge, maintenance, message, effects, created)?,
         Command::CloseRequest { request_id, answer, withdrawn, title, headline, folded_into, covered_by, outcome } => close_request_command(domain, actor, request_id, answer, withdrawn, title, headline, folded_into, covered_by, outcome, effects, created)?,
-        Command::RegisterAgent { agent_id, name, at } => {
-            system(actor)?;
-            id(&agent_id.0)?;
-            nonempty(name)?;
-            if domain.agents.contains_key(agent_id) {
-                return fail("invalid_input", "Agent instance already exists");
-            };
-            domain.agents.insert(
-                agent_id.clone(),
-                Agent {
-                    id: agent_id.clone(),
-                    name: name.clone(),
-                    phase: NodePhase::ThroughSdk,
-                    since: *at,
-                },
-            );
-            created.push(agent_id.0.clone());
-        }
+        Command::RegisterAgent { agent_id, name, at } => register_agent(domain, actor, agent_id, name, at, created)?,
         Command::MoveNode { agent_id, event } => {
             system(actor)?;
             move_node(domain, agent_id, event, lifecycles)?;
         }
-        Command::RecordLastWords { agent_id, text } => {
-            system(actor)?;
-            if !domain.agents.contains_key(agent_id) {
-                return fail("not_found", "Agent missing");
-            }
-            domain.last_words.insert(agent_id.clone(), clip(text.trim(), LAST_WORDS_MAX));
-        }
-        Command::RecordTurnHolds { holds } => {
-            system(actor)?;
-            let changed: Vec<TaskId> = domain.tasks.values()
-                .filter(|task| task.turn_held != holds.get(&task.id).copied()).map(|task| task.id.clone()).collect();
-            for id in changed {
-                domain.tasks.get_mut(&id).unwrap().turn_held = holds.get(&id).copied();
-            }
-        }
-        Command::ReturnSlots { task_ids } => {
-            system(actor)?;
-            for id in task_ids {
-                if domain.at_a_pause(domain.task(id)?) {
-                    domain.tasks.get_mut(id).unwrap().slot_since = None;
-                }
-            }
-        }
+        Command::RecordLastWords { agent_id, text } => record_last_words(domain, actor, agent_id, text)?,
+        Command::RecordTurnHolds { holds } => record_turn_holds(domain, actor, holds)?,
+        Command::ReturnSlots { task_ids } => return_slots(domain, actor, task_ids)?,
         Command::RecordDiskRoom { short } => {
             system(actor)?;
             domain.disk_short = *short;
         }
-        Command::AdvanceOrchestratorGeneration { generation } => {
-            system(actor)?;
-            if *generation <= domain.orchestrator_generation || *generation > MAX_REVISION {
-                return fail("stale_generation", "Generation must advance monotonically");
-            };
-            domain.orchestrator_generation = *generation;
-        }
-        Command::BindOrchestratorSession { session_id } => {
-            system(actor)?;
-            if session_id.0.trim().is_empty() {
-                return fail("invalid_input", "The orchestrator's session id is empty");
-            }
-            domain.orchestrator_session = Some(session_id.clone());
-            domain.orchestrator_batch_base = Some(domain.revision + 1);
-        }
+        Command::AdvanceOrchestratorGeneration { generation } => advance_orchestrator_generation(domain, actor, generation)?,
+        Command::BindOrchestratorSession { session_id } => bind_orchestrator_session(domain, actor, session_id)?,
         Command::CreateTask {
             task_id,
             request_id,
@@ -495,36 +377,11 @@ pub(crate) fn apply(
         Command::SetRelations { task_id, delivered_dependencies, blocks } => set_relations(domain, actor, task_id, delivered_dependencies, blocks)?,
         Command::SetPriority { task_id, priority } => set_priority(domain, actor, task_id, priority)?,
         Command::PauseQueuedTask { task_id, at } => pause_queued_task(domain, actor, task_id, at)?,
-        Command::RecordHostStarted { task_id, incarnation } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.tasks.get_mut(task_id).unwrap().slot.host_started(*incarnation);
-        }
-        Command::RecordHostExited { task_id, incarnation } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.tasks.get_mut(task_id).unwrap().slot.host_exited(*incarnation);
-        }
-        Command::GrantSlot { task_id } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            if !domain.task(task_id)?.queued() {
-                return fail("unchanged", &format!("Task {} does not wait for a slot", task_id.0));
-            }
-            domain.tasks.get_mut(task_id).unwrap().slot_since = Some(domain.revision + 1);
-        }
+        Command::RecordHostStarted { task_id, incarnation } => record_host_started(domain, actor, task_id, incarnation)?,
+        Command::RecordHostExited { task_id, incarnation } => record_host_exited(domain, actor, task_id, incarnation)?,
+        Command::GrantSlot { task_id } => grant_slot(domain, actor, task_id)?,
         Command::StampQueued { task_ids, at } => stamp_queued(domain, actor, task_ids, at)?,
-        Command::ReconcileHosts { alive, unknown } => {
-            system(actor)?;
-            for id in alive.keys().chain(unknown) {
-                domain.task(id)?;
-            }
-            let ids: Vec<TaskId> = domain.tasks.values().filter(|t| t.slot.host().is_some() || alive.contains_key(&t.id))
-                .map(|t| t.id.clone()).collect();
-            for id in ids {
-                domain.tasks.get_mut(&id).unwrap().slot.reconcile(alive.get(&id).copied(), unknown.contains(&id));
-            }
-        }
+        Command::ReconcileHosts { alive, unknown } => reconcile_hosts(domain, actor, alive, unknown)?,
         Command::ImportQueueTimes { since } => import_queue_times(domain, actor, since)?,
         Command::ResumeQueuedTask { task_id } => resume_queued_task(domain, actor, task_id)?,
         Command::RecordVerdict { task_id, presentation_id, verdict } => record_verdict(domain, actor, task_id, presentation_id, verdict, effects)?,
@@ -731,124 +588,23 @@ pub(crate) fn apply(
         Command::DeclarePostMergeWork { task_id, reason, waits_for } => declare_post_merge_work(domain, actor, task_id, reason, waits_for, lifecycles)?,
         Command::RecordNodeEnd { task_id, end, agent_id } => record_node_end(domain, actor, task_id, end, agent_id, lifecycles)?,
         Command::ReleaseTask { task_id, reason, relaunch, cwd } => release_task(domain, actor, task_id, reason, relaunch, cwd, lifecycles)?,
-        Command::AdmitExecution { task_id, agent_id, conversation, instance, host, model, account, provider, leaves_limit } => {
-            system(actor)?;
-            not_held_for_plan_review(domain, task_id)?;
-            domain.not_ending(task_id)?;
-            domain.active(task_id)?;
-            if !domain.agents.contains_key(agent_id) {
-                return fail("not_found", "Agent missing");
-            }
-            if domain.task(task_id)?.agent_id.as_ref() != Some(agent_id) {
-                domain.not_continued(task_id)?;
-                used_by_other(domain, agent_id, task_id)?;
-                free(domain, agent_id, task_id)?;
-            }
-            let task=domain.task(task_id)?;
-            let previously_admitted=domain.lifecycle_journal.get(task_id).is_some_and(|records|records.iter().any(|record|matches!(record,LifecycleRecord::Admitted{execution:Some(_),..}|LifecycleRecord::ResourceAvailable)));
-            let target=alondra_core::accounts::AccountKey::new(*provider,account.clone().unwrap_or_else(alondra_core::accounts::AccountId::default_account));
-            let moved_here=target!=task.account_key() && task.selection.as_ref().and_then(|selection|selection.account.as_ref())==Some(&target) && task.pending_selection.is_none() && domain.lifecycle_of(task_id).is_ok_and(|lifecycle|lifecycle.execution().is_none());
-            if (previously_admitted || task.started) && domain.pending_reopening(task_id).is_none()
-                && target!=task.account_key() && domain.moving_to(task_id)!=Some(&target) && !moved_here{return fail("active_account_immutable","Choose an account and provider when creating a new node. This task keeps its original native session and account")}
-            if let Some(card) = leaves_limit {
-                let to = account.clone().unwrap_or_else(alondra_core::accounts::AccountId::default_account);
-                leave_limit(domain, task_id, card, *provider, &to, lifecycles)?;
-            }
-            let identity = ExecutionIdentity { conversation: conversation.clone(), instance: instance.clone(), host: host.clone() };
-            domain.admit_execution(task_id, agent_id, identity, lifecycles)?;
-            let task = domain.tasks.get_mut(task_id).expect("admitted above");
-            task.slot.execution_admitted();
-            if model.is_some() {
-                task.model = model.clone();
-            }
-            task.account = account.clone().filter(|account| !account.is_default());
-            task.provider = *provider;
-            if moved_here {
-                task.move_refused = None;
-            }
-            let generation = domain.lifecycle(lifecycles, task_id)?.generation();
-            record_run(domain, task_id, agent_id, generation, model.as_ref());
-            domain.await_tools(task_id, generation);
-        }
-        Command::RecordRuntimeFacts { task_id, generation, facts } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_runtime_facts(task_id, *generation, facts, effects, lifecycles)?;
-        }
-        Command::RecordTurnBoundary { task_id, generation, turn, failure, failed } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            nonempty(turn)?;
-            if let Some(code) = failed {
-                nonempty(code)?;
-            }
-            domain.record_turn_boundary(task_id, *generation, turn, failure.as_ref(), failed.as_deref(), effects, lifecycles)?;
-        }
-        Command::RecordNativeCut { task_id, generation, turn, cut, at } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            nonempty(turn)?;
-            domain.record_native_cut(task_id, *generation, turn, cut, *at, effects, lifecycles)?;
-        }
+        Command::AdmitExecution { task_id, agent_id, conversation, instance, host, model, account, provider, leaves_limit } => admit_execution(domain, actor, task_id, agent_id, conversation, instance, host, model, account, provider, leaves_limit, lifecycles)?,
+        Command::RecordRuntimeFacts { task_id, generation, facts } => record_runtime_facts(domain, actor, task_id, generation, facts, effects, lifecycles)?,
+        Command::RecordTurnBoundary { task_id, generation, turn, failure, failed } => record_turn_boundary(domain, actor, task_id, generation, turn, failure, failed, effects, lifecycles)?,
+        Command::RecordNativeCut { task_id, generation, turn, cut, at } => record_native_cut(domain, actor, task_id, generation, turn, cut, at, effects, lifecycles)?,
         Command::RetryNativeTurns { now } => {
             system(actor)?;
             domain.retry_due_native_turns(*now, lifecycles)?;
         }
-        Command::RecordClaudeHold { task_id, generation, failure } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.sdk_execution(task_id, *generation, lifecycles)?;
-            domain.hold_after_failure(task_id, failure, effects, lifecycles)?;
-        }
-        Command::RecordDroppedInput { task_id, generation, input, text } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            nonempty(input)?;
-            nonempty(text)?;
-            domain.record_dropped_input(task_id, *generation, input, text, lifecycles)?;
-        }
-        Command::RecoverStoppedTasks { release } => {
-            system(actor)?;
-            let hosted: Vec<TaskId> = domain.tasks.values().filter(|task| task.slot.host().is_some()).map(|task| task.id.clone()).collect();
-            for id in hosted {
-                domain.tasks.get_mut(&id).unwrap().slot.owner_lost();
-            }
-            domain.recover_stopped_tasks(release, lifecycles)?;
-        }
-        Command::RecordHostEnded { task_id, generation, resumes, ended_work, by_alondra, end } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_host_ended(task_id, *generation, *resumes, *by_alondra, ended_work, end.as_ref(), effects, lifecycles)?;
-            if *resumes { domain.await_tools(task_id, *generation); }
-        }
+        Command::RecordClaudeHold { task_id, generation, failure } => record_claude_hold(domain, actor, task_id, generation, failure, effects, lifecycles)?,
+        Command::RecordDroppedInput { task_id, generation, input, text } => record_dropped_input(domain, actor, task_id, generation, input, text, lifecycles)?,
+        Command::RecoverStoppedTasks { release } => recover_stopped_tasks(domain, actor, release, lifecycles)?,
+        Command::RecordHostEnded { task_id, generation, resumes, ended_work, by_alondra, end } => record_host_ended(domain, actor, task_id, generation, resumes, ended_work, by_alondra, end, effects, lifecycles)?,
         Command::DeferTaskMove { task_id, account } => defer_task_move(domain, actor, task_id, account, lifecycles)?,
-        Command::RecordFreshSession { task_id, cause } => {
-            system(actor)?;
-            domain.not_ending(task_id)?;
-            domain.active(task_id)?;
-            domain.may_start_anew(task_id)?;
-            let task = domain.tasks.get_mut(task_id).expect("checked above");
-            task.fresh_session = Some(cause.clone());
-            task.cancelled_new_session = None;
-            task.host_failures.starts_anew();
-        }
-        Command::RecordCancelledNewSession { task_id, conversation } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            let task = domain.tasks.get_mut(task_id).expect("checked above");
-            task.host_failures.new_session_cancelled();
-            task.cancelled_new_session = task.fresh_session.clone().map(|cause| alondra_domain_model::CancelledNewSession { conversation: conversation.clone(), cause });
-        }
-        Command::RecordHostReleased { task_id, generation } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_host_released(task_id, *generation, lifecycles)?;
-        }
-        Command::RecordCommandsStopped { task_id, at, commands } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_commands_stopped(task_id, *at, commands, lifecycles)?;
-        }
+        Command::RecordFreshSession { task_id, cause } => record_fresh_session(domain, actor, task_id, cause)?,
+        Command::RecordCancelledNewSession { task_id, conversation } => record_cancelled_new_session(domain, actor, task_id, conversation)?,
+        Command::RecordHostReleased { task_id, generation } => record_host_released(domain, actor, task_id, generation, lifecycles)?,
+        Command::RecordCommandsStopped { task_id, at, commands } => record_commands_stopped(domain, actor, task_id, at, commands, lifecycles)?,
         Command::RunCommands { task_id, interaction_id, commands } => {
             command_run_rules::run_commands(domain, actor, task_id, interaction_id, commands)?;
         }
@@ -870,38 +626,12 @@ pub(crate) fn apply(
         Command::EndGithubWait { task_id } => {
             github_wait_rules::end_wait(domain, actor, task_id, lifecycles)?;
         }
-        Command::RecordHostRetaken { task_id, generation, end } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_host_retaken(task_id, *generation, end.as_ref(), effects, lifecycles)?;
-            domain.await_tools(task_id, *generation);
-            domain.validator_retaken(task_id, *generation);
-        }
-        Command::RecordUnappliedEvidence { task_id, generation, evidence } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_unapplied_evidence(task_id, *generation, *evidence, effects, lifecycles)?;
-        }
-        Command::RecordHostState { task_id, generation, state, handed } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_host_state(task_id, *generation, state, handed.as_deref(), effects, lifecycles)?;
-        }
-        Command::RecordOwnerEnded { task_id, generation, .. } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_owner_ended(task_id, *generation, effects, lifecycles)?;
-        }
-        Command::RecordForceUnapplied { task_id, generation } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_force_unapplied(task_id, *generation, effects, lifecycles)?;
-        }
-        Command::RecordProviderIdle { task_id, generation } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_provider_idle(task_id, *generation, effects, lifecycles)?;
-        }
+        Command::RecordHostRetaken { task_id, generation, end } => record_host_retaken(domain, actor, task_id, generation, end, effects, lifecycles)?,
+        Command::RecordUnappliedEvidence { task_id, generation, evidence } => record_unapplied_evidence(domain, actor, task_id, generation, evidence, effects, lifecycles)?,
+        Command::RecordHostState { task_id, generation, state, handed } => record_host_state(domain, actor, task_id, generation, state, handed, effects, lifecycles)?,
+        Command::RecordOwnerEnded { task_id, generation, .. } => record_owner_ended(domain, actor, task_id, generation, effects, lifecycles)?,
+        Command::RecordForceUnapplied { task_id, generation } => record_force_unapplied(domain, actor, task_id, generation, effects, lifecycles)?,
+        Command::RecordProviderIdle { task_id, generation } => record_provider_idle(domain, actor, task_id, generation, effects, lifecycles)?,
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }
@@ -981,82 +711,22 @@ pub(crate) fn apply(
             record_delivered_validation(domain, actor, task_id, validation)?;
         }
         Command::AbortTaskSelection { task_id, selection, refused } => abort_task_selection(domain, actor, task_id, selection, refused)?,
-        Command::RecordDoubtfulHandoff { task_id, generation, input, text, resumes, .. } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            nonempty(input)?;
-            nonempty(text)?;
-            domain.record_doubtful_handoff(task_id, *generation, input, text, *resumes, effects, lifecycles)?;
-        }
-        Command::ReconcileRecoveryCards { task_id } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.reconcile_recovery_cards(task_id, lifecycles)?;
-        }
-        Command::RecordHostLost { task_id, reason, quiet, signed_out, node, cause, release } => {
-            system(actor)?;
-            if node.is_some() && domain.task(task_id)?.agent_id != *node {
-                return Err(DomainError::new("conflict", format!("Task {task_id} no longer runs on the node whose host was lost")));
-            }
-            domain.task(task_id)?;
-            nonempty(reason)?;
-            domain.record_host_lost(task_id, reason, *quiet, *signed_out, cause.as_ref(), release, effects, lifecycles)?;
-        }
-        Command::ResendUntakenInput { task_id, generation, input, text } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            nonempty(input)?;
-            nonempty(text)?;
-            domain.resend_untaken(task_id, *generation, input, text, lifecycles)?;
-        }
+        Command::RecordDoubtfulHandoff { task_id, generation, input, text, resumes, .. } => record_doubtful_handoff(domain, actor, task_id, generation, input, text, resumes, effects, lifecycles)?,
+        Command::ReconcileRecoveryCards { task_id } => reconcile_recovery_cards(domain, actor, task_id, lifecycles)?,
+        Command::RecordHostLost { task_id, reason, quiet, signed_out, node, cause, release } => record_host_lost(domain, actor, task_id, reason, quiet, signed_out, node, cause, release, effects, lifecycles)?,
+        Command::ResendUntakenInput { task_id, generation, input, text } => resend_untaken_input(domain, actor, task_id, generation, input, text, lifecycles)?,
         Command::ProbeClaudeAccess { provider, hold, account, pool } => probe_claude_access(domain, actor, provider, hold, account, pool, lifecycles)?,
-        Command::InterruptTurn { agent_id } => {
-            let (task, record) = domain.interrupt_guard(actor, agent_id)?;
-            domain.decide(lifecycles, &task, record)?;
-        }
-        Command::ForceStopTurn { agent_id } => {
-            let (task, record) = domain.force_stop_guard(actor, agent_id)?;
-            domain.decide(lifecycles, &task, record)?;
-        }
-        Command::RecordInterruptAccepted { task_id, generation, turn } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            nonempty(turn)?;
-            domain.record_interrupt_accepted(task_id, *generation, turn, lifecycles)?;
-        }
-        Command::SetModel { task_id, model } => {
-            let record = domain.control_guard(actor, task_id, ControlRecord::SetModel { model: model.clone() })?;
-            domain.decide(lifecycles, task_id, record)?;
-        }
-        Command::SetPermissionMode { task_id, mode } => {
-            let record = domain.control_guard(actor, task_id, ControlRecord::SetPermissionMode { mode: *mode })?;
-            domain.decide(lifecycles, task_id, record)?;
-        }
-        Command::ReadMcpStatus { task_id } => {
-            let record = domain.control_guard(actor, task_id, ControlRecord::ReadMcpStatus)?;
-            domain.decide(lifecycles, task_id, record)?;
-        }
-        Command::ReconnectMcp { task_id, server } => {
-            let record = domain.mcp_reconnect_guard(actor, task_id, server)?;
-            domain.decide(lifecycles, task_id, record)?;
-        }
-        Command::StartMcpSignIn { task_id, server } => {
-            let record = domain.mcp_sign_in_guard(actor, task_id, server)?;
-            domain.decide(lifecycles, task_id, record)?;
-        }
-        Command::ClearMcpSignIn { task_id, server } => {
-            let record = domain.mcp_sign_out_guard(actor, task_id, server)?;
-            domain.decide(lifecycles, task_id, record)?;
-        }
-        Command::RecordToolsStarted { task_id, generation } => {
-            system(actor)?;
-            domain.task(task_id)?;
-            domain.record_tools_started(task_id, *generation, lifecycles)?;
-        }
-        Command::RecordMcpServers { task_id, generation, servers } => {
-            record_mcp_servers(domain, actor, task_id, *generation, servers)?;
-            mcp_reported(domain, task_id, lifecycles)?;
-        }
+        Command::InterruptTurn { agent_id } => interrupt_turn(domain, actor, agent_id, lifecycles)?,
+        Command::ForceStopTurn { agent_id } => force_stop_turn(domain, actor, agent_id, lifecycles)?,
+        Command::RecordInterruptAccepted { task_id, generation, turn } => record_interrupt_accepted(domain, actor, task_id, generation, turn, lifecycles)?,
+        Command::SetModel { task_id, model } => set_model(domain, actor, task_id, model, lifecycles)?,
+        Command::SetPermissionMode { task_id, mode } => set_permission_mode(domain, actor, task_id, mode, lifecycles)?,
+        Command::ReadMcpStatus { task_id } => read_mcp_status(domain, actor, task_id, lifecycles)?,
+        Command::ReconnectMcp { task_id, server } => reconnect_mcp(domain, actor, task_id, server, lifecycles)?,
+        Command::StartMcpSignIn { task_id, server } => start_mcp_sign_in(domain, actor, task_id, server, lifecycles)?,
+        Command::ClearMcpSignIn { task_id, server } => clear_mcp_sign_in(domain, actor, task_id, server, lifecycles)?,
+        Command::RecordToolsStarted { task_id, generation } => record_tools_started(domain, actor, task_id, generation, lifecycles)?,
+        Command::RecordMcpServers { task_id, generation, servers } => record_mcp_servers_command(domain, actor, task_id, generation, servers, lifecycles)?,
         Command::WaitForMcp { task_id, server } => wait_for_mcp(domain, actor, task_id, server, effects, lifecycles)?,
         Command::RecordMcpSignIn { task_id, generation, server, sign_in } => {
             record_mcp_sign_in(domain, actor, task_id, *generation, server, sign_in)?;
@@ -1066,43 +736,8 @@ pub(crate) fn apply(
             system(actor)?;
             compact_ended_tasks(domain, task_ids)?;
         }
-        Command::TellNode { task_id, text, from_user, answers } => {
-            system(actor)?;
-            nonempty(text)?;
-            if *from_user && answers.is_none() && domain.is_scheduled_task(task_id) {
-                return scheduled_message(domain, task_id, text, effects, created, lifecycles);
-            }
-            let task = domain.task(task_id)?;
-            if task.state.terminal() || (*from_user && task.ending.is_some()) {
-                return fail("task_not_active", &format!("Task {task_id} has ended or is closing"));
-            }
-            if let Some(card) = answers {
-                node_answer(domain, task_id, card)?;
-            }
-            if (!*from_user || answers.is_some()) && domain.lifecycle(lifecycles, task_id)?.execution().is_some_and(|stamp| stamp.host().as_str() == alondra_domain::CLAUDE_BG_HOST) {
-                return fail("conflict", &format!("Task {task_id} has a node that does not run through the Agent SDK"));
-            }
-            let held = domain.held_cards(task_id, lifecycles)?;
-            // The user writing to a task whose host was lost is their «Try again», with what they wrote.
-            let lost = held.iter().find(|card| *from_user && answers.is_none() && domain.interactions.get(*card).is_some_and(retakes)).cloned();
-            let user_input = domain.next_input(task_id);
-            if let Some(card) = lost {
-                domain.settle_host_lost(&card, RETAKE, Some(text), lifecycles)?;
-            } else if *from_user && answers.is_none() && domain.try_start_again(task_id, Some(text), lifecycles)? {
-            } else {
-                let input = domain.next_input(task_id);
-                let record = LifecycleRecord::Told { input: input.clone(), text: Some(text.clone()), answers: answers.clone() };
-                domain.decide(lifecycles, task_id, record)?;
-            }
-            if *from_user && answers.is_none() {
-                awaits_answer_to_user(domain, task_id, user_input);
-            }
-            domain.retire_let_go(task_id, held, lifecycles)?;
-        }
-        Command::RecordDecisionRequest { task_id, generation, epoch, hold, tool, input, mcp_server, prompt } => {
-            record_decision_request(domain, actor, task_id, *generation, *epoch, *hold, tool.as_deref(), input,
-                mcp_server.as_ref(), prompt, effects, created, lifecycles)?;
-        }
+        Command::TellNode { task_id, text, from_user, answers } => tell_node(domain, actor, task_id, text, from_user, answers, effects, created, lifecycles)?,
+        Command::RecordDecisionRequest { task_id, generation, epoch, hold, tool, input, mcp_server, prompt } => record_decision_request_command(domain, actor, task_id, generation, epoch, hold, tool, input, mcp_server, prompt, effects, created, lifecycles)?,
         Command::RefuseDecisionRequest { task_id, generation, epoch, reason } => {
             refuse_decision_request(domain, actor, task_id, *generation, *epoch, reason, lifecycles)?;
         }
