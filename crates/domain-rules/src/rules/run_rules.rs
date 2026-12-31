@@ -106,7 +106,7 @@ pub(crate) fn record_last_words(domain: &mut DomainState, actor: &Actor, agent_i
     Ok(())
 }
 
-pub(crate) fn record_turn_holds(domain: &mut DomainState, actor: &Actor, holds: &BTreeMap<TaskId, alondra_domain_model::running_reason::TurnHold>) -> Result<()> {
+pub(crate) fn record_turn_holds(domain: &mut DomainState, actor: &Actor, holds: &BTreeMap<TaskId, alondra_domain_model::TurnHold>) -> Result<()> {
     system(actor)?;
     let changed: Vec<TaskId> = domain.tasks.values()
         .filter(|task| task.turn_held != holds.get(&task.id).copied()).map(|task| task.id.clone()).collect();
