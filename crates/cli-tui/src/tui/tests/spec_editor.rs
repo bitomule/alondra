@@ -344,7 +344,7 @@ fn a_problem_also_shows_in_a_toml_file_and_in_a_decision() {
             release(&mut app);
 
             assert_eq!(problems(&app), [(path.to_owned(), at + 1)], "{path}");
-            let message = app.spec.editor.as_ref().unwrap().problems[0].said();
+            let message = app.spec.editor.as_ref().unwrap().problems[0].said(lang);
             assert!(message.contains(names), "{path}: {message}");
             assert_eq!(cursor(&app).0, at as usize, "{path}: the cursor is on the line it wrote");
             let screen = rendered(&mut app, 200, 45);
