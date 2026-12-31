@@ -23,3 +23,8 @@ Feature: The card of a finished request says which request and how it ended
     Given a closed request whose tasks merged the pull requests #1290 and #1291 of "owner/alondra"
     When its card is shown in Spanish
     Then it has a link to each of the two pull requests
+
+  Scenario: A finished task is shown as done with its pull request
+    Given a closed request whose task "Guardar varias cuentas de Claude" finished with the pull request #1290 of "owner/alondra"
+    When its card is shown in Spanish
+    Then the line of that task reads "Hecha: Guardar varias cuentas de Claude · github.com/owner/alondra#1290"
