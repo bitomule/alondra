@@ -29,6 +29,7 @@ mod permission_card;
 mod provider_unavailable;
 pub mod pr_status;
 mod schedules;
+pub use schedules::REVIEW_ID;
 mod spec_sheet;
 mod sidebar;
 mod status;

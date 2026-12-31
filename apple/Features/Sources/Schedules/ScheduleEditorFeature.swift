@@ -22,7 +22,7 @@ public struct ScheduleEditorFeature: Sendable {
 
         public init(key: ViewKey) { screen = ScreenFeature.State(key: key) }
 
-        public var isNew: Bool { screen.key.rawValue.hasPrefix("schedule:new") }
+        public var isNew: Bool { screen.key.newScheduleForm(project: nil) != nil }
         public var title: String? { screen.document?.title }
         public var notices: [Notice] { screen.document?.notices ?? [] }
 
@@ -95,8 +95,9 @@ public struct ScheduleEditorFeature: Sendable {
                    case .null = state.value("start_at") {
                     state.values["start_at"] = .integer(Int64((now.timeIntervalSince1970 * 1000).rounded()))
                 }
-                guard id == "project", state.isNew, case .string(let project) = value else { return .none }
-                var reloading = ScreenFeature.State(key: .newSchedule(project: project.isEmpty ? nil : project))
+                guard id == "project", case .string(let project) = value,
+                      let key = state.screen.key.newScheduleForm(project: project.isEmpty ? nil : project) else { return .none }
+                var reloading = ScreenFeature.State(key: key)
                 reloading.document = state.screen.document
                 reloading.phase = state.screen.phase
                 state.screen = reloading

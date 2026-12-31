@@ -1054,7 +1054,7 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                     let values = form.fields.iter().map(|field| (field.id.clone(), field.value.clone())).collect();
                     for field in form.fields.iter().filter(|field| super::work::field_visible(field, &values)) {
                         let value = match (&field.kind, &field.value) {
-                            (FieldKind::Choice { items }, serde_json::Value::String(value)) => items.iter().find(|item| item.id == *value).map_or_else(|| value.clone(), |item| item.label.clone()),
+                            (FieldKind::Choice { items }, value) if items.iter().any(|item| super::work::chooses(value, &item.id)) => items.iter().filter(|item| super::work::chooses(value, &item.id)).map(|item| item.label.clone()).collect(),
                             (FieldKind::Toggle, serde_json::Value::Bool(on)) => if *on { tr!("On", "Activado") } else { tr!("Off", "Desactivado") }.into(),
                             (_, serde_json::Value::String(value)) => value.clone(),
                             (_, serde_json::Value::Null) => String::new(),

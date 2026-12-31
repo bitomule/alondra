@@ -298,7 +298,7 @@ public struct MacPresentationFeature: Sendable {
                       let key = state.selectedViewKey else { return .none }
                 let next: ViewKey
                 if key.hasPrefix("new_request") { next = .newRequest(project: project) }
-                else if key.hasPrefix("schedule:new") { next = .newSchedule(project: project) }
+                else if let form = ViewKey(rawValue: key).newScheduleForm(project: project) { next = form }
                 else { return .none }
                 guard next.rawValue != key else { return .none }
                 state.selectedViewKey = next.rawValue

@@ -304,10 +304,15 @@ impl LiveSnapshots {
     }
 }
 
+fn shows_launch_options(key: &str) -> bool {
+    key == "new_request" || key.starts_with("new_request?") || key.starts_with("schedule:")
+}
+
 /// Keys whose live data also comes from files or GitHub, which no fact announces.
 fn reads_unwatched_sources(key: &str) -> bool {
     ["machine", "new_request", "issue_picker", "mcp_servers", "model_prices", "programs"].iter()
         .any(|unwatched| key == *unwatched || key.strip_prefix(unwatched).is_some_and(|rest| rest.starts_with('?')))
+        || shows_launch_options(key)
 }
 
 /// The project a node was launched for, which a restart cannot lose: its task's request, or the
@@ -950,9 +955,7 @@ async fn gather_keyed(
     issue_data: Option<Value>,
 ) -> Keyed {
     client.view_observation.add(Metric::GatherKeyed, 1);
-    let wants_new = keys
-        .iter()
-        .any(|key| key.as_str() == "new_request" || key.starts_with("new_request?"));
+    let wants_new = keys.iter().any(|key| shows_launch_options(key));
     let wants_mcp = keys.iter().any(|key| key == alondra_view_model::mcp::SERVERS_KEY);
     let mut projects = Vec::new();
     if wants_mcp && !wants_new

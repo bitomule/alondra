@@ -4,6 +4,9 @@ use crate::{ClientCapabilities, LiveSnapshot, ProtocolRange, Service, View, Clie
 use alondra_domain_model::{ActivityCounts, DomainState, InboxItem, Interaction, QuestionOption, ReadIndex, ReadSnapshot, Task, TaskId, TaskReading};
 use sha2::{Digest, Sha256};
 
+/// The subject of the offer and the save of the review of repeated failures.
+pub const REVIEW_ID: &str = "repeated-failures";
+
 /// Everything a client sees, rendered from the committed domain and the live snapshot. Only the
 /// root knows which crate implements it: the screens are a leaf every other crate reaches through
 /// this trait, so editing a screen rebuilds that crate and the binaries alone.
