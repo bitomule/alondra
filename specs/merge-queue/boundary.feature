@@ -5,8 +5,9 @@ Feature: What the merge queue may reach
   up to date through the branch update those that clash with it, and runs the tests that update
   expired. It reads what a commit still owes through the spec reading and runs tests as "alondra
   spec run" does. It runs commands only in the task's own worktree and pushes only to that task's
-  branch; what a commit changes it reads with git in the project's repository, where it checks out
-  and writes no file. Results go to the ledger, which is outside every branch.
+  branch; what a commit changes, and what merging two commits would leave to validate, it reads with
+  git in the project's repository, where it checks out and writes no file. Results go to the ledger,
+  which is outside every branch.
 
   @id:runs-only-in-the-task-worktree
   Scenario: A test the queue runs runs in the task's own worktree and no other branch is pushed

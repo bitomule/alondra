@@ -31,6 +31,7 @@ mod main_checkout;
 pub mod own_memory;
 pub mod plugins;
 mod probata_changes;
+mod probata_merge;
 mod probata_reading;
 pub mod rehearsal;
 #[cfg(target_os = "macos")]

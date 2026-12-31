@@ -569,6 +569,10 @@ impl SpecWorktrees for GitSpecWorktrees {
         crate::probata_changes::changes(root, commit, base)
     }
 
+    fn probata_merge(&self, root: &Path, ours: &str, theirs: &str) -> Result<Vec<String>, ProbataUnread> {
+        crate::probata_merge::left_by_merging(root, ours, theirs)
+    }
+
     fn probata_proposal(&self, root: &Path, changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
         crate::probata_reading::proposal(root, changes)
     }
