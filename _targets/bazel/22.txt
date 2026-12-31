@@ -1,0 +1,1 @@
+//crates/domain-model:lifecycle_construction_test d689a6771bce0a97645f5c56

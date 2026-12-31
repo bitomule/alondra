@@ -1,0 +1,4 @@
+//crates/alondra:cli_api_test ec8064c23c930c19f5925ee3
+//crates/provider-claude:provider_claude_test 1c438536902e8dea582f095f
+//crates/provider-codex:provider_codex_layer_test a4ab916389d11a74b7dc08fe
+//tools:state_inventory_test 360f1f63d97cff99adf25139
