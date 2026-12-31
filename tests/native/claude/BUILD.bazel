@@ -119,4 +119,19 @@ sh_test(
     timeout = "long",
 )
 
+# An added account's node reading its own saved output: which commands ask the user, and which
+# Keychain entry the sign-in is read from. The model and `security` are doubles.
+sh_test(
+    name = "account_permissions_test",
+    srcs = ["run.sh"],
+    args = [
+        "$(rootpath :account_permissions.py)",
+        "$(rootpath @claude_native_test//:archive)",
+    ],
+    data = ["account_permissions.py", "run.py", "@claude_native_test//:archive"],
+    tags = ["manual", "local", "no-remote", "requires-darwin", "requires-network"],
+    target_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+    timeout = "long",
+)
+
 repo_tree()
