@@ -118,6 +118,12 @@ class Configurations(unittest.TestCase):
                        "--experimental_build_event_upload_strategy=local"):
             self.assertEqual([other for other in report if other.partition("=")[0] == option.partition("=")[0]], [option])
 
+    # spec: ci/buildbuddy/no-build-waits-for-its-report-to-be-sent
+    def test_no_build_waits_for_its_report_and_a_clone_sends_none(self):
+        always = [option for command, option in rc_lines() if ":" not in command]
+        self.assertEqual([option for option in always if option.startswith("--bes_")], ["--bes_upload_mode=fully_async"])
+        self.assertIn(["common", "--bes_upload_mode=fully_async"], rc_lines())
+
     # spec: ci/buildbuddy/report-names-the-build
     def test_a_report_says_it_comes_from_ci_and_from_which_repository(self):
         metadata = [option.partition("=")[2] for option in configuration("report") if option.startswith("--build_metadata=")]

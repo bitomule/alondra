@@ -8,8 +8,13 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
   branch, so nothing is committed and the pull request is merged at that same head once "origin"
   holds the results. When the results do not reach "origin", Alondra shares them again without
   running the tests again, and after 6 tries the pull request goes back to the node. A test that
-  fails, runs out of time or cannot be run goes back to the node saying why. The time limit is the
-  one "specs/probata.toml" gives the runner of the test; the queue adds none of its own. The
+  fails or runs out of time goes back to the node at once, saying why. When a runner ends without a
+  result for its tests, as when Bazel is cut while it closes, nothing says that the code is wrong:
+  the acceptance stands and Alondra runs again what still lacks a result, up to 3 runs in all at the
+  same head, one right after the other, and only then sends the pull request back with the last
+  reason. A build that does not compile leaves no result either, so it goes back after the third
+  run. The runs are counted in memory: a restart of the daemon starts the count again. The time
+  limit is the one "specs/probata.toml" gives the runner of the test; the queue adds none of its own. The
   worktree stays while they run, and one released while the task waited is made again to run them;
   without a worktree the tests cannot be run. A judgment or a composition that expired goes back to the node after the tests ran, because someone
   has to judge it. Alondra runs the tests of one pull request at a time and never creates a task.
@@ -50,12 +55,40 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     And pull request 7 is not merged and "refunds" stays at "H"
     And the node is told that the tests of the runner "unit" ran out of their time limit after its branch was brought up to date with "main"
 
-  @id:unstartable-suite-goes-back
-  Scenario: An expired test whose runner cannot start goes back to the node
-    Given the program of the runner of "unit" does not exist in the task's worktree
+  Scenario: A run cut without a result is run again and the pull request merges
+    Given the runner of "unit" ends the first run at "H" with the error "Bazel reported its end but did not exit within 60s: cut, nothing recorded" and no result
+    And the test of "billing/refund-in-part [unit]" passes in the second run
     When Alondra looks at pull request 7 to merge it
-    Then pull request 7 is not merged
-    And the node is told that the tests of the runner "unit" could not be run, naming that program
+    Then the runner of "unit" ran the test twice at "H"
+    And pull request 7 is merged at "H" with the acceptance the user gave once
+    And the node got no message and the user got no card
+    And the daemon's log has one line that names pull request 7, "try 1 of 3" and that error
+
+  @id:unstartable-suite-goes-back
+  Scenario Outline: An expired test left without a result by 3 runs goes back to the node
+    Given <problem> in every run at "H"
+    When Alondra looks at pull request 7 to merge it
+    Then the tests were run 3 times at "H"
+    And pull request 7 is not merged and "refunds" stays at "H"
+    And the node is told once that the tests of the runner "unit" could not be run after 3 tries, with <reason>
+
+    Examples:
+      | problem                                                                                  | reason                                                         |
+      | the program of the runner of "unit" does not exist                                       | the name of that program                                       |
+      | the runner of "unit" ends with the error "Bazel reported its end but did not exit within 60s" | "Bazel reported its end but did not exit within 60s"      |
+
+  Scenario: A test that fails beside one left without a result goes back at once
+    Given the test of "billing/refund-in-part [unit]" fails at "H"
+    And the runner "slow" of another expired test ends the same run without a result
+    When Alondra looks at pull request 7 to merge it
+    Then the tests were run once at "H"
+    And the node is told that "billing/refund-in-part [unit]" failed and that the tests of the runner "slow" could not be run
+
+  Scenario: Tests the repository's Bazel runner stops at their time limit go back at once
+    Given the Bazel runner of the repository ends a run with the error "the tests ran more than 1800s after Bazel started (queue wait not counted): cut, nothing recorded"
+    When Alondra looks at pull request 7 to merge it
+    Then the tests were run once at "H"
+    And the node is told that they ran out of their time limit
 
   @id:released-worktree-is-made-again-to-run-them
   Scenario: A worktree released before its expired tests ran is made again to run them
