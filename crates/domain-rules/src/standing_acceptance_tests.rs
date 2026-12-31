@@ -154,6 +154,7 @@ fn what_the_user_or_the_base_changes_meanwhile_ends_the_acceptance() {
 }
 
 // spec: merge-queue/Acceptance/merge
+#[test]
 fn a_merged_acceptance_is_final() {
     for mut s in [accepted(), handed_back()] {
         must(&mut s, Actor::System, Command::ObservePrState {
