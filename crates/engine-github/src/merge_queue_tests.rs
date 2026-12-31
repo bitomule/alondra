@@ -65,6 +65,29 @@ struct Worktrees {
     unreadable: AtomicBool,
     /// The worktrees of a task that has several, each with the branch it has checked out.
     on_branches: Mutex<BTreeMap<PathBuf, String>>,
+    folder: Mutex<Folder>,
+}
+
+/// What git finds in the folder of a task while its accepted pull request is read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Folder {
+    #[default]
+    There,
+    /// Deleted right after its path was looked up.
+    Deleted,
+    /// Deleted once what the pull request changes was read there.
+    DeletedOnceRead,
+    /// Deleted, and the only one the task still holds is of another repository.
+    OfAnotherRepository,
+}
+
+impl Worktrees {
+    fn found(&self, root: &Path) -> Result<(), String> {
+        match *lock(&self.folder) {
+            Folder::Deleted | Folder::OfAnotherRepository if root != Path::new(MAIN_CHECKOUT) => Err(format!("cannot change to '{}': No such file or directory", root.display())),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn worktree_of(task: &str) -> PathBuf {
@@ -81,23 +104,33 @@ impl SpecWorktrees for Worktrees {
         (!released && !self.missing.load(Ordering::SeqCst)).then_some(path)
     }
     fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> { self.own(state, task).or_else(|| Some(MAIN_CHECKOUT.into())) }
+    fn origin(&self, root: &Path) -> Option<String> {
+        (*lock(&self.folder) == Folder::OfAnotherRepository && root != Path::new(MAIN_CHECKOUT)).then(|| "owner/another".into())
+    }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { lock(&self.on_branches).keys().cloned().collect() }
     fn checked_out_branch(&self, root: &Path) -> Option<String> { lock(&self.on_branches).get(root).cloned() }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn base(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn head_commit(&self, _: &Path) -> Result<String, String> { Err("this world does not say where a worktree is".into()) }
-    fn commit(&self, _: &Path, _: &str) -> Result<SpecSource, String> {
+    fn commit(&self, root: &Path, _: &str) -> Result<SpecSource, String> {
+        self.found(root)?;
         if self.unreadable.load(Ordering::SeqCst) {
             return Err("git does not have that commit".into());
         }
         Ok(Box::new(Project { probata: !self.other_engine.load(Ordering::SeqCst), settings: !self.without_settings.load(Ordering::SeqCst) }))
     }
     fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { unimplemented!() }
-    fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { Ok("b".repeat(40)) }
+    fn merge_base(&self, root: &Path, _: &str, _: &str) -> Result<String, String> { self.found(root).map(|()| "b".repeat(40)) }
     fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
     fn probata(&self, _: &Path, _: &str, _: Option<&str>) -> Result<std::sync::Arc<ProbataReading>, ProbataUnread> { Ok(Default::default()) }
-    fn fetched_tip(&self, _: &Path, _: &str) -> Result<String, String> { Ok(TIP.into()) }
-    fn probata_changes(&self, _: &Path, commit: &str, _: &str) -> Result<ProbataChanges, ProbataUnread> {
+    fn fetched_tip(&self, root: &Path, _: &str) -> Result<String, String> { self.found(root).map(|()| TIP.into()) }
+    fn probata_changes(&self, root: &Path, commit: &str, _: &str) -> Result<ProbataChanges, ProbataUnread> {
+        self.found(root).map_err(ProbataUnread::Failed)?;
+        let mut folder = lock(&self.folder);
+        if *folder == Folder::DeletedOnceRead {
+            *folder = Folder::Deleted;
+        }
+        drop(folder);
         let files = match commit {
             TIP if self.main_unreadable.load(Ordering::SeqCst) => return Err(ProbataUnread::Failed("git does not have that commit".into())),
             TIP => lock(&self.main).clone(),
@@ -111,7 +144,8 @@ impl SpecWorktrees for Worktrees {
             everything: files.iter().find(|file| *file == "specs/probata.toml").cloned(),
         })
     }
-    fn probata_merge(&self, _: &Path, ours: &str, theirs: &str) -> Result<Vec<String>, ProbataUnread> {
+    fn probata_merge(&self, root: &Path, ours: &str, theirs: &str) -> Result<Vec<String>, ProbataUnread> {
+        self.found(root).map_err(ProbataUnread::Failed)?;
         lock(&self.merge_readings).push((ours.to_owned(), theirs.to_owned()));
         lock(&self.merges).get(ours).cloned().unwrap_or(Some(vec![])).ok_or_else(|| ProbataUnread::Failed("git could not merge them".into()))
     }
@@ -175,6 +209,7 @@ fn task_of(worktree: &Path) -> String {
 }
 
 impl BranchRefresher for Git {
+    fn main_checkout_of(&self, _: &DomainState, _: &TaskId, _: &str) -> Option<PathBuf> { Some(MAIN_CHECKOUT.into()) }
     fn plan(&self, request: &RefreshRequest) -> Planned {
         lock(&self.events).push(format!("plan {} after {} merged", task_of(&request.worktree), lock(&self.github.merged).len()));
         let mut state = lock(&self.state);
@@ -219,7 +254,7 @@ impl BranchRefresher for Git {
     }
 
     fn remote_head(&self, worktree: &Path, _: &str) -> Result<Option<String>, String> {
-        Ok(lock(&self.state).publications.iter().rfind(|(request, _)| request.worktree == worktree).map(|(_, refresh)| refresh.new_head.clone()))
+        Ok(lock(&self.state).publications.iter().rfind(|(request, _)| request.worktree == worktree || worktree == Path::new(MAIN_CHECKOUT)).map(|(_, refresh)| refresh.new_head.clone()))
     }
 
     fn follow(&self, _: &Path, _: &str, _: &str) -> Result<(), ProbataUnread> { Ok(()) }
@@ -363,7 +398,7 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     let events: Events = Arc::default();
     let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate() });
     let suites = Arc::new(Suites::new(git.clone(), events.clone(), gate, hold));
-    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), merges: Mutex::default(), merge_readings: Mutex::default(), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default() });
+    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), merges: Mutex::default(), merge_readings: Mutex::default(), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default(), folder: Mutex::default() });
     domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
@@ -548,6 +583,8 @@ fn assert_only_told_to_clean_up(world: &World) {
     let told = told(&world.domain);
     assert!(told.len() == 1 && told[0].contains("is finished and is closing"), "{told:?}");
 }
+
+const CUT: &str = "failed (exit status: 1): Bazel reported its end but did not exit within 60s: cut, nothing recorded";
 
 const BILLING: &str = "crates/billing/src/lib.rs";
 const SHIPPING: &str = "crates/shipping/src/lib.rs";
@@ -1071,6 +1108,24 @@ async fn an_accepted_pull_request_that_does_not_clash_is_merged_at_the_head_the_
     assert_eq!(ends_of_worktrees(&world), [Some(WorktreeEnd::ReleasedWhileIdle)]);
     assert!(world.suites.requests().is_empty() && feedback(&world.domain).is_empty());
     assert_eq!(world.domain.state().unwrap().interactions.len(), cards, "the user got no card");
+}
+
+// spec: merge-queue/queue/an-accepted-pull-request-that-does-not-clash-with-what-main-gained-is-merged-at-the-head-the-node-pushed
+#[tokio::test]
+async fn what_it_and_main_change_is_read_although_the_folder_of_its_task_is_gone() {
+    for folder in [Folder::Deleted, Folder::DeletedOnceRead, Folder::OfAnotherRepository] {
+        let world = world(None, Duration::ZERO);
+        world.first(&[BILLING]);
+        world.main_changes(&[SHIPPING]);
+        world.update_to("t", UPDATED);
+        world.accept_first();
+        *lock(&world.worktrees.folder) = folder;
+
+        rounds(&world, &mut now(), ROUNDS).await;
+
+        assert_eq!(world.merged(), [(7, HEAD.to_owned())], "{folder:?}");
+        assert!(world.domain.state().unwrap().branch_refreshes.is_empty() && lock(&world.git.state).requests.is_empty(), "{folder:?}: no update was looked at");
+    }
 }
 
 const COMPOSITION: &str = "orders/checkout";
@@ -1673,15 +1728,24 @@ async fn an_expired_test_is_run_without_the_node_and_the_pull_request_is_merged_
 }
 
 async fn back_to_the_node(ran: Ran, after: Owed) -> (World, String) {
+    back_to_the_node_after(vec![ran], after).await
+}
+
+/// Each run leaves `after` owed; the pull request goes back once, after the last of them.
+async fn back_to_the_node_after(runs: Vec<Ran>, after: Owed) -> (World, String) {
+    let expected = runs.len();
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
     world.accept_first();
     world.update_to("t", UPDATED);
     world.git.owes("t", UPDATED, owes_test(UNIT));
-    world.suites.ends("t", ran, after);
+    for ran in runs {
+        world.suites.ends("t", ran, after.clone());
+    }
     let mut merger = now();
     until(&world, &mut merger, |world| !feedback(&world.domain).is_empty()).await;
     rounds(&world, &mut merger, 2).await;
+    assert_eq!(world.suites.requests(), vec![request_of("t", UPDATED); expected], "how often the tests ran");
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
     assert!(world.merged().is_empty());
@@ -1698,6 +1762,7 @@ async fn a_failed_test_goes_back_to_the_node_with_what_its_runner_said() {
 }
 
 // spec: merge-queue/expired-suites/timed-out-suite-goes-back
+// spec: merge-queue/expired-suites/tests-the-repository-s-bazel-runner-stops-at-their-time-limit-go-back-at-once
 #[tokio::test]
 async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
     let (_world, told) = back_to_the_node(not_passed("unit/tests", Unmet::TimedOut, "no answer within 1800s: stopped"), owes_test(UNIT)).await;
@@ -1706,9 +1771,48 @@ async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
 
 // spec: merge-queue/expired-suites/unstartable-suite-goes-back
 #[tokio::test]
-async fn a_test_whose_runner_cannot_start_goes_back_to_the_node_naming_the_program() {
-    let (_world, told) = back_to_the_node(not_passed("unit", Unmet::NotRun, "cannot run extensions/unit: No such file"), owes_test(UNIT)).await;
-    assert!(told.contains("tests of the runner unit could not be run") && told.contains("extensions/unit"), "{told}");
+async fn a_test_without_a_result_in_three_runs_goes_back_to_the_node_with_the_last_reason() {
+    for reason in ["cannot run extensions/unit: No such file", CUT] {
+        let runs = vec![not_passed("unit", Unmet::NotRun, "an earlier reason"), Ran::Unavailable("another reason".into()), not_passed("unit", Unmet::NotRun, reason)];
+        let (_world, told) = back_to_the_node_after(runs, owes_test(UNIT)).await;
+        assert!(told.contains("tests of the runner unit could not be run after 3 tries") && told.contains(reason) && !told.contains("earlier reason"), "{told}");
+    }
+}
+
+// spec: merge-queue/expired-suites/a-run-cut-without-a-result-is-run-again-and-the-pull-request-merges
+#[test]
+fn a_run_cut_without_a_result_runs_again_and_the_accepted_merge_goes_on() {
+    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let world = world(None, Duration::ZERO);
+        world.first(&[BILLING]);
+        world.accept_first();
+        world.update_to("t", UPDATED);
+        world.git.owes("t", UPDATED, owes_test(UNIT));
+        world.suites.ends("t", not_passed("unit", Unmet::NotRun, CUT), owes_test(UNIT));
+        world.suites.ends("t", passed(), Owed::default());
+        let cards = world.domain.state().unwrap().interactions.len();
+        let log = alondra_foundation::log::record_run();
+        let mut merger = now();
+
+        until(&world, &mut merger, |world| !world.merged().is_empty()).await;
+
+        assert_eq!(world.suites.requests(), [request_of("t", UPDATED), request_of("t", UPDATED)]);
+        assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+        assert!(feedback(&world.domain).is_empty() && accepted(&world.domain));
+        assert_only_told_to_clean_up(&world);
+        assert_eq!(world.domain.state().unwrap().interactions.len(), cards, "the user got no card");
+        let said: Vec<String> = log.lines().into_iter().filter(|line| line.contains("try 1 of 3")).collect();
+        assert!(said.len() == 1 && said[0].contains(" pr left no result") && said[0].contains(CUT), "{said:?}");
+    });
+}
+
+// spec: merge-queue/expired-suites/a-test-that-fails-beside-one-left-without-a-result-goes-back-at-once
+#[tokio::test]
+async fn a_failed_test_goes_back_at_once_although_another_was_left_without_a_result() {
+    let failed = FailedTest { check: UNIT.into(), why: Unmet::Failed, detail: "refunds::partial failed".into() };
+    let cut = FailedTest { check: "slow".into(), why: Unmet::NotRun, detail: CUT.into() };
+    let (_world, told) = back_to_the_node(Ran::Tested(vec![cut, failed]), owes_test(UNIT)).await;
+    assert!(told.contains("billing/refund-in-part [unit] failed") && told.contains("tests of the runner slow could not be run"), "{told}");
 }
 
 // spec: merge-queue/expired-suites/expired-judgment-goes-back
