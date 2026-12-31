@@ -36,7 +36,7 @@ fn secondary_limit() -> HttpAnswer {
 async fn a_branch_gh_does_not_name_within_the_limit_is_left_out() {
     let fixture = directory();
     let program = fixture.join("gh");
-    std::fs::write(&program, "#!/bin/sh\nprintf '%s' '{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}'\n").unwrap();
+    std::fs::write(&program, "#!/bin/sh\n/bin/sleep 1\nprintf '%s' '{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}'\n").unwrap();
     std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let gh = GhCli::at(program);
     assert_eq!(gh.branch_pr_within(&fixture, Duration::from_secs(600)).await, Some(("github.com".into(), "owner/site".into(), 6)));
@@ -49,7 +49,7 @@ async fn a_branch_gh_does_not_name_within_the_limit_is_left_out() {
 async fn a_gh_without_limits_answers_however_long_the_limit_a_call_asked_for_is_overrun() {
     let fixture = directory();
     let program = fixture.join("gh");
-    std::fs::write(&program, "#!/bin/sh\nprintf '%s' '{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}'\n").unwrap();
+    std::fs::write(&program, "#!/bin/sh\n/bin/sleep 1\nprintf '%s' '{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}'\n").unwrap();
     std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     assert_eq!(GhCli::at(program.clone()).branch_pr_within(&fixture, Duration::ZERO).await, None, "the default gh gives up at the limit");
     let unbounded = GhCli::at(program).without_limits();

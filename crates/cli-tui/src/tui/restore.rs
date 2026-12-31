@@ -72,6 +72,7 @@ fn system_temporary() -> std::io::Result<PathBuf> {
 }
 
 #[cfg(not(target_os = "macos"))]
+#[allow(clippy::disallowed_methods)]
 fn system_temporary() -> std::io::Result<PathBuf> {
     Ok(std::env::temp_dir())
 }

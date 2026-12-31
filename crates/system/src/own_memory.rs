@@ -40,7 +40,11 @@ pub fn read() -> io::Result<OwnMemory> {
     let charged = bytes("VmRSS:").saturating_add(bytes("VmSwap:"));
     // SAFETY: mallinfo2 only reads the allocator's own counters.
     let blocks = unsafe { libc::mallinfo2() };
-    Ok(OwnMemory { charged, peak: bytes("VmHWM:").max(charged), in_use: (blocks.uordblks + blocks.hblkhd) as u64 })
+    // The kernel updates `VmHWM` late, so a peak already seen is kept.
+    static PEAK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seen = bytes("VmHWM:").max(charged);
+    let peak = PEAK.fetch_max(seen, std::sync::atomic::Ordering::Relaxed).max(seen);
+    Ok(OwnMemory { charged, peak, in_use: (blocks.uordblks + blocks.hblkhd) as u64 })
 }
 
 #[cfg(test)]

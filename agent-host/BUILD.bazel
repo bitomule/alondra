@@ -85,6 +85,8 @@ js_run_binary(
 exports_files(["host-entitlements.plist"])
 js_test(
     name = "sea_test",
+    # It verifies the ad hoc signature and runs under sandbox-exec.
+    target_compatible_with = ["@platforms//os:macos"],
     env = {"TEST_EXECS": "own-sandbox"},
     timeout = "moderate",
     entry_point = "sea.test.mjs",

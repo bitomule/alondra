@@ -12,6 +12,7 @@ struct Stat {
     state: u8,
     parent: i32,
     group: i32,
+    flags: u64,
     cpu_ticks: u64,
     start_ticks: u64,
 }
@@ -36,6 +37,7 @@ fn parse_stat(text: &[u8]) -> Option<Stat> {
         state: *fields.first()?.as_bytes().first()?,
         parent: fields.get(1)?.parse().ok()?,
         group: fields.get(2)?.parse().ok()?,
+        flags: number(6)?,
         cpu_ticks: number(11)?.saturating_add(number(12)?),
         start_ticks: number(19)?,
     })
@@ -87,6 +89,16 @@ pub(crate) fn all_pids() -> io::Result<Vec<i32>> {
         }
     }
     Ok(pids)
+}
+
+/// `PF_FORKNOEXEC` of the kernel's `<linux/sched.h>`, which `libc` does not define.
+const PF_FORKNOEXEC: u64 = 0x40;
+
+/// Whether `pid` is a child this process is still starting: forked, with a copy of every descriptor
+/// this process had open, and not yet the program it was started for. Its `exec` closes the copies.
+pub fn starting(pid: i32) -> io::Result<bool> {
+    let me = i32::try_from(std::process::id()).map_err(|_| io::ErrorKind::InvalidData)?;
+    Ok(stat(pid)?.is_some_and(|stat| stat.parent == me && stat.flags & PF_FORKNOEXEC != 0))
 }
 
 /// The processes whose group is `group` right now, zombies included.

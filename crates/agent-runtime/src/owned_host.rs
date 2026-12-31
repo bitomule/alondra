@@ -958,8 +958,10 @@ pub fn end_holders(state_dir: &Path) -> io::Result<Retained> {
         end_group(group)?;
     }
     loop {
+        #[cfg(target_os = "macos")]
         let starting = starting_holders(&lock)?;
         return match claim(state_dir)? {
+            #[cfg(target_os = "macos")]
             Retained::Held if !starting.is_empty() => {
                 alondra_process_group::wait_started(&starting)?;
                 continue;
@@ -992,6 +994,7 @@ fn other_holders(lock: &fs::Metadata) -> io::Result<Vec<alondra_process_group::M
     Ok(settled)
 }
 /// The children this process is starting that carry a copy of the lock's descriptor.
+#[cfg(target_os = "macos")]
 fn starting_holders(lock: &fs::Metadata) -> io::Result<Vec<alondra_process_group::Member>> {
     let mut starting = Vec::new();
     for holder in live_holders(lock)? {

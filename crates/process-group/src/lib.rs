@@ -10,9 +10,10 @@ mod platform;
 #[path = "../../test_support.rs"]
 mod test_support;
 
-pub use platform::{Exits, cpu_time, executable, members, peer, process_footprint, stdout_file};
+pub use platform::{Exits, cpu_time, executable, members, peer, process_footprint, starting, stdout_file};
+/// Linux sends no notice of another process's `exec`, so only macOS can wait for one.
 #[cfg(target_os = "macos")]
-pub use platform::{starting, wait_started};
+pub use platform::wait_started;
 use platform::{all_pids, arguments, inspect, lineage, opens_file, parent_pid};
 use std::collections::BTreeSet;
 use std::ffi::c_int;
@@ -257,7 +258,7 @@ mod tests {
     /// A shell whose job, a `sleep` of a group of its own, has its PID read back.
     fn shell_with_job(script: &str) -> (Spawned, i32) {
         use std::io::BufRead;
-        let mut shell = Command::new("/bin/sh").args(["-c", script]).process_group(0).stdin(Stdio::null()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut shell = Command::new("/bin/bash").args(["-c", script]).process_group(0).stdin(Stdio::null()).stdout(Stdio::piped()).spawn().unwrap();
         let stdout = shell.stdout.take().unwrap();
         let shell = Spawned(shell);
         let mut line = String::new();

@@ -14,6 +14,27 @@ import { CODEX_VERSION } from './codex-session.js';
 import { parsePayload, PROTOCOL_VERSION } from './frame.js';
 import { ownerProof } from './ownership.js';
 
+// Prints `ready` once it has subscribed to the exit of every PID it was given, and ends when all have exited.
+const EXIT_WATCHER = `import os,select,sys
+pids=[int(p) for p in sys.argv[1:]]
+pending=set(pids)
+if hasattr(select,'kqueue'):
+    q=select.kqueue()
+    q.control([select.kevent(p,filter=select.KQ_FILTER_PROC,flags=select.KQ_EV_ADD|select.KQ_EV_ONESHOT,fflags=select.KQ_NOTE_EXIT) for p in pids],0,None)
+    print("ready",flush=True)
+    while pending:
+        for event in q.control(None,len(pending),None): pending.discard(event.ident)
+else:
+    watched={os.pidfd_open(p):p for p in pids}
+    q=select.poll()
+    for fd in watched: q.register(fd,select.POLLIN)
+    print("ready",flush=True)
+    while pending:
+        for fd,_ in q.poll():
+            q.unregister(fd)
+            pending.discard(watched[fd])
+`;
+
 // A command's deadline is generous: only the host's own inactivity timers are the subject here, and a
 // slow machine must never make the owner's commands late.
 const COMMAND_DEADLINE_MS = 3_600_000;
@@ -85,7 +106,7 @@ export async function failedAdoptedHost(t, artifactName = 'codex.cjs', { cleanup
   socket.destroy();
   const adopted = await own(2);
   // Subscribe before triggering exit; NOTE_EXIT detects zombies too and does not reap them.
-  const script = 'import select,sys; q=select.kqueue(); pids=[int(p) for p in sys.argv[1:]]; q.control([select.kevent(p,filter=select.KQ_FILTER_PROC,flags=select.KQ_EV_ADD|select.KQ_EV_ONESHOT,fflags=select.KQ_NOTE_EXIT) for p in pids],0,None); print("ready",flush=True); pending=set(pids)\nwhile pending:\n for event in q.control(None,len(pending),None): pending.discard(event.ident)';
+  const script = EXIT_WATCHER;
   watcher = spawn('/usr/bin/python3', ['-c', script, String(child.pid), String(descendant)], { stdio: ['ignore', 'pipe', 'inherit'] });
   watched = once(watcher, 'exit');
   const watching = createInterface({ input: watcher.stdout });
@@ -210,7 +231,7 @@ export async function stoppedAfterNativeDeath(t) {
   await readiness.close();
   native = JSON.parse(readFileSync(nativePid, 'utf8'));
   process.kill(child.pid, 'SIGSTOP');
-  const script = 'import select,sys; q=select.kqueue(); pid=int(sys.argv[1]); q.control([select.kevent(pid,filter=select.KQ_FILTER_PROC,flags=select.KQ_EV_ADD|select.KQ_EV_ONESHOT,fflags=select.KQ_NOTE_EXIT)],0,None); print("ready",flush=True); q.control(None,1,None)';
+  const script = EXIT_WATCHER;
   const watcher = spawn('/usr/bin/python3', ['-c', script, String(native)], { stdio: ['ignore', 'pipe', 'inherit'] });
   const watched = once(watcher, 'exit');
   const watching = createInterface({ input: watcher.stdout });

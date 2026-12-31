@@ -10,9 +10,7 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::rand::{SecureRandom, SystemRandom};
-use security_framework::passwords::{
-    delete_generic_password, get_generic_password, set_generic_password,
-};
+use keychain::{delete_generic_password, get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -29,6 +27,10 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 #[cfg(all(test, target_os = "macos"))]
 #[path = "account_native_smoke.rs"]
 mod native_smoke;
+
+#[cfg_attr(target_os = "macos", path = "account/keychain_macos.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "account/keychain_unsupported.rs")]
+mod keychain;
 
 #[derive(Debug)]
 struct SessionExpired;
@@ -345,7 +347,7 @@ fn respond(stream: &mut TcpStream, success: bool) {
 
 // Only errSecItemNotFound means the user has no saved login. In particular,
 // a locked Keychain or a denied ACL must never launch a replacement browser login.
-fn decode_stored(bytes: Result<Vec<u8>, security_framework::base::Error>) -> Result<Option<Session>> {
+fn decode_stored(bytes: Result<Vec<u8>, keychain::Error>) -> Result<Option<Session>> {
     let bytes = match bytes {
         Ok(bytes) => bytes,
         Err(error) if error.code() == -25300 => return Ok(None), // errSecItemNotFound
@@ -582,15 +584,7 @@ pub fn signed_in_as() -> Result<Option<String>> {
 /// Whether this Mac keeps an Alondra login. It reads only the Keychain item's attributes, so it
 /// never asks to unlock the item or talks to the account server.
 pub fn has_session() -> bool {
-    use security_framework::item::{ItemClass, ItemSearchOptions, Limit};
-    ItemSearchOptions::new()
-        .class(ItemClass::generic_password())
-        .service(KEYCHAIN_SERVICE)
-        .account(ISSUER)
-        .load_attributes(true)
-        .limit(Limit::Max(1))
-        .search()
-        .is_ok_and(|found| !found.is_empty())
+    keychain::has_generic_password(KEYCHAIN_SERVICE, ISSUER)
 }
 
 pub fn status() -> Result<()> {
@@ -756,9 +750,9 @@ mod persistent_session_tests {
 
     #[test]
     fn only_missing_keychain_item_allows_new_login() {
-        assert!(decode_stored(Err(security_framework::base::Error::from_code(-25300))).unwrap().is_none());
+        assert!(decode_stored(Err(keychain::Error::from_code(-25300))).unwrap().is_none());
         for code in [-25308, -25293, -128] { // interaction forbidden, authentication failed, cancelled
-            assert!(decode_stored(Err(security_framework::base::Error::from_code(code))).is_err());
+            assert!(decode_stored(Err(keychain::Error::from_code(code))).is_err());
         }
         assert!(decode_stored(Ok(b"corrupt".to_vec())).is_err());
         let mut wrong = session();

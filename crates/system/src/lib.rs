@@ -452,7 +452,7 @@ mod tests {
         assert_eq!(worktrees.worktree_of("0123abcd-session"), Some(made.clone()));
         assert_eq!(worktrees.origin("0123abcd-session"), Some(WorktreeOrigin::Made(made)));
         assert_eq!(worktrees.worktree_of("ffffffff-other"), None, "a session without a job has none");
-        assert!(registry.missing().iter().all(|port| !matches!(*port, "Accounts" | "Disk" | "MachineProbe" | "Plugins" | "Processes" | "ScheduleClock" | "SignInReturns" | "Worktrees")), "{:?}", registry.missing());
+        assert!(registry.missing().iter().all(|port| !matches!(*port, "Accounts" | "Disk" | "MachineProbe" | "Plugins" | "Processes" | "SignInReturns" | "Worktrees") && (*port != "ScheduleClock" || cfg!(not(target_os = "macos")))), "{:?}", registry.missing());
     }
 }
 
