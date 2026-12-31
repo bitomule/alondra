@@ -1984,7 +1984,7 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
     }
     if interaction.author == Author::System
         && matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
-        && let Some((label, description)) = alondra_domain_model::close_problem::merged_option_text(&option.id, lang)
+        && let Some((label, description)) = alondra_domain_model::close_problem::merged_option_text(&option.id, &option.label, lang)
     {
         return (label.into(), Some(description.into()));
     }

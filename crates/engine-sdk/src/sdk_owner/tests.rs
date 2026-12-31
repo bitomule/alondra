@@ -574,7 +574,7 @@ async fn a_closing_task_that_owes_nothing_ends_its_unowned_host_without_resuming
         targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the notes", &[], true),
     });
     slice.run(&user(), "accept", Command::AcceptDelivery { presentation_id: "final".into(), targets });
-    slice.run(&node, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&node, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     for notice in 0..3 {
         slice.run(&Actor::System, &format!("notice-{notice}"), Command::TellNode {
             task_id: TASK.into(), text: format!("[From Alondra · 03:5{notice}] Alondra could not close this session yet"),
@@ -620,7 +620,7 @@ async fn an_sdk_node_is_told_once_about_its_unsaved_worktree_and_its_confirmatio
     });
     slice.run(&user(), "accept", Command::AcceptDelivery { presentation_id: "final".into(), targets });
     slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
-    slice.run(&node, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&node, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     let told = || slice.domain.state().unwrap().lifecycle_journal[&TaskId::from(TASK)].iter()
         .filter(|record| matches!(record, LifecycleRecord::Told { text: Some(text), .. } if text.contains(dirty.to_str().unwrap()))).count();
     let timing = crate::task_closer::Timing::new(None);
@@ -632,7 +632,7 @@ async fn an_sdk_node_is_told_once_about_its_unsaved_worktree_and_its_confirmatio
     let failures = slice.domain.store.lock().unwrap().task_closing(&TASK.into()).unwrap().unwrap().failures;
     assert_eq!((failures, told()), (2, 1), "tried after each pause, told once");
     std::fs::remove_file(dirty.join("draft.txt")).unwrap();
-    slice.run(&node, "cleaned-again", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&node, "cleaned-again", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     crate::task_closer::pass(&*slice.domain, &NoClaudeSessions, &timing, now + retry + 1).await.unwrap();
     let state = slice.domain.state().unwrap();
     let task = &state.tasks[&TaskId::from(TASK)];
@@ -668,7 +668,7 @@ async fn a_task_that_closes_while_its_node_is_handed_an_input_closes_at_once() {
     }));
     slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
     handed.recv().unwrap();
-    slice.run(&node, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&node, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     crate::task_closer::pass(&*slice.domain, &NoClaudeSessions, &crate::task_closer::Timing::new(None), alondra_core::now_millis()).await.unwrap();
     let state = slice.domain.state().unwrap();
     let task = &state.tasks[&TaskId::from(TASK)];
@@ -3085,7 +3085,7 @@ async fn closing_a_done_task_ends_its_host_with_no_failure_of_its_owner() {
     let slice = Slice::new();
     let (agent, failures, processes) = owner_reading_when_its_host_ends(&slice);
     deliver_and_accept(&slice, &agent, vec![DeliveryTarget::Text { text: "The notes".into() }]);
-    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     close_pass(&slice).await;
     let task = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].clone();
     assert_eq!((task.state, task.wrap_up.node), (TaskState::Done, Some(NodeEnd::Closed)));
@@ -3116,7 +3116,7 @@ async fn closing_a_task_whose_pr_merged_ends_its_host_with_no_failure_of_its_own
     slice.run(&Actor::System, "merged", Command::ObservePrState {
         pr_id: "pr-notes".into(), head: "head-a".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head-a".into()),
     });
-    slice.run(&node, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&node, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     close_pass(&slice).await;
     let task = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].clone();
     assert_eq!((task.state, task.wrap_up.node), (TaskState::Done, Some(NodeEnd::Closed)));

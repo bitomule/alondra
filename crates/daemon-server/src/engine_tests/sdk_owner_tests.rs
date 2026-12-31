@@ -136,7 +136,7 @@ async fn an_sdk_node_asked_to_clean_up_is_closed_only_once_it_says_it_did() {
     crate::task_closer::pass(&*slice.domain, &NoClaudeSessions, &timing, alondra_core::now_millis()).await.unwrap();
     assert!(slice.domain.owns_sdk_host(&agent), "the host stays until the node says it cleaned up");
     assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].state, TaskState::Closing);
-    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     crate::task_closer::pass(&*slice.domain, &NoClaudeSessions, &timing, alondra_core::now_millis()).await.unwrap();
     let state = slice.domain.state().unwrap();
     let task = &state.tasks[&TaskId::from(TASK)];

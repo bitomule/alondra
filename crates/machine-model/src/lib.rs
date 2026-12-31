@@ -455,7 +455,7 @@ impl Machine {
             Action::StopsHost(index) => self.stop_host(&task(index)),
             Action::ConfirmsCleanup(index) => {
                 if let Some(agent) = self.agent(&task(index)) {
-                    let _ = self.run(Actor::Agent { agent_id: agent }, Command::ConfirmCleanup { task_id: task(index), discard: vec![] });
+                    let _ = self.run(Actor::Agent { agent_id: agent }, Command::ConfirmCleanup { task_id: task(index), discard: vec![], not_done: vec![] });
                 }
             }
             Action::FactsLate(index) => {

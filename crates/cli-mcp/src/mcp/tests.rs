@@ -176,6 +176,20 @@ fn the_node_has_cleanup_done_and_the_orchestrator_has_set_launch_plan_and_no_can
     assert_eq!(envelope["command"]["kind"], "confirm_cleanup");
 }
 
+// spec: task-close/undone-points/the-agent-names-the-undone-point-and-the-user-gets-one-card
+#[test]
+fn cleanup_done_carries_the_points_that_will_not_be_done() {
+    let undone = json!([{"item": "8", "reason": "It is scheduled for 15 January"}]);
+    let envelope = domain_envelope("cleanup_done", &json!({"task_id": "t-1", "not_done": undone}), "epoch", "one").unwrap();
+    assert_eq!(envelope["command"]["not_done"], undone);
+    for role in [Role::Node, Role::Orchestrator] {
+        let catalog = tools(role, "Ana");
+        let Some(tool) = catalog.as_array().unwrap().iter().find(|tool| tool["name"] == "cleanup_done").cloned() else { continue };
+        assert_eq!(tool["inputSchema"]["properties"]["not_done"]["items"]["required"], json!(["item", "reason"]));
+        assert!(tool["description"].as_str().unwrap().contains("never marked as done"));
+    }
+}
+
 #[test]
 fn the_node_declares_a_typed_task_wait_without_a_card() {
     let node = tools(Role::Node, "Ana");

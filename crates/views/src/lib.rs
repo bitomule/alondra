@@ -17,6 +17,7 @@ pub mod mcp_servers;
 pub mod model_prices;
 pub mod programs;
 mod failed_update;
+mod undone_points;
 mod merge_method;
 mod branch_update;
 pub mod metrics;

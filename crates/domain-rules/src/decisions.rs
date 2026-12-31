@@ -18,7 +18,7 @@ pub(crate) fn closing_denial(domain: &DomainState, task: &TaskId, hold: Hold) ->
     if domain.node_closing(t) {
         return Some(node_closing_notice());
     }
-    (hold == Hold::Plan && domain.in_cleanup(t)).then(plan_after_acceptance_notice)
+    (hold == Hold::Plan && domain.in_cleanup(t)).then(|| plan_after_acceptance_notice(&domain.checklist_owed(t)))
 }
 /// The SDK execution of `generation` asks for the decision its host persisted at `epoch`.
 #[allow(clippy::too_many_arguments)]

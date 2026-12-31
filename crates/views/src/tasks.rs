@@ -683,6 +683,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
     if let Some(value) = super::task_node::task_cost(given, context.live.task_estimates.get(&task.id.0), context.lang) {
         model_readings.push(Fact { kind: None, label: t!(context.lang, "Cost", "Coste").into(), value, tone: None, link: None });
     }
+    model_readings.extend(super::undone_points::fact(task, context));
     let readings = model_readings;
     if !readings.is_empty() {
         view.sections.push(common::section("readings", None, vec![Item::Facts(Facts { items: readings })]));
@@ -715,9 +716,10 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         row.trailing = Some(Trailing::Time { at: step.at.clone(), format: super::TimeFormat::Relative });
         view.sections.push(common::section("since", None, vec![Item::Row(row)]));
     }
-    let failed_updates = super::failed_update::notices(task, context);
-    if !failed_updates.is_empty() {
-        view.sections.push(common::section("now", None, failed_updates));
+    let mut notices = super::failed_update::notices(task, context);
+    notices.extend(super::undone_points::notices(task, context));
+    if !notices.is_empty() {
+        view.sections.push(common::section("now", None, notices));
     } else if let Some(now) = now_line(task, context) {
         view.sections.push(common::section("now", None, vec![Item::Row(now)]));
     }
