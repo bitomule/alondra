@@ -500,14 +500,61 @@ fn system_problem(system: alondra_domain_model::SystemCard, body: String) -> Dom
     state
 }
 
-fn names_each_once(state: &DomainState, names: &[String]) {
-    for lang in [Lang::En, Lang::Es] {
-        let view = render(state, &LiveSnapshot::default(), Client::Mac, lang, "card:i-1", "");
-        let shown = serde_json::to_string(&view).unwrap();
+/// Each opened card, in the three clients and both languages, after checking that it says every name
+/// once in the whole of it and never how many more there are.
+fn opened_naming_each_once(state: &DomainState, live: &LiveSnapshot, key: &str, names: &[String]) -> Vec<String> {
+    let mut opened = vec![];
+    for (client, lang) in [Client::Tui, Client::Ios, Client::Mac].into_iter().flat_map(|client| [(client, Lang::En), (client, Lang::Es)]) {
+        let shown = serde_json::to_string(&render(state, live, client, lang, key, "")).unwrap();
         for name in names {
-            assert_eq!(shown.matches(&format!("- {name}")).count(), 1, "{name} {lang:?}: {shown}");
+            assert_eq!(shown.matches(name.as_str()).count(), 1, "{name} {client:?} {lang:?}: {shown}");
         }
+        for rest in 1..=names.len() {
+            assert!(!shown.contains(&format!("{rest} more")) && !shown.contains(&format!("{rest} más")), "{client:?} {lang:?} counts the rest: {shown}");
+        }
+        opened.push(shown);
     }
+    opened
+}
+
+fn names_each_once(state: &DomainState, names: &[String]) {
+    for shown in opened_naming_each_once(state, &LiveSnapshot::default(), "card:i-1", names) {
+        assert!(names.iter().all(|name| shown.contains(&format!("- {name}"))), "a compact list: {shown}");
+    }
+}
+
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
+#[test]
+fn the_opened_card_of_a_pull_request_left_open_names_every_failed_check() {
+    use alondra_domain_model::{DeliveryTarget, SystemCard, open_pr_delivery::{OpenPrDelivery, PrReadiness}};
+    const PR: &str = "github.com/example/repo#12";
+    let names: Vec<String> = (1..=8).map(|n| format!("Failed check number {n}")).collect();
+    let mut state = golden_fixture();
+    let card = state.interactions.find_mut(|_, interaction| matches!(&interaction.payload, InteractionPayload::Delivery { targets, .. }
+        if targets.iter().any(|target| matches!(target, DeliveryTarget::PullRequest { pr_id, .. } if pr_id.0 == PR)))).expect("the delivery of PR #12");
+    card.author = Author::System;
+    card.system_card = Some(SystemCard::OpenPrDelivery);
+    card.body = OpenPrDelivery { title: "Validate the ignored parent folder".into(), repository: "example/repo".into(), number: 12,
+        readiness: PrReadiness::ChecksFailed { names: names.clone() }, result: Some("The fix is in.".into()) }.to_body();
+    let with_checks = |failed: &[String]| {
+        let mut live = golden_live();
+        let pr = live.pull_requests.iter_mut().find(|pr| pr.id == PR).unwrap();
+        pr.checks = failed.iter().map(|name| LiveCheck { name: name.clone(), state: CheckState::Fail })
+            .chain([LiveCheck { name: "Lint".into(), state: CheckState::Pass }]).collect();
+        live
+    };
+    for live in [LiveSnapshot::default(), with_checks(&names), with_checks(&names[..3]), with_checks(&[])] {
+        opened_naming_each_once(&state, &live, &format!("card:{PR}"), &names);
+    }
+}
+
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
+#[test]
+fn the_opened_card_of_a_batch_left_halfway_names_everything_it_handled() {
+    use alondra_domain_model::{SystemCard, orchestrator_batch::{BatchProblem, BatchStop}};
+    let names: Vec<String> = (1..=8).map(|n| format!("Handled card number {n}")).collect();
+    let problem = BatchProblem { stop: BatchStop::Interrupted, calls: vec!["create_task".into()], subjects: names.clone(), error: String::new() };
+    names_each_once(&system_problem(SystemCard::BatchProblem { run: "run".into() }, problem.to_body()), &names);
 }
 
 // spec: card-reading/whole-lists/the-opened-card-lists-every-name

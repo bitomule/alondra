@@ -104,8 +104,9 @@ impl OpenPrDelivery {
         (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX))
     }
 
-    /// The card's detail: what accepting does and what got done.
-    pub fn detail(&self, lang: Lang) -> String {
+    /// The card's detail: what accepting does and what got done. The checks in `already_named` are
+    /// listed elsewhere on the card, so the detail leaves them out.
+    pub fn detail(&self, lang: Lang, already_named: &[&str]) -> String {
         let mut text = tf!(lang,
             "Its task was closed while pull request {repository}#{number} was still open, so Alondra delivers it instead of leaving it open with nobody to answer for it.",
             "Su tarea se cerró con el pull request {repository}#{number} todavía abierto, así que Alondra te lo entrega en vez de dejarlo abierto sin nadie que responda por él.",
@@ -125,8 +126,10 @@ impl OpenPrDelivery {
         if let PrReadiness::ChecksFailed { names } | PrReadiness::ActionRequired { names } | PrReadiness::ChecksRunning { names } = &self.readiness
             && names.len() > NAMES_SHOWN
         {
-            text.push_str("\n\n**Checks:**\n");
-            text.extend(names.iter().map(|name| format!("\n- {name}")));
+            let left: String = names.iter().filter(|name| !already_named.contains(&name.as_str())).map(|name| format!("\n- {name}")).collect();
+            if !left.is_empty() {
+                text.push_str(&format!("\n\n**Checks:**\n{left}"));
+            }
         }
         if let Some(result) = self.result.as_deref().map(str::trim).filter(|result| !result.is_empty()) {
             text.push_str(t!(lang, "\n\n**What got done:**\n\n", "\n\n**Lo que se hizo:**\n\n"));
@@ -166,14 +169,14 @@ mod tests {
             readiness: PrReadiness::ChecksFailed { names: (0..9).map(|n| format!("check-{n}")).collect() }, result: Some("Done".into()) };
         let running = OpenPrDelivery { readiness: PrReadiness::ChecksRunning { names: vec!["e2e".into()] }, ..card.clone() };
         for lang in [Lang::En, Lang::Es] {
-            assert!(running.text(lang).1.contains("e2e") && running.detail(lang).contains("Done"));
+            assert!(running.text(lang).1.contains("e2e") && running.detail(lang, &[]).contains("Done"));
         }
         assert_eq!(OpenPrDelivery::from_body(&card.to_body()), Some(card.clone()));
         for lang in [Lang::En, Lang::Es] {
             let (need, why) = card.text(lang);
             assert!(need.chars().count() <= CardSpec::NEED_MAX && why.chars().count() <= CardSpec::WHY_MAX);
             assert!(why.contains('9'), "{why}");
-            let detail = card.detail(lang);
+            let detail = card.detail(lang, &[]);
             assert!(detail.contains("Done") && (0..9).all(|n| detail.contains(&format!("- check-{n}"))), "{detail}");
         }
     }

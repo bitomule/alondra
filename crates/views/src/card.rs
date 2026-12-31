@@ -2898,7 +2898,7 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         && matches!(interaction.system_card, Some(SystemCard::OpenPrDelivery))
         && let Some(card) = alondra_domain_model::open_pr_delivery::OpenPrDelivery::from_body(&interaction.body)
     {
-        out.push(markdown(card.detail(lang)));
+        out.push(markdown(card.detail(lang, &[])));
         return out;
     }
     if let Some(content) = start_problem_card(interaction, domain, lang).and_then(|card| card.content) {
@@ -3147,8 +3147,10 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     let content = shown.as_deref().filter(|content| content.kind != DomainContent::Diff);
     let open_pr = (interaction.author == Author::System && matches!(interaction.system_card, Some(SystemCard::OpenPrDelivery)))
         .then(|| alondra_domain_model::open_pr_delivery::OpenPrDelivery::from_body(&interaction.body)).flatten();
+    let failing = checks.filter(|checks| checks.items.iter().any(|check| check.state != CheckState::Pass));
+    let named: Vec<&str> = failing.iter().flat_map(|checks| &checks.items).map(|check| check.name.as_str()).collect();
     let report = match open_pr {
-        Some(card) => Some(card.detail(lang)),
+        Some(card) => Some(card.detail(lang, &named)),
         None => content.map(|content| without_pr_link(&content.body, pr)),
     }.filter(|text| !text.is_empty());
     let live = live_pr(pr, context);
@@ -3156,7 +3158,7 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     let images = live.map(|detail| detail.images.as_slice()).unwrap_or_default();
     let report = report.map(|report| super::pr_images::show_in(&report, body, images, lang));
     let mut sections: Vec<super::Section> = other_prs_section(interaction, pr, context).into_iter().collect();
-    if let Some(failing) = checks.filter(|checks| checks.items.iter().any(|check| check.state != CheckState::Pass)) {
+    if let Some(failing) = failing {
         sections.push(super::common::section("checks", None, vec![Item::Checks(failing)]));
     }
     let stack: Vec<Fact> = facts.items.into_iter().filter(|fact| fact.link.is_some()).collect();
