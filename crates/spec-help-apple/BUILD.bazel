@@ -1,0 +1,57 @@
+# implements: spec-help
+load("//tools/layers:crates.bzl", "adapter_in_static_library")
+load("//bazel/rules:tree.bzl", "repo_tree")
+load("//bazel/rules:rust_for_apple.bzl", "rust_for_apple")
+load("@build_bazel_rules_swift//swift:swift_interop_hint.bzl", "swift_interop_hint")
+load("@crates//:defs.bzl", "all_crate_deps")
+
+adapter_in_static_library(
+    name = "spec_help_archive",
+    srcs = ["src/lib.rs"],
+    crate_name = "alondra_spec_help_apple",
+    version = "0.1.0",
+    deps = all_crate_deps(normal = True) + ["//crates/language:language", "//crates/spec-help:spec_help"],
+)
+
+FUNCTIONS = ["alondra_spec_help_" + name for name in [
+    "check",
+    "close",
+    "elements",
+    "failing_check",
+    "free",
+    "knows",
+    "name",
+    "offers",
+    "open_projects",
+    "problems",
+    "version",
+]]
+
+rust_for_apple(
+    name = "spec_help_object",
+    functions = FUNCTIONS,
+    library = ":spec_help_archive",
+)
+
+cc_import(
+    name = "spec_help_import",
+    static_library = ":spec_help_object",
+)
+
+cc_library(
+    name = "spec_help",
+    hdrs = ["include/spec_help.h"],
+    aspect_hints = [":spec_help_module"],
+    includes = ["include"],
+    visibility = ["//apple/Data/SpecHelp:__pkg__"],
+    deps = [":spec_help_import"],
+)
+
+swift_interop_hint(
+    name = "spec_help_module",
+    module_name = "AlondraSpecHelpC",
+)
+
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+
+repo_tree()

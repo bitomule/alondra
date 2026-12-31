@@ -13,6 +13,7 @@ swift_library(
         "//conditions:default": [],
     }),
     module_name = "IrohLib",
+    visibility = ["//apple/Data/SpecHelp:__pkg__"],
     deps = ["@iroh_xcframework//:Iroh"],
 )
 

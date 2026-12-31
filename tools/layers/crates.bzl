@@ -1,3 +1,4 @@
+# implements: spec-help
 """The only way to declare a production Rust crate: one macro per layer (docs/architecture/layers.md).
 
 Each macro checks that its package has that layer in `crate_layers.bzl`, declares the crate with the
@@ -6,7 +7,7 @@ crate below it, depends on a layer its own may not use. `//tools/layers:crate_la
 production `rust_library` or `rust_binary` declared without them.
 """
 
-load("//bazel/rules:rust.bzl", "rust_binary", "rust_library")
+load("//bazel/rules:rust.bzl", "rust_binary", "rust_library", "rust_static_library")
 load(
     ":crate_layers.bzl",
     "ADAPTER_IN",
@@ -34,6 +35,7 @@ ROLE_MACROS = [
     "port_crate",
     "application_crate",
     "adapter_in_crate",
+    "adapter_in_static_library",
     "adapter_out_crate",
     "adapter_private_crate",
     "root_library",
@@ -202,6 +204,25 @@ def application_crate(name, srcs, deps = [], crate_name = None, crate_root = Non
 def adapter_in_crate(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], version = None, test_visibility = []):
     """An input adapter: it calls the application's input ports. Only the roots see it. Arguments as `foundation_crate`."""
     _library(ADAPTER_IN, name, srcs, deps, crate_name, crate_root, compile_data, version, test_visibility)
+
+def adapter_in_static_library(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], version = None, test_visibility = []):
+    """An input adapter that Swift calls: a static library with every crate it uses inside.
+
+    `rust_for_apple` makes of it what an app links. Arguments as `foundation_crate`.
+    """
+    _declare(
+        ADAPTER_IN,
+        rust_static_library,
+        name,
+        srcs,
+        deps,
+        crate_name,
+        crate_root,
+        compile_data,
+        [],
+        version,
+        _visibility(native.package_name(), test_visibility),
+    )
 
 def adapter_out_crate(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], version = None, test_visibility = []):
     """An output adapter: it implements output ports. Only the roots see it. Arguments as `foundation_crate`."""

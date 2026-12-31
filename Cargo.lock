@@ -208,6 +208,7 @@ dependencies = [
  "alondra-domain-model",
  "alondra-domain-rules",
  "alondra-host",
+ "alondra-spec-help",
  "alondra-view-model",
  "alondra-views",
  "anyhow",
@@ -402,6 +403,7 @@ dependencies = [
  "alondra-provider-claude",
  "alondra-provider-codex",
  "alondra-provider-contract",
+ "alondra-spec-help",
  "alondra-store",
  "alondra-store-sqlite",
  "alondra-view-model",
@@ -811,6 +813,7 @@ dependencies = [
 name = "alondra-foundation"
 version = "0.3.126"
 dependencies = [
+ "alondra-language",
  "libc",
  "rustix 1.1.5",
  "serde",
@@ -845,6 +848,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "alondra-language"
+version = "0.3.126"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -1082,6 +1092,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "alondra-spec-help"
+version = "0.3.126"
+dependencies = [
+ "alondra-language",
+ "probata",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "alondra-spec-help-apple"
+version = "0.3.126"
+dependencies = [
+ "alondra-language",
+ "alondra-spec-help",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "alondra-store"
 version = "0.3.126"
 dependencies = [
@@ -1174,6 +1204,7 @@ dependencies = [
  "alondra-domain-rules",
  "alondra-engine-ports",
  "alondra-foundation",
+ "alondra-spec-help",
  "alondra-view-model",
  "proptest",
  "serde",

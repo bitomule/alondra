@@ -1,3 +1,4 @@
+# implements: spec-help
 """The rules this repository declares its libraries and binaries with: rules_rust's, compiled incrementally.
 
 An edit recompiles only what it changed in each crate it reaches, instead of every crate above it from
@@ -14,6 +15,7 @@ load(
     "@rules_rust//rust:defs.bzl",
     _rust_binary = "rust_binary",
     _rust_library = "rust_library",
+    _rust_static_library = "rust_static_library",
 )
 
 INCREMENTAL_STATE = "../../rustc-incremental"
@@ -32,3 +34,6 @@ def rust_library(**kwargs):
 
 def rust_binary(**kwargs):
     _rust_binary(**incremental(kwargs))
+
+def rust_static_library(**kwargs):
+    _rust_static_library(**incremental(kwargs))
