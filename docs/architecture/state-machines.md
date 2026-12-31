@@ -3160,25 +3160,29 @@ where = "crates/daemon-engine/src/usage_probe.rs"
 decides = "pace"
 [[timer]]
 name = "DORMANT"
-where = "crates/daemon-server/src/activity_push.rs"
+where = "crates/daemon-server/src/activity_push/schedule.rs"
 decides = "pace"
 [[timer]]
 name = "GRACE"
-where = "crates/daemon-server/src/activity_push.rs"
+where = "crates/daemon-server/src/activity_push/schedule.rs"
 decides = "state"
 machine = "M-SERVER-R6"
 triggers = "ends the Live Activity once everything has been at zero this long"
 [[timer]]
+name = "GROWTH_SETTLE"
+where = "crates/daemon-server/src/activity_push/schedule.rs"
+decides = "pace"
+[[timer]]
 name = "MAX_BACKOFF"
-where = "crates/daemon-server/src/activity_push.rs"
+where = "crates/daemon-server/src/activity_push/schedule.rs"
 decides = "pace"
 [[timer]]
 name = "REPEAT"
-where = "crates/daemon-server/src/activity_push.rs"
+where = "crates/daemon-server/src/activity_push/schedule.rs"
 decides = "pace"
 [[timer]]
 name = "SETTLE"
-where = "crates/daemon-server/src/activity_push.rs"
+where = "crates/daemon-server/src/activity_push/schedule.rs"
 decides = "pace"
 [[timer]]
 name = "RECHECK_EVERY"
@@ -8249,13 +8253,13 @@ truth = ["memory"]
 
 ```toml state-machine
 id = "M-SERVER-D8"
-code = ["crates/daemon-server/src/service.rs::activity_phones", "crates/daemon-server/src/push.rs::Push", "crates/daemon-server/src/activity_push.rs::Phone"]
+code = ["crates/daemon-server/src/service.rs::activity_phones", "crates/daemon-server/src/push.rs::Push", "crates/daemon-server/src/activity_push/schedule.rs::Phone"]
 truth = ["derived", "sqlite:service_activity_keys", "sqlite:service_push_bindings", "sqlite:service_push_preference_revisions", "sqlite:service_push_preferences"]
 ```
 
 - **Kind**: implicit.
 - **Encrypted (service)**: `crates/daemon-server/src/service.rs::activity_phones`: for each device in `service.toml`, approved in memory plus
-  enrollment `active` plus binding. Live Activity: `crates/daemon-server/src/activity_push.rs::phones` replaces the phone list on every
+  enrollment `active` plus binding. Live Activity: `crates/daemon-server/src/activity_push/schedule.rs::phones` replaces the phone list on every
   round.
 - **Legacy (direct APNs)**: `crates/daemon-server/src/push.rs::Push`, used when there is no `service.toml`
   (`crates/daemon-server/src/domain_delivery.rs::deliver_user_runtime`, `crates/daemon-server/src/push_alerts.rs`).
