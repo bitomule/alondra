@@ -52,27 +52,12 @@ mod card_rules;
 mod request_rules;
 mod task_rules;
 mod run_rules;
+mod schedule_rules;
 
-pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, requested_changes::*, scheduled_launch::*, snooze::*, spec_edit_rules::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*, close_rules::*, transition::*, account_rules::*, merge_rules::*, delivery_rules::*, card_rules::*, request_rules::*, task_rules::*, run_rules::*};
+pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, requested_changes::*, scheduled_launch::*, snooze::*, spec_edit_rules::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*, close_rules::*, transition::*, account_rules::*, merge_rules::*, delivery_rules::*, card_rules::*, request_rules::*, task_rules::*, run_rules::*, schedule_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
-pub(crate) fn schedule_unchanged(domain: &DomainState, id: &ScheduleId, expected: Option<i64>) -> Result<()> {
-    let Some(expected) = expected else {
-        return Ok(());
-    };
-    if domain
-        .schedule
-        .schedules
-        .get(id)
-        .is_some_and(|s| s.revision != expected)
-    {
-        let mut e = DomainError::new("stale_revision", "Schedule changed; refresh before applying");
-        e.current_revision = Some(domain.revision);
-        return Err(e);
-    }
-    Ok(())
-}
 pub(crate) fn apply(
     domain: &mut DomainState,
     actor: &Actor,
@@ -93,76 +78,13 @@ pub(crate) fn apply(
         Command::SnoozeCard { interaction_id, until, now } => snooze_card(domain, actor, interaction_id, until, now)?,
         Command::UnsnoozeCard { interaction_id } => unsnooze_card(domain, actor, interaction_id, effects)?,
         Command::ResurfaceDueCards { now } => resurface_due_cards(domain, actor, now, effects)?,
-        Command::CreateSchedule { schedule } => {
-            system(actor)?;
-            id(&schedule.id.0)?;
-            schedule.validate()?;
-            if schedule.revision != 1 || schedule.deleted_at.is_some() {
-                return fail("invalid_input", "New Schedule needs revision one and no deletion");
-            }
-            if domain.schedule.schedules.contains_key(&schedule.id) {
-                return fail("idempotency_conflict", "Schedule ID already exists");
-            }
-            domain.schedule
-                .schedules
-                .insert(schedule.id.clone(), schedule.clone());
-            created.push(schedule.id.0.clone());
-        }
-        Command::UpdateSchedule { schedule } => {
-            system(actor)?;
-            id(&schedule.id.0)?;
-            schedule.validate()?;
-            let current = domain
-                .schedule
-                .schedules
-                .get(&schedule.id)
-                .ok_or_else(|| DomainError::new("not_found", "Schedule does not exist"))?;
-            if current.deleted_at.is_some() || schedule.deleted_at.is_some() {
-                return fail("not_found", "Schedule was deleted");
-            }
-            if domain.schedule.runs.values().any(|run| {
-                run.schedule_id == schedule.id && run.state == ScheduleRunState::Launching
-            }) {
-                return fail("conflict", "Schedule run is being sent");
-            }
-            if current.revision.checked_add(1) != Some(schedule.revision) {
-                return fail("stale_revision", "Schedule revision must advance by one");
-            }
-            domain.schedule
-                .schedules
-                .insert(schedule.id.clone(), schedule.clone());
-        }
+        Command::CreateSchedule { schedule } => create_schedule(domain, actor, schedule, created)?,
+        Command::UpdateSchedule { schedule } => update_schedule(domain, actor, schedule)?,
         Command::DeleteSchedule {
             schedule_id,
             deleted_at,
             expected_schedule_revision,
-        } => {
-            system(actor)?;
-            if *deleted_at < 0 {
-                return fail("invalid_input", "Invalid deletion time");
-            }
-            schedule_unchanged(domain, schedule_id, *expected_schedule_revision)?;
-            let schedule = domain
-                .schedule
-                .schedules
-                .get_mut(schedule_id)
-                .ok_or_else(|| DomainError::new("not_found", "Schedule does not exist"))?;
-            if schedule.deleted_at.is_some() {
-                return fail("not_found", "Schedule was deleted");
-            }
-            if domain.schedule.runs.values().any(|run| {
-                &run.schedule_id == schedule_id && run.state == ScheduleRunState::Launching
-            }) {
-                return fail("conflict", "Schedule run is being sent");
-            }
-            if schedule.revision >= MAX_REVISION as i64 {
-                return fail("invalid_input", "Schedule revision limit reached");
-            }
-            schedule.revision += 1;
-            schedule.enabled = false;
-            schedule.next_run = None;
-            schedule.deleted_at = Some(*deleted_at);
-        }
+        } => delete_schedule(domain, actor, schedule_id, deleted_at, expected_schedule_revision)?,
         Command::ClaimScheduleRun {
             schedule_id,
             run_id,
@@ -170,142 +92,22 @@ pub(crate) fn apply(
             now,
             next_after_now,
             expected_schedule_revision,
-        } => {
-            system(actor)?;
-            id(&run_id.0)?;
-            schedule_unchanged(domain, schedule_id, *expected_schedule_revision)?;
-            domain.schedule.claim(
-                schedule_id,
-                run_id.clone(),
-                *origin,
-                *now,
-                *next_after_now,
-            )?;
-            created.push(run_id.0.clone());
-        }
+        } => claim_schedule_run(domain, actor, schedule_id, run_id, origin, now, next_after_now, expected_schedule_revision, created)?,
         Command::RecordScheduleRunSent {
             run_id,
             request,
             task,
             launch,
             finished_at,
-        } => {
-            system(actor)?;
-            id(&request.id.0)?;
-            id(&task.id.0)?;
-            nonempty(&request.body)?;
-            nonempty(&task.title)?;
-            let run = domain
-                .schedule
-                .runs
-                .get(run_id)
-                .ok_or_else(|| DomainError::new("not_found", "Schedule run not found"))?;
-            let definition = run
-                .definition_snapshot
-                .as_ref()
-                .ok_or_else(|| DomainError::new("invalid_input", "Run has no claimed definition"))?;
-            launch.validate(definition)?;
-            let project = definition.project.clone();
-            if request.body != definition.text
-                || task.title != definition.title
-                || task.request_id != request.id
-                || request.closed
-                || task.agent_id.is_some()
-                || task.state != TaskState::NotStarted
-                || task.started
-                || task.final_presentation.is_some()
-                || task.pr_id.is_some()
-                || !task.dependencies.is_empty()
-                || task.stack.is_some()
-                || !task.documents.is_empty()
-                || task.archived
-            {
-                return fail("invalid_input", "Request and Task must match the claimed Schedule definition and initial Task state");
-            }
-            if domain.requests.contains_key(&request.id) || domain.tasks.contains_key(&task.id) {
-                return fail("idempotency_conflict", "Scheduled Request or Task ID already exists");
-            }
-            domain.schedule.record_sent(
-                run_id,
-                request.id.clone(),
-                task.id.clone(),
-                launch.clone(),
-                *finished_at,
-            )?;
-            domain.requests.insert(request.id.clone(), Request { origin: RequestOrigin::Schedule, ..request.clone() });
-            domain.tasks.insert(task.id.clone(), Task { project, ..task.clone() });
-            domain.plan_lifecycle(lifecycles, &task.id)?;
-            created.push(request.id.0.clone());
-            created.push(task.id.0.clone());
-        }
-        Command::ClaimScheduleLaunch { run_id, now } => {
-            system(actor)?;
-            domain.scheduled_launch_guard(run_id)?;
-            domain.schedule.claim_launch(run_id, *now)?;
-        }
-        Command::RecordScheduleLaunchHanded { run_id, session_id, agent_id, finished_at } => {
-            system(actor)?;
-            if let Some(agent_id) = agent_id {
-                if !domain.agents.contains_key(agent_id) {
-                    return fail("not_found", "Agent missing");
-                }
-                let task_id = domain.schedule.runs.get(run_id)
-                    .and_then(|run| run.task_id.clone())
-                    .ok_or_else(|| DomainError::new("conflict", "Scheduled Run has no Task"))?;
-                let task = domain.active(&task_id)?;
-                if task.agent_id.is_some() {
-                    return fail("conflict", "Scheduled Task is already assigned");
-                }
-                domain.schedule.record_launch_handed(run_id, session_id.clone(), Some(agent_id.clone()), *finished_at)?;
-                domain.admit_node(&task_id, agent_id, lifecycles)?;
-            } else {
-                domain.schedule.record_launch_handed(run_id, session_id.clone(), None, *finished_at)?;
-            }
-        }
+        } => record_schedule_run_sent(domain, actor, run_id, request, task, launch, finished_at, created, lifecycles)?,
+        Command::ClaimScheduleLaunch { run_id, now } => claim_schedule_launch(domain, actor, run_id, now)?,
+        Command::RecordScheduleLaunchHanded { run_id, session_id, agent_id, finished_at } => record_schedule_launch_handed(domain, actor, run_id, session_id, agent_id, finished_at, lifecycles)?,
         Command::RaiseStartProblem { task_id, problem } => raise_start_problem(domain, actor, task_id, problem, effects, created)?,
         Command::RecordScheduleRunFailed {
             run_id,
             reason,
             finished_at,
-        } => {
-            system(actor)?;
-            domain.schedule
-                .record_failed(run_id, reason.clone(), *finished_at)?;
-            let open_task = domain.schedule.runs[run_id].task_id.as_ref().and_then(|id| domain.tasks.get(id))
-                .filter(|task| !task.over() && !task.archived).cloned();
-            if let Some(task) = open_task {
-                effects.push(DomainEffect::ScheduleLaunchFailed {
-                    task_id: task.id.clone(),
-                    title: task.title.clone(),
-                    reason: reason.trim().to_owned(),
-                });
-                let problem = InteractionId(format!("{LAUNCH_PROBLEM_PREFIX}{}", run_id.0));
-                let mut card = CardSpec::new(CardKind::Problem, clip(&format!("Scheduled task \"{}\" could not start", task.title), CardSpec::NEED_MAX))
-                    .why(clip(reason, CardSpec::WHY_MAX))
-                    .content(ContentKind::Diagnosis, reason.trim());
-                card.system = Some(SystemCard::LaunchProblem { run: run_id.0.clone() });
-                domain.insert_interaction(
-                    actor,
-                    &problem,
-                    &Scope::Task { task_id: task.id.clone() },
-                    &Recipient::User,
-                    reason.trim(),
-                    false,
-                    &[],
-                    InteractionPayload::Question {
-                        options: vec![
-                            QuestionOption { id: LAUNCH_RETRY_OPTION.into(), label: "Try again".into(), description: Some("Launch this schedule once more".into()) },
-                            QuestionOption { id: "seen".into(), label: "Skip it".into(), description: Some("Its task is cancelled; the schedule runs again at its next time".into()) },
-                        ],
-                        answer: None,
-                    },
-                    &card,
-                    Source::Problem,
-                )?;
-                created.push(problem.0.clone());
-                effects.push(DomainEffect::NotifyUser { task_id: Some(task.id), interaction_id: problem });
-            }
-        }
+        } => record_schedule_run_failed(domain, actor, run_id, reason, finished_at, effects, created)?,
         Command::InterruptScheduleRunsOnRestart => {
             system(actor)?;
             domain.schedule.interrupt_on_restart();
