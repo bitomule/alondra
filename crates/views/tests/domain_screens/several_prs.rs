@@ -192,7 +192,7 @@ fn a_question_about_one_pr_keeps_the_other_card_and_the_working_task_visible() {
         body: "Explain the menu change".into(), attachments: vec![], instruction: Instruction::Question, merge_failure: None,
     });
     assert_eq!(cards(&s), [CLOUD], "the other PR still needs its own decision");
-    assert!(s.merge_authorizations[&AuthorizationId::from("other-pr")].valid);
+    assert!(s.merge_authorizations[&AuthorizationId::from("other-pr")].stands());
     assert_eq!(card_actions(&s, CLOUD).len(), 1);
     let index = ReadIndex::build(&s);
     for key in [format!("card:{PUBLIC}"), format!("pull_request:{PUBLIC}")] {
@@ -279,14 +279,14 @@ fn a_rebase_preserves_the_acceptance_record_and_requires_approval_of_the_new_hea
     must(&mut s, Actor::System, Command::ObservePrState {
         pr_id: PUBLIC.into(), head: FIRST_HEAD.into(), base: "develop".into(), state: PrState::Open, merged_head: None,
     });
-    assert!(s.merge_authorizations.values().any(|authorization| authorization.valid), "retargeting without changing the head preserves approval");
+    assert!(s.merge_authorizations.values().any(|authorization| authorization.stands()), "retargeting without changing the head preserves approval");
     let rebased = "4".repeat(40);
     let outcome = exec(&mut s, Actor::System, Command::ObservePrState {
         pr_id: PUBLIC.into(), head: rebased.clone(), base: "develop".into(), state: PrState::Open, merged_head: None,
     }).unwrap();
     assert_eq!(outcome.superseded_acceptances.len(), 1);
     assert_eq!(outcome.superseded_acceptances[0].accepted_at, accepted_at);
-    assert!(s.merge_authorizations.values().all(|authorization| !authorization.valid));
+    assert!(s.merge_authorizations.values().all(|authorization| !authorization.stands()));
     let before = s.clone();
     assert!(exec(&mut s, user(), Command::AcceptDelivery { presentation_id: "before-rebase".into(), targets }).is_err());
     assert_eq!(s, before);
@@ -294,7 +294,7 @@ fn a_rebase_preserves_the_acceptance_record_and_requires_approval_of_the_new_hea
     assert_eq!(cards(&s), ["after-rebase"]);
     assert_eq!(card_actions(&s, "after-rebase").len(), 1);
     must(&mut s, user(), Command::AcceptDelivery { presentation_id: "after-rebase".into(), targets: vec![pr(PUBLIC, &rebased)] });
-    assert!(s.merge_authorizations.values().any(|authorization| authorization.valid && authorization.head == rebased));
+    assert!(s.merge_authorizations.values().any(|authorization| authorization.stands() && authorization.head == rebased));
     let InteractionPayload::Delivery { acceptance: Some(earlier), .. } = &s.interactions[&InteractionId::from("before-rebase")].payload else { panic!("the earlier acceptance remains in history") };
     assert_eq!(earlier.at_revision, accepted_at);
     assert!(!earlier.valid);
@@ -348,7 +348,7 @@ fn accepting_merges_every_pr_and_a_task_with_one_pr_keeps_its_card() {
     let both = vec![pr(PUBLIC, FIRST_HEAD), pr(CLOUD, CLOUD_HEAD)];
     must(&mut s, node(), result("final", both.clone(), true));
     must(&mut s, user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: both });
-    assert_eq!(s.merge_authorizations.values().filter(|a| a.valid).count(), 2);
+    assert_eq!(s.merge_authorizations.values().filter(|a| a.stands()).count(), 2);
 }
 
 #[test]

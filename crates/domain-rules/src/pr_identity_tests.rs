@@ -178,7 +178,7 @@ fn a_record_never_shares_its_address_with_another_pr() {
 
 fn authorization(id: &str, pr: &PrId, head: &str, at: Revision, attempt: MergeAttemptState) -> MergeAuthorization {
     MergeAuthorization { id: id.into(), task_id: TASK.into(), pr_id: pr.clone(), presentation_id: "final".into(), head: head.into(),
-        method: MergeMethod::Squash, user_id: "u".into(), valid: true, attempt, claimed_by: None, at_revision: at, despite_pending_message: false, lapse: None }
+        method: MergeMethod::Squash, user_id: "u".into(), state: AcceptanceState::Stands, attempt, claimed_by: None, at_revision: at, despite_pending_message: false, user_wrote_since: false }
 }
 
 fn decision(presentation: &str, at: Revision) -> PrDecision {
@@ -217,9 +217,9 @@ fn joining_keeps_decisions_and_references() {
     assert_eq!(review.decisions, [decision("final", 1), decision("final", 3), decision("final", 5)], "no decision is lost");
     let a = |id: &str| &s.merge_authorizations[&AuthorizationId::from(id)];
     assert!(s.merge_authorizations.values().all(|a| a.pr_id == kept));
-    assert!(a("on-kept").valid, "the older go-ahead for the same commit stays");
-    assert!(!a("same-head").valid, "the same decision twice counts once");
-    assert!(a("in-flight").valid && a("in-flight").attempt == MergeAttemptState::Claimed, "a merge in flight is never undone");
+    assert!(a("on-kept").stands(), "the older go-ahead for the same commit stays");
+    assert!(!a("same-head").stands(), "the same decision twice counts once");
+    assert!(a("in-flight").stands() && a("in-flight").attempt == MergeAttemptState::Claimed, "a merge in flight is never undone");
     let delivery = &s.interactions[&final_id];
     assert_eq!(delivery.subject, Some(InteractionSubject::PullRequest { pr_id: kept.clone() }));
     assert_eq!(delivery.card.blocks, [CardTarget::PullRequest { pr_id: kept.clone() }]);

@@ -125,6 +125,8 @@ impl DomainState {
     }
 }
 
+const WAITING_ACCEPTANCE: &str = "If the user had accepted this pull request, that acceptance waits: when nothing it changes is different, it merges by itself with no new card.";
+
 /// What a node is told when Alondra brought its pull request up to date with `base` at `head` and
 /// `what` no longer holds there: no conflict is left, only what to validate again.
 pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str, shared_ledger: bool) -> String {
@@ -136,7 +138,7 @@ pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str
     format!(
         "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch \
          is now at {head}, and there is nothing to resolve. If your worktree is not there, run `git fetch origin` and check that commit out. {what} {validate} \
-         present the result again with present_result and head {head}."
+         present the result again with present_result and head {head}. {WAITING_ACCEPTANCE}"
     )
 }
 
@@ -145,7 +147,7 @@ pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str
 pub fn refreshed_but_tests_failed_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
     format!(
         "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch and your worktree are now at {head}, and there is \
-         nothing to resolve.\n{what}\nFix what the tests found, commit, run them with spec_run, and present the result again with present_result."
+         nothing to resolve.\n{what}\nFix what the tests found, commit, run them with spec_run, and present the result again with present_result. {WAITING_ACCEPTANCE}"
     )
 }
 

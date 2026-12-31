@@ -228,6 +228,16 @@ fn the_release_still_owes_its_declared_publication_after_its_pr_card_retires() {
 const TURN: &str = "turn-1";
 
 /// The node's turn ends after what it did in it.
+/// The user writes to the task and its node reads it.
+pub(crate) fn user_writes(s: &mut DomainState, text: &str) {
+    turn_ends(s);
+    must(s, Actor::System, Command::TellNode { task_id: TASK.into(), text: text.into(), from_user: true, answers: None });
+    let input = s.lifecycle_of(&TASK.into()).unwrap().pending_inputs().last().expect("the message waits").as_str().to_owned();
+    must(s, Actor::System, Command::RecordRuntimeFacts {
+        task_id: TASK.into(), generation: 1, facts: vec![RuntimeObservation::TurnStarted { turn: "reads".into(), input }],
+    });
+}
+
 fn turn_ends(s: &mut DomainState) {
     must(s, Actor::System, Command::RecordTurnBoundary { task_id: TASK.into(), generation: 1, turn: TURN.into(), failure: None, failed: None });
 }
@@ -374,7 +384,7 @@ fn an_external_merge_of_another_head_does_not_settle_the_old_delivery() {
     assert!(!s.finished(&s.tasks[&TaskId::from(TASK)]), "a different merged head does not answer the delivery the user reviewed");
     assert!(s.interactions[&InteractionId::from("final")].withdrawn);
     assert!(cards(&s).is_empty(), "the old card cannot authorize the merged code");
-    assert!(s.merge_authorizations.values().all(|authorization| !authorization.valid));
+    assert!(s.merge_authorizations.values().all(|authorization| !authorization.stands()));
 }
 
 #[test]

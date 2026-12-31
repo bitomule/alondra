@@ -61,7 +61,7 @@ pub fn due(state: &DomainState) -> Vec<Due> {
                 && state.requests.get(&task.request_id).is_some_and(|r| r.auto_merge);
             let Some(pr) = state.pull_requests.get(pr_id).filter(|pr| pr.is_tracked() && pr.state == PrState::Open && &pr.head == head) else { continue };
             let authorization = state.merge_authorizations.values().find(|a| {
-                a.valid && a.presentation_id == p.id && &a.pr_id == pr_id && &a.head == head
+                a.stands() && a.presentation_id == p.id && &a.pr_id == pr_id && &a.head == head
                     && matches!(a.attempt, MergeAttemptState::Unclaimed | MergeAttemptState::Claimed | MergeAttemptState::Uncertain)
             });
             let authorized_by = authorization.map_or(alondra_domain_model::Feedback::ALONDRA, |a| a.user_id.as_str());
@@ -112,7 +112,7 @@ fn still_due(state: &DomainState, item: &Due, authorization: &AuthorizationId) -
         && !state.authorized_merge_held(p, authorized_by, &FeedbackTarget::PullRequest { pr_id: item.pr.id.clone(), head: item.head.clone() })
         && !waits_for_the_user(task, authorized_by)
         && state.pull_requests.get(&item.pr.id).is_some_and(|pr| pr.state == PrState::Open && pr.head == item.head)
-        && state.merge_authorizations.get(authorization).is_some_and(|a| a.valid && a.claimed_by.is_none()
+        && state.merge_authorizations.get(authorization).is_some_and(|a| a.stands() && a.claimed_by.is_none()
             && matches!(a.attempt, MergeAttemptState::Claimed | MergeAttemptState::Uncertain))
 }
 

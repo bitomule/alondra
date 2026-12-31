@@ -8,6 +8,7 @@ use crate::auth::{Signed, is_local};
 use crate::principal::Principal;
 use alondra_engine_ports::journal::{StoreError, TransportIdentity};
 use alondra_engine_ports::Runtime;
+use alondra_engine_ports::branch_refresh::BranchRefresher;
 use alondra_engine_ports::domain_api::Lane;
 use alondra_engine_ports::github_reads::{Moment, since};
 pub(crate) use crate::reply::status_for;
@@ -1219,6 +1220,44 @@ pub(crate) fn own_decisions_refusal(command: &Command, tools: Tools, state: &Dom
     })
 }
 
+// implements: merge-queue/standing-acceptance
+
+// implements: delivery-card/changed-since-accepted
+/// What git says of each pull request of a delivery the user had accepted at another head.
+fn compare_with_accepted(state: &DomainState, refresher: &dyn BranchRefresher, task_id: &TaskId, targets: &[DeliveryTarget]) -> Vec<SinceAccepted> {
+    state.with_open_prs(task_id, targets).iter().filter_map(|target| {
+        let DeliveryTarget::PullRequest { pr_id, head } = target else { return None };
+        let pr = state.pull_requests.get(pr_id)?;
+        let accepted = state.accepted_merge(pr_id).filter(|accepted| accepted.is_compared() && &accepted.head != head)?;
+        let compared = refresher.main_checkout_of(state, task_id, &pr.repository)
+            .map_or(Compared::Unreadable, |checkout| refresher.since_accepted(&checkout, &pr.base, &accepted.head, head));
+        Some(SinceAccepted { pr_id: pr_id.clone(), accepted_head: accepted.head.clone(), head: head.clone(), compared, what: None })
+    }).collect()
+}
+
+/// Why a delivery that changes something the user accepted goes back to its agent: it does not say
+/// what changed. A note that names no pull request of it is refused for that by the rules.
+pub(crate) fn changed_note_refusal(state: &DomainState, card: &CardSpec) -> Option<DomainError> {
+    let named = |pr_id: &PrId| state.pull_requests.get(pr_id).map(|pr| format!("{}#{}", pr.repository, pr.number));
+    let (name, accepted, difference) = card.since_accepted.iter().find_map(|since| {
+        let Compared::Changed(difference) = &since.compared else { return None };
+        let name = named(&since.pr_id)?;
+        (!card.changed_since_accepted.iter().any(|note| note.pull_request.eq_ignore_ascii_case(&name)))
+            .then_some((name, &since.accepted_head, difference))
+    })?;
+    if card.changed_since_accepted.iter().any(|note| !card.since_accepted.iter().any(|since| named(&since.pr_id).is_some_and(|name| note.pull_request.eq_ignore_ascii_case(&name)))) {
+        return None;
+    }
+    const NAMED: usize = 20;
+    let more = difference.files.len().saturating_sub(NAMED);
+    let more = if more == 0 { String::new() } else { format!(" and {more} more") };
+    let files = difference.files.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+    let mut refusal = DomainError::new("changed_since_accepted_required", format!(
+        "The user accepted {name} at {accepted} and it changed since: {files}{more}. Say what changed in changed_since_accepted, one line of at most {CHANGED_NOTE_MAX} characters per pull request, in the user's language"));
+    refusal.subject = Some("changed_since_accepted".into());
+    Some(refusal)
+}
+
 /// A producer's command, from the reads and checks it needs before it is stored to the store's
 /// answer.
 async fn producer_command<H: DomainHost>(host: Arc<H>, principal: Principal, token: String, envelope: CommandEnvelope, tools: Tools) -> Result<Value, DomainError> {
@@ -1361,6 +1400,16 @@ async fn checked_producer_command<H: DomainHost>(
             crate::validation_checks::stamp(reading.domain(), reading.delivery_reviews().readings(), &mut command, &tips).map(|()| command)
         })).await.unwrap_or_else(|_| Err(storage()))?;
         envelope.command = stamped;
+    }
+    if matches!(principal, Principal::Agent { .. }) && !stored && let Command::PresentResult { task_id, targets, is_final: true, card, .. } = &mut envelope.command {
+        let (reading, task, presented) = (host.clone(), task_id.clone(), targets.clone());
+        card.since_accepted = steps.step("comparing what the user accepted with what is delivered", alondra_core::clock::timeout(git_within, alondra_core::clock::spawn_blocking(move || {
+            let state = reading.domain().state();
+            reading.domain().ports().branch_refresher().map(|refresher| compare_with_accepted(&state, &*refresher, &task, &presented)).unwrap_or_default()
+        }))).await.ok().and_then(Result::ok).unwrap_or_default();
+        if tools == Tools::Current && let Some(refusal) = changed_note_refusal(&host.domain().state(), card) {
+            return Err(refusal);
+        }
     }
     let work = host.api().runtime.work(host.domain(), Lane::Producer).clone();
     steps.step("storing it", work.run(move || {

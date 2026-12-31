@@ -227,7 +227,7 @@ fn unowed_answer(machine: &Machine, state: &DomainState) -> Option<String> {
 fn step_under_way(machine: &Machine, state: &DomainState, task: &alondra_domain_model::Task) -> Option<&'static str> {
     let lifecycle = state.lifecycle_of(&task.id).ok()?;
     let has_a_host = machine.world.hosts.get(&task.id).is_some_and(|host| host.alive) || machine.world.closing.contains_key(&task.id);
-    let merges = state.merge_authorizations.values().any(|authorization| authorization.valid
+    let merges = state.merge_authorizations.values().any(|authorization| authorization.stands()
         && state.pull_requests.get(&authorization.pr_id).is_some_and(|pr| pr.task_id == task.id && pr.state == alondra_domain_model::PrState::Open));
     let orchestrator_owes = state.interactions.values().any(|card| card.recipient == alondra_domain_model::Recipient::Orchestrator && state.open(card)
         && matches!(&card.scope, alondra_domain_model::Scope::Task { task_id } if *task_id == task.id));

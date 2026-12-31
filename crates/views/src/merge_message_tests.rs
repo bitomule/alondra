@@ -61,7 +61,7 @@ fn a_message_right_after_authorizing_a_merge_never_takes_the_merge_back() {
     let mut state = presented_pr();
     run(&mut state, user(), authorize("auth", "d", false)).unwrap();
     told_by_user(&mut state, MESSAGE).unwrap();
-    assert!(state.merge_authorizations[&"auth".into()].valid, "the message does not take the authorization back");
+    assert!(state.merge_authorizations[&"auth".into()].stands(), "the message does not take the authorization back");
     run(&mut state, Actor::System, claim("auth")).expect("Alondra merges what the user authorized");
     run(&mut state, Actor::System, merged()).unwrap();
     assert_eq!(state.pull_requests[&"pr".into()].state, PrState::Merged);
@@ -116,7 +116,7 @@ fn a_change_request_after_authorizing_still_stops_the_merge() {
     let mut state = presented_pr();
     run(&mut state, user(), authorize("auth", "d", false)).unwrap();
     run(&mut state, user(), feedback("d", Instruction::Changes)).unwrap();
-    assert!(!state.merge_authorizations[&"auth".into()].valid, "the change request takes the merge back");
+    assert!(!state.merge_authorizations[&"auth".into()].stands(), "the change request takes the merge back");
     assert!(run(&mut state, Actor::System, claim("auth")).is_err());
 }
 
@@ -239,11 +239,11 @@ proptest! {
     fn an_open_delivery_always_offers_its_merge_or_says_why_and_no_message_takes_a_merge_back(acts in prop::collection::vec(act(), 1..30)) {
         let mut world = World { state: presented_pr(), authorizations: 0 };
         for (n, act) in acts.iter().enumerate() {
-            let held: Vec<_> = world.state.merge_authorizations.values().filter(|a| a.valid).map(|a| a.id.clone()).collect();
+            let held: Vec<_> = world.state.merge_authorizations.values().filter(|a| a.stands()).map(|a| a.id.clone()).collect();
             world.perform(act, n);
             if matches!(act, Act::Tell | Act::Reply) {
                 for id in &held {
-                    prop_assert!(world.state.merge_authorizations[id].valid, "after {:?} (step {}) in {:?}: {:?} was taken back", act, n, acts, id);
+                    prop_assert!(world.state.merge_authorizations[id].stands(), "after {:?} (step {}) in {:?}: {:?} was taken back", act, n, acts, id);
                 }
             }
             if let Err(why) = world.every_open_delivery_offers_or_explains() {

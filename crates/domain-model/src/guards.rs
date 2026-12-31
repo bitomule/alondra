@@ -176,7 +176,7 @@ impl DomainState {
             let pr = &self.pull_requests[pr_id];
             let already_merged = pr.state == PrState::Merged && pr.merged_head.as_ref() == Some(head);
             let locally_authorized = self.merge_authorizations.values().any(|a| {
-                a.valid && a.presentation_id == *presentation_id && a.pr_id == *pr_id && a.head == *head
+                a.holds() && a.presentation_id == *presentation_id && a.pr_id == *pr_id && a.head == *head
             });
             if already_merged || locally_authorized {
                 continue;

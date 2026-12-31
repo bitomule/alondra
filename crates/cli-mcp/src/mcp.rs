@@ -96,6 +96,11 @@ fn own_decisions_schema(user: &str) -> Value {
         "items":{"type":"object","properties":{"what":{"type":"string","maxLength":160},"why":{"type":"string","maxLength":300},"departs_from_plan":{"type":"boolean"}},"required":["what","why"],"additionalProperties":false}})
 }
 
+fn changed_since_accepted_schema(user: &str) -> Value {
+    json!({"type":"array","description":format!("Only for a pull request {user} had accepted and that changed since: what changed in it, one line in their language. Alondra refuses the delivery naming the files when it is missing"),
+        "items":{"type":"object","properties":{"pull_request":{"type":"string","description":"owner/repo#number"},"what":{"type":"string","maxLength":200}},"required":["pull_request","what"],"additionalProperties":false}})
+}
+
 /// The summary a final result opens with.
 fn result_summary_schema(user: &str) -> Value {
     let mut schema = summary_schema();
@@ -418,7 +423,7 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
         tools.push(domain_tool(
             "present_result",
             &format!("Finishing is always present_result, never an ask. Use is_final true for final review, false for progress. A final pull_request target takes all open registered PRs, or none stacked above the commit in head; Alondra merges them. A final result needs summary and content: the report written out in its body, never a path or a pasted document: {user} cannot open files from the app. Say what the result means for {user} in plain words, never script names, task ids or internal steps. Commit and push first; answer or withdraw pending cards. Ask any open choices before delivering: acceptance does not answer them. Prove all approved checklist points with evidence; after declaring post_merge_work, omitted points remain pending. {rule}"),
-            json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes it and ignores yours. A decision is an ask, never a result"},"why":why_schema(),"summary":result_summary_schema(user),"own_decisions":own_decisions_schema(user),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"With is_final true and only text targets: the work found nothing for the user to look at (a scheduled check with nothing open, nothing changed). The task closes in silence, without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes that something should be built: that plan, in Markdown, with one checklist line (- [ ] ...) per thing the implementation will deliver, and the report in content. title names the plan subject; plan holds only its content, never an opening heading repeating title. The result is then a plan card: Approve creates the tasks that build exactly this plan. Ask every decision the plan leaves open with ask before, never inside the plan. With nothing to build, leave plan out. A plan for your own task goes through ExitPlanMode instead"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
+            json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes it and ignores yours. A decision is an ask, never a result"},"why":why_schema(),"summary":result_summary_schema(user),"own_decisions":own_decisions_schema(user),"changed_since_accepted":changed_since_accepted_schema(user),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"With is_final true and only text targets: the work found nothing for the user to look at (a scheduled check with nothing open, nothing changed). The task closes in silence, without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes that something should be built: that plan, in Markdown, with one checklist line (- [ ] ...) per thing the implementation will deliver, and the report in content. title names the plan subject; plan holds only its content, never an opening heading repeating title. The result is then a plan card: Approve creates the tasks that build exactly this plan. Ask every decision the plan leaves open with ask before, never inside the plan. With nothing to build, leave plan out. A plan for your own task goes through ExitPlanMode instead"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
             &["task_id", "interaction_id", "targets", "is_final", "language"],
         ));
     }
@@ -1857,7 +1862,7 @@ fn attach_card(name: &str, command: &mut serde_json::Map<String, Value>) -> Resu
     let mut why = take_text(command, "why");
     let mut content = command.remove("content").filter(|v| !v.is_null()).map(unplan_content);
     let mut card = serde_json::Map::new();
-    for key in ["recommended", "blocks", "replaces", "verify", "cause", "summary", "own_decisions"] {
+    for key in ["recommended", "blocks", "replaces", "verify", "cause", "summary", "own_decisions", "changed_since_accepted"] {
         if let Some(value) = command.remove(key).filter(|v| !v.is_null()) {
             card.insert(key.into(), value);
         }

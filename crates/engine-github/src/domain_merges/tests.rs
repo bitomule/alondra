@@ -1136,7 +1136,7 @@ async fn a_pull_request_accepted_above_an_open_one_waits_without_going_back_and_
     merger.merge_due(&*domain, &github).await.unwrap();
     assert!(github.merged.lock().unwrap().is_empty(), "nothing merges while the one below is open");
     assert!(feedback_bodies(&domain, "d-down").is_empty(), "and the node is told nothing");
-    assert!(domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].valid, "the user's word stands");
+    assert!(domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].stands(), "the user's word stands");
     command(&domain, Actor::System, "parent-merged", Command::ObservePrState {
         pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()),
     });
@@ -1190,7 +1190,7 @@ async fn a_stack_never_merges_a_changed_head_or_an_unverified_parent() {
         now().merge_due(&*domain, &github).await.unwrap();
         assert!(github.merged.lock().unwrap().is_empty());
         if changed_child {
-            assert!(!domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].valid);
+            assert!(!domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].stands());
         } else {
             assert!(github.retargets.lock().unwrap().is_empty());
         }
@@ -1247,7 +1247,7 @@ async fn a_claimed_stack_cannot_merge_after_readiness_is_revoked() {
     merger.merge_due(&*domain, &github).await.unwrap();
     let state = domain.state().unwrap();
     let authorization = &state.merge_authorizations[&AuthorizationId::from("auth-down")];
-    assert!(authorization.valid);
+    assert!(authorization.stands());
     assert_eq!(authorization.attempt, MergeAttemptState::Claimed);
     github.merges.lock().unwrap().remove(&8);
     let changed = domain.clone();

@@ -1689,7 +1689,7 @@ fn load_rows_without_details(c: &Connection) -> Result<DomainState> {
             .decisions
             .push(decode(row)?);
     }
-    for row in rows(c, "merge_authorizations", &["valid", "despite_pending_message"], &["lapse"])? {
+    for row in rows(c, "merge_authorizations", &["despite_pending_message", "user_wrote_since"], &["state"])? {
         let x: MergeAuthorization = decode(row)?;
         state.merge_authorizations.insert(x.id.clone(), x);
     }

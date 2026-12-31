@@ -1,24 +1,29 @@
 // implements: merge-queue/lapsed-merge
-//! A merge the user accepted that a command takes away from under them keeps why.
+//! A merge the user accepted that a command takes away from under them keeps why, and waits for
+//! the pull request to come back when Alondra sent it away.
 use super::*;
 
 pub(crate) fn keep_why_merges_lapsed(next: &mut DomainState, before: &DomainState, actor: &Actor, command: &Command) {
     if matches!(actor, Actor::User { .. }) {
         return;
     }
-    let lapsed: Vec<(AuthorizationId, MergeLapse)> = next.merge_authorizations.changes_from(&before.merge_authorizations).changed.into_iter()
+    let lapsed: Vec<(AuthorizationId, AcceptanceState)> = next.merge_authorizations.changes_from(&before.merge_authorizations).changed.into_iter()
         .filter_map(|id| {
             let authorization = &next.merge_authorizations[id];
-            let earlier = before.merge_authorizations.get(id).filter(|earlier| earlier.valid)?;
+            let earlier = before.merge_authorizations.get(id).filter(|earlier| earlier.stands())?;
             let pr = next.pull_requests.get(&authorization.pr_id)?;
-            let replaced = || next.merge_authorizations.values().any(|other| other.valid && other.pr_id == authorization.pr_id);
-            (!authorization.valid && authorization.user_id != Feedback::ALONDRA && authorization.attempt != MergeAttemptState::Confirmed
+            let AcceptanceState::Ended { lapse: None, changed } = authorization.state else { return None };
+            let replaced = || next.merge_authorizations.values().any(|other| other.stands() && other.pr_id == authorization.pr_id);
+            (authorization.user_id != Feedback::ALONDRA && authorization.attempt != MergeAttemptState::Confirmed
                 && pr.state != PrState::Merged && !replaced())
-                .then(|| (id.clone(), why(before.pull_requests.get(&earlier.pr_id), pr, command)))
+                .then(|| (id.clone(), match why(before.pull_requests.get(&earlier.pr_id), pr, command) {
+                    lapse @ (MergeLapse::HandedBack { .. } | MergeLapse::NewCommits | MergeLapse::BackToWork) => AcceptanceState::Returned { lapse },
+                    lapse @ (MergeLapse::NewBase | MergeLapse::DeliveredAgain) => AcceptanceState::Ended { lapse: Some(lapse), changed },
+                }))
         })
         .collect();
-    for (id, lapse) in lapsed {
-        next.merge_authorizations.get_mut(&id).expect("read above").lapse = Some(lapse);
+    for (id, state) in lapsed {
+        next.merge_authorizations.get_mut(&id).expect("read above").state = state;
     }
 }
 

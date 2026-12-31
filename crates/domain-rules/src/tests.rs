@@ -1006,7 +1006,7 @@ fn accepting_a_pr_delivery_authorizes_alondra_to_merge_it() {
     present(&mut s, "d", pr_targets());
     let out = exec(&mut s, user(), Command::AcceptDelivery { presentation_id: "d".into(), targets: pr_targets() }).unwrap();
     let authorization = s.merge_authorizations.values().next().expect("an authorization for the PR");
-    assert_eq!((authorization.head.as_str(), authorization.method, authorization.attempt, authorization.valid),
+    assert_eq!((authorization.head.as_str(), authorization.method, authorization.attempt, authorization.stands()),
         ("head1", MergeMethod::Squash, MergeAttemptState::Unclaimed, true));
     assert_eq!(s.tasks[&"t".into()].state, TaskState::WaitingDependency, "accepted, waiting for Alondra's merge");
     assert!(!out.effects.iter().any(|e| matches!(e, DomainEffect::NotifyAgent { .. })), "nothing for the node to do: {:?}", out.effects);
@@ -1041,12 +1041,12 @@ fn alondra_authorizes_its_own_merge_only_for_an_untouched_auto_merge_delivery() 
     let out = exec(&mut s, Actor::System, auto("auto-1")).unwrap();
     assert!(out.effects.is_empty(), "nothing to tell anyone before the merge");
     let authorization = &s.merge_authorizations[&"auto-1".into()];
-    assert_eq!((authorization.user_id.as_str(), authorization.valid), (Feedback::ALONDRA, true));
+    assert_eq!((authorization.user_id.as_str(), authorization.stands()), (Feedback::ALONDRA, true));
     assert!(s.pull_requests[&"pr".into()].review.as_ref().unwrap().decisions.is_empty(), "no review decision is made up");
     assert_eq!(s.tasks[&"t".into()].state, TaskState::ForYourReview, "no acceptance is made up");
     exec(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "d".into(), targets: pr_targets(),
         body: "Wait".into(), instruction: Instruction::Changes }).unwrap();
-    assert!(!s.merge_authorizations[&"auto-1".into()].valid, "the user's feedback stops Alondra's merge");
+    assert!(!s.merge_authorizations[&"auto-1".into()].stands(), "the user's feedback stops Alondra's merge");
 }
 #[test]
 fn alondra_takes_over_an_uncertain_node_attempt() {
@@ -1193,7 +1193,7 @@ fn head_push_invalidates_authorization_and_merge_external_does_not_accept() {
     );
     assert!(s.interactions[&"d".into()].withdrawn, "the delivery behind the PR is withdrawn");
 
-    assert!(!s.merge_authorizations[&"auth".into()].valid);
+    assert!(!s.merge_authorizations[&"auth".into()].stands());
 }
 #[test]
 fn lifetime_pr_survives_cancel_reopen_and_register_is_noop() {
@@ -2462,7 +2462,7 @@ fn stack_readiness_is_explicit_and_merge_requires_upstream_merge_and_retarget() 
     )
     .unwrap();
     assert!(
-        s.merge_authorizations[&"auth-down".into()].valid,
+        s.merge_authorizations[&"auth-down".into()].stands(),
         "retarget without content change preserves acceptance"
     );
     exec(
@@ -2526,7 +2526,7 @@ fn cancellation_during_merge_preserves_observation_without_completion() {
         s.merge_authorizations[&"auth".into()].attempt,
         MergeAttemptState::Confirmed
     );
-    assert!(!s.merge_authorizations[&"auth".into()].valid);
+    assert!(!s.merge_authorizations[&"auth".into()].stands());
     reject_unchanged(
         &mut s,
         Actor::System,
@@ -2687,7 +2687,7 @@ fn mixed_package_needs_merge_authorization_and_document_decision() {
     assert_eq!(complete(&mut s).unwrap_err().code, "acceptance_missing");
     // A rejection invalidates the authorization; a later approval alone is not enough.
     decide(&mut s, false);
-    assert!(!s.merge_authorizations[&"auth".into()].valid);
+    assert!(!s.merge_authorizations[&"auth".into()].stands());
     decide(&mut s, true);
     assert!(!accepted(&s));
     assert_eq!(s.document_reviews[0].decisions.len(), 2);

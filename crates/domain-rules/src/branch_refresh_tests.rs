@@ -36,7 +36,7 @@ fn delivered_head(s: &DomainState) -> String {
 
 fn accepted_and_authorized(s: &DomainState) -> (bool, bool) {
     let InteractionPayload::Delivery { acceptance, .. } = &s.interactions[&"final".into()].payload else { panic!("a delivery") };
-    (acceptance.as_ref().is_some_and(|acceptance| acceptance.valid), s.merge_authorizations[&"go".into()].valid)
+    (acceptance.as_ref().is_some_and(|acceptance| acceptance.valid), s.merge_authorizations[&"go".into()].stands())
 }
 
 // spec: branch-update/refresh-record/recorded-before-the-push

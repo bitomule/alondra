@@ -1586,7 +1586,7 @@ fn second_merge_authorization_from_the_same_snapshot_is_stale() {
     ));
     assert_eq!(store.load().unwrap(), authorized);
     let kept = &authorized.merge_authorizations[&"squash-on-device-a".into()];
-    assert!(kept.valid && kept.method == MergeMethod::Squash);
+    assert!(kept.stands() && kept.method == MergeMethod::Squash);
 }
 
 fn store_with_an_accepted_merge(fixture: &Fixture) -> DomainStore {
@@ -1624,8 +1624,28 @@ fn why_an_accepted_merge_was_taken_away_is_the_same_after_a_restart() {
         let mut reopened = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
         let stored = reopened.load().unwrap();
         let kept = &stored.merge_authorizations[&"go".into()];
-        assert_eq!((kept.valid, kept.lapse.as_ref()), (false, Some(&why)));
+        assert_eq!((kept.stands(), kept.lapse()), (false, Some(&why)));
     }
+}
+
+/// The merge authorizations as they were stored before they had a closed state.
+const OLDER_MERGES: &str = "ALTER TABLE merge_authorizations ADD COLUMN valid INTEGER NOT NULL DEFAULT 1 CHECK(valid IN(0,1));
+    ALTER TABLE merge_authorizations DROP COLUMN state;
+    ALTER TABLE merge_authorizations DROP COLUMN user_wrote_since;";
+
+// spec: merge-queue/Acceptance/take-back
+#[test]
+fn a_merge_an_older_version_took_away_is_read_as_ended_and_never_comes_back() {
+    let fixture = Fixture::new();
+    let store = store_with_an_accepted_merge(&fixture);
+    store.conn.execute_batch(OLDER_MERGES).unwrap();
+    store.conn.execute_batch(r#"ALTER TABLE merge_authorizations ADD COLUMN lapse TEXT CHECK(lapse IS NULL OR json_valid(lapse));
+        UPDATE merge_authorizations SET valid=0, lapse='{"kind":"new_commits"}';"#).unwrap();
+    drop(store);
+    let mut upgraded = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let stored = upgraded.load().unwrap().merge_authorizations[&"go".into()].clone();
+    assert_eq!(stored.state, alondra_domain_model::AcceptanceState::Ended {
+        lapse: Some(alondra_domain_model::MergeLapse::NewCommits), changed: false });
 }
 
 // spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
@@ -1634,10 +1654,11 @@ fn why_an_accepted_merge_was_taken_away_is_the_same_after_a_restart() {
 fn a_merge_stored_before_its_reason_was_kept_reads_as_having_none_and_keeps_it_from_then_on() {
     let fixture = Fixture::new();
     let store = store_with_an_accepted_merge(&fixture);
-    store.conn.execute_batch("ALTER TABLE merge_authorizations DROP COLUMN lapse;").unwrap();
+    store.conn.execute_batch(OLDER_MERGES).unwrap();
     drop(store);
     let mut upgraded = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
-    assert_eq!(upgraded.load().unwrap().merge_authorizations[&"go".into()].lapse, None);
+    let upgraded_merge = upgraded.load().unwrap().merge_authorizations[&"go".into()].clone();
+    assert_eq!((upgraded_merge.stands(), upgraded_merge.lapse()), (true, None));
 
     execute(&mut upgraded, &Actor::System, "new-commits", Command::ObservePrState {
         pr_id: "pr-1".into(), head: "bbb".into(), base: "main".into(), state: PrState::Open, merged_head: None,
@@ -1645,7 +1666,7 @@ fn a_merge_stored_before_its_reason_was_kept_reads_as_having_none_and_keeps_it_f
     drop(upgraded);
 
     let mut reopened = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
-    assert_eq!(reopened.load().unwrap().merge_authorizations[&"go".into()].lapse, Some(alondra_domain_model::MergeLapse::NewCommits));
+    assert_eq!(reopened.load().unwrap().merge_authorizations[&"go".into()].lapse(), Some(&alondra_domain_model::MergeLapse::NewCommits));
 }
 
 #[test]
@@ -3148,8 +3169,8 @@ fn a_migrated_table_with_a_broken_reference_is_refused_when_it_opens() {
     store.conn.execute_batch(
         "PRAGMA foreign_keys=OFF;
          ALTER TABLE merge_authorizations DROP COLUMN despite_pending_message;
-         INSERT INTO merge_authorizations(id,task_id,pr_id,presentation_id,head,method,user_id,valid,attempt,claimed_by,at_revision)
-         VALUES('orphan','no-task','no-pr','no-card','head','squash','user',1,'unclaimed',NULL,1);",
+         INSERT INTO merge_authorizations(id,task_id,pr_id,presentation_id,head,method,user_id,state,attempt,claimed_by,at_revision)
+         VALUES('orphan','no-task','no-pr','no-card','head','squash','user','{\"state\":\"stands\"}','unclaimed',NULL,1);",
     ).unwrap();
     drop(store);
     let refused = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).err().expect("a dangling merge authorization is refused");

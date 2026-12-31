@@ -413,12 +413,12 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     And no branch update is recorded for it and Alondra ran no suite
 
   Scenario: A pull request delivered again with nothing left to validate is merged although its worktree was released
-    Given Alondra brought pull request 7 up to date at head "H", it went back to the node, and the node delivered it again at "H" with every check valid and shared with "origin"
+    Given Alondra brought pull request 7 up to date at head "H", it went back to the node, and every check is valid at "H" and shared with "origin"
     And "H" still holds the head of "main"
     And Alondra released the task's worktree while the task waited
     And the repository's main checkout is at a commit other than "H"
-    When the user accepts pull request 7 and Alondra looks at it to merge it
-    Then pull request 7 is merged at "H"
+    When the node delivers pull request 7 again at "H" and Alondra looks at it to merge it
+    Then pull request 7 is merged at "H" with the acceptance the user gave before
     And the task's worktree stays released
     And the node got no message about the merge
 

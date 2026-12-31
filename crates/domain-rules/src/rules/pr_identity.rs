@@ -343,14 +343,14 @@ pub(crate) fn move_references(domain: &mut DomainState, kept: &PullRequest, gone
     domain.merge_authorizations.update_where(|_, a| a.pr_id == *loser, |_, a| a.pr_id = survivor.clone());
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut order: Vec<_> = domain.merge_authorizations.values()
-        .filter(|a| a.pr_id == *survivor && a.valid)
+        .filter(|a| a.pr_id == *survivor && a.stands())
         .map(|a| (a.at_revision, a.id.clone()))
         .collect();
     order.sort();
     for (_, id) in order {
         let a = domain.merge_authorizations.get_mut(&id).unwrap();
         if !seen.insert(a.head.clone()) && a.attempt == MergeAttemptState::Unclaimed {
-            a.valid = false;
+            a.state = AcceptanceState::ENDED;
         }
     }
 }
