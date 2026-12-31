@@ -39,6 +39,11 @@ public struct AppFeature: Sendable {
         public var tasksPath = StackState<DetailRoute.State>()
         public var newRequestPath = StackState<DetailRoute.State>()
         @Presents public var mcpSignIn: McpSignInFeature.State?
+        public var arrangement = DeskArrangement.stack
+        /// The task open beside the list only because no card waits.
+        var deskFiller: StackElementID?
+        /// Cards whose screen left while the queue still lists them.
+        var deskLeft: Set<String> = []
 
         /// The view a tab shows at its root, nil while another screen covers it.
         func root(of tab: Tab) -> ViewKey? {
@@ -53,6 +58,10 @@ public struct AppFeature: Sendable {
     public enum Action {
         case appeared, disappeared
         case tabSelected(State.Tab)
+        case arranged(DeskArrangement)
+        /// A row of the list beside what is open was tapped.
+        case deskOpened(ViewKey)
+        case deskBack
         case settingsPresented(Bool)
         /// A card was tapped in Waiting for You: its screen replaces whatever was pushed there.
         case openFromTriage(ViewKey)
@@ -108,6 +117,8 @@ public struct AppFeature: Sendable {
             SpecMapStack.settle(&state.inboxPath)
             SpecMapStack.settle(&state.tasksPath)
             SpecMapStack.settle(&state.newRequestPath)
+            Desk.follow(action, &state)
+            Desk.settle(&state)
             return effect
         }
         .ifLet(\.$mcpSignIn, action: \.mcpSignIn) { McpSignInFeature() }
@@ -144,6 +155,16 @@ public struct AppFeature: Sendable {
                 if let shown = state.root(of: tab) { openings.tapped(shown) } else { openings.left() }
             }
             state.tab = tab
+            return .none
+        case .arranged(let arrangement):
+            return Desk.arrange(arrangement, &state)
+        case .deskOpened(let key):
+            let shown = state.openKey
+            Desk.open(key, &state)
+            if let opened = state.openKey, opened != shown { openings.tapped(opened) }
+            return .none
+        case .deskBack:
+            Desk.back(&state)
             return .none
         case .settingsPresented(let value):
             state.settingsPresented = value
@@ -204,7 +225,9 @@ public struct AppFeature: Sendable {
             return .none
         case .inboxPath(.element(id: let id, action: let route)):
             if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.inboxPath) }
-            if case .handOff(let request)? = route.delegate { return deliver(request, from: state.inboxPath[id: id]?.key) }
+            let key = state.inboxPath[id: id]?.key
+            Desk.leave(id, after: route, &state)
+            if case .handOff(let request)? = route.delegate { return deliver(request, from: key) }
             if case .open(let key)? = route.delegate { push(key, onto: &state.inboxPath, owner: "ios.detail") }
             return .none
         case .tasksPath(.element(id: let id, action: let route)):
@@ -271,11 +294,8 @@ public struct AppFeature: Sendable {
     /// A screen that left once its action was saved on this device: the queue shows the result at
     /// once, and the action is delivered and settled here, where it outlives the screen.
     private func deliver(_ request: ActionRequest, from key: ViewKey?) -> Effect<Action> {
-        let cardID = key.flatMap { key in
-            ["card:", "pull_request:"].first { key.rawValue.hasPrefix($0) }.map { String(key.rawValue.dropFirst($0.count)) }
-        }
         return .merge(
-            cardID.map { .send(.triage(.handedOff(request, cardID: $0))) } ?? .none,
+            key?.cardID.map { .send(.triage(.handedOff(request, cardID: $0))) } ?? .none,
             .run { [viewsClient] send in
                 let prepared: ActionRequest
                 do { prepared = try await viewsClient.prepare(request) }

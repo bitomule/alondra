@@ -1,3 +1,4 @@
+// implements: iphone-duo
 // implements: phone-connection
 // implements: phone-connection/measurements
 import AlondraAttachments
@@ -17,13 +18,26 @@ public struct CardDetailView: View {
     @FocusState private var replyFocused: Bool
     @State private var technicalOpen = false
     @State private var openFolds: Set<String> = []
+    @State private var fit = AnswersFit()
     @Environment(\.dynamicTypeSize) private var typeSize
+    private let part: CardPart
 
-    public init(store: StoreOf<CardDetailFeature>) { self.store = store }
+    public init(store: StoreOf<CardDetailFeature>, part: CardPart = .whole) {
+        self.store = store
+        self.part = part
+    }
 
     private var kind: Kind { Kind(store.subject?.card?.kind) }
 
     public var body: some View {
+        if part == .answering || part == .replying {
+            Apart { answering }
+        } else {
+            screen
+        }
+    }
+
+    private var screen: some View {
         methodDialog(specDialogs(sheets(alerts(base))))
             .sensoryFeedback(.selection, trigger: store.composing?.anchor)
             .sensoryFeedback(.success, trigger: store.comments.count) { old, new in new > old }
@@ -113,7 +127,11 @@ public struct CardDetailView: View {
         .phaseAnimator([0.45, 1]) { view, opacity in view.opacity(opacity) } animation: { _ in .easeInOut(duration: 0.8) }
     }
 
-    private func reader(_ subject: CardDetailFeature.Subject) -> some View {
+    @ViewBuilder private func reader(_ subject: CardDetailFeature.Subject) -> some View {
+        if part == .whole { whole(subject) } else { Apart { besideList(subject) } }
+    }
+
+    private func whole(_ subject: CardDetailFeature.Subject) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header(subject)
@@ -125,6 +143,90 @@ public struct CardDetailView: View {
         .accessibilityIdentifier("cardDetail.loaded")
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .bottom) { actionBar(subject) }
+    }
+
+    private func besideList(_ subject: CardDetailFeature.Subject) -> some View {
+        VStack(spacing: 0) {
+            text(subject)
+            if part == .desk, !fit.follows { measuredBar(subject) }
+        }
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fit.room = $0 }
+                .ignoresSafeArea(.keyboard)
+        }
+        .onChange(of: fit) { if !replyFocused { fit.settle() } }
+        .onChange(of: replyFocused) { if !replyFocused { fit.settle() } }
+    }
+
+    private func text(_ subject: CardDetailFeature.Subject) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 20) {
+                    header(subject)
+                    ownText(subject)
+                    if part == .desk, optionsScroll(subject) {
+                        options(subject).controlSize(.large).buttonBorderShape(.capsule).font(.headline)
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 24)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fit.text = $0 }
+                if part == .desk {
+                    if fit.follows { measuredBar(subject) }
+                    if let task = subject.card?.askingTask {
+                        AskingTaskPanel(store: store, task: task).padding(20)
+                    }
+                }
+            }
+            .frame(maxWidth: Self.readableWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier("cardDetail.loaded")
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private static let readableWidth: CGFloat = 700
+
+    /// As tall under the text as pinned: a height that changed with the place would move it back and forth forever.
+    private func measuredBar(_ subject: CardDetailFeature.Subject) -> some View {
+        actionBar(subject)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: Self.readableWidth)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fit.bar = $0 }
+    }
+
+    /// The card's buttons and its reply on their own, away from its text, with the task it comes from in
+    /// the room left. While a reply is written only the field is there, over the keyboard.
+    @ViewBuilder private var answering: some View {
+        if let subject = store.subject {
+            VStack(spacing: 0) {
+                GlassActionBar {
+                    if part == .answering { commentHint }
+                    if let specs, specs.isRead { ChangeRequestsBar(store: specs) }
+                    if let error = store.actions.error { Text(error).font(.caption).foregroundStyle(Palette.rose) }
+                    if part == .answering {
+                        ViewThatFits(in: .vertical) {
+                            options(subject)
+                            ScrollView { options(subject) }.scrollBounceBehavior(.basedOnSize)
+                        }
+                    }
+                    if let reply = subject.replyAction {
+                        AttachmentStrip(store: store.scope(state: \.attachments, action: \.attachments))
+                        composer(reply)
+                    }
+                }
+                .layoutPriority(1)
+                if part == .answering, let task = subject.card?.askingTask {
+                    ScrollView { AskingTaskPanel(store: store, task: task).padding(20) }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: part == .replying)
+            .frame(maxHeight: part == .replying ? nil : .infinity, alignment: .top)
+            .accessibilityIdentifier("cardDetail.answering")
+        } else {
+            placeholder
+        }
     }
 
     private func ownText(_ subject: CardDetailFeature.Subject) -> some View {
@@ -566,4 +668,36 @@ public struct CardDetailView: View {
 private extension AlondraContract.Card {
     /// A plan's opened card does not repeat the summary its face says.
     var openedText: String? { contentRow?.kind == "plan" ? openedWhy ?? why : why }
+}
+
+/// Which part of a card a screen shows.
+public enum CardPart: Equatable, Sendable {
+    /// The card on a screen of its own, with its answers pinned at the bottom.
+    case whole
+    /// The card beside a list: its answers follow the text when both fit, and its task goes under them.
+    case desk
+    /// The text alone, with the answers elsewhere on screen.
+    case reading
+    /// The answers alone.
+    case answering
+    /// The reply alone, while it is written.
+    case replying
+}
+
+/// Whether the answers fit right under the text, or stay pinned at the bottom.
+private struct AnswersFit: Equatable {
+    var text: CGFloat = 0
+    var bar: CGFloat = 0
+    var room: CGFloat = 0
+    private(set) var follows = false
+
+    mutating func settle() { follows = text > 0 && bar > 0 && text + bar <= room }
+}
+
+/// A view of its own for a layout only some screens use, so drawing the others never holds it on the
+/// iPhone's main thread stack.
+private struct Apart<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }
