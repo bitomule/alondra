@@ -1467,8 +1467,9 @@ fn a_changed_file_the_project_answers_for_is_not_listed() {
         ("alondra.toml", Some(&settings)),
         ("tools/old.py", None),
     ];
-    for (path, text) in changes {
-        let (root, base) = changed_files_repository();
+    let (root, base) = changed_files_repository();
+    for (at, (path, text)) in changes.into_iter().enumerate() {
+        git(&root, &["switch", "--quiet", "-c", &format!("change-{at}"), &base]);
         match text {
             Some(text) => put(&root, path, text),
             None => std::fs::remove_file(root.join(path)).unwrap(),
