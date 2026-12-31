@@ -51,7 +51,10 @@ pub(super) fn request_outcome(domain: &DomainState, request: &RequestId) -> Done
             (!lines.is_empty()).then(|| lines.join("\n"))
         })
     };
-    DoneCard { request_id: request.0.clone(), withdrawn: domain.requests.get(request).is_some_and(|request| request.withdrawn), summary, tasks: results }
+    let record = domain.requests.get(request);
+    let title = record.and_then(|request| request.title.as_deref())
+        .map(|title| title.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|title| !title.is_empty());
+    DoneCard { request_id: request.0.clone(), request: title, withdrawn: record.is_some_and(|request| request.withdrawn), summary, tasks: results }
 }
 
 /// Check new system outcomes against the same state that supplies both their title and body.

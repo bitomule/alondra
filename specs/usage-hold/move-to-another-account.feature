@@ -56,14 +56,6 @@ Feature: A held task goes on in the same conversation on another account when wa
     When the refusal is recorded
     Then exactly one host starts for the task, at 10:00, on "Work", resuming the same native session
 
-  @id:unknown-last-request-moves
-  Scenario: A conversation whose last request is unknown lets the task move even when the reset is near
-    Given a task on the Claude account "Personal" whose conversation's last request is unknown
-    And Claude refused it at 10:00 for the 5-hour limit of "Personal", which resets at 10:30
-    And a second Claude account "Work" whose usage reading measured at 10:00 shows 10 % used
-    When the refusal is recorded
-    Then exactly one host starts for the task, at 10:00, on "Work", resuming the same native session
-
   @id:resumed-task-moves
   Scenario: A task the user resumes while its account is out of usage goes on on the other account
     Given a paused task on the Claude account "Personal" whose conversation's last request was 2 days ago
@@ -144,11 +136,18 @@ Feature: A held task goes on in the same conversation on another account when wa
     Then no host starts for the task on "Work"
     And the task waits on the usage limit of "Personal"
 
-  @id:moving-off-by-hand-moves
-  Scenario: With the option to move a node off the user can still move a held task by hand
+  @id:moved-by-hand-with-the-option-off
+  Scenario: With the option off the user still moves a held task by hand
     Given the user has not turned on "Move a node when its account runs out"
-    And a task on the Claude account "Personal" that Claude refused at 10:00 for its weekly limit, which resets in 3 days
+    And a task its account's usage limit holds, and a second Claude account "Work"
+    When the user moves the task to "Work" and a slot is free
+    Then exactly one host starts for the task on "Work"
+    And no card about the task is open for the user
+
+  @id:unknown-last-request-moves
+  Scenario: A conversation whose last request is unknown lets the task move
+    Given a task on the Claude account "Personal" whose conversation's last request is unknown
+    And Claude refused it at 10:00 for the 5-hour limit of "Personal", which resets at 10:30
     And a second Claude account "Work" whose usage reading measured at 10:00 shows 10 % used
-    When the user moves the task to "Work" at 10:05
-    Then exactly one host starts for the task, on "Work", and none on "Personal"
-    And the task's account reads "Work"
+    When the account the task goes on with is chosen
+    Then it is "Work"

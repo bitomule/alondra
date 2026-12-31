@@ -18,6 +18,8 @@ Feature: The worktrees a live task holds are listed on its row
   Scenario: A paused task and a waiting task still list their worktrees
     Given a task paused by the user with an open worktree
     And a task that waits for another task with an open worktree
+    And a task that waits for the user to answer a question with an open worktree
+    And a task that waits for a free slot with an open worktree
     When the task list is shown
     Then the row of each task lists its folder
 

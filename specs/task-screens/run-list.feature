@@ -30,14 +30,14 @@ Feature: The executions of a task name the provider of each one
       | Codex       |
       | Antigravity |
 
-  @id:ends-with-the-cost
-  Scenario: An execution whose cost is known ends its line with it
-    Given a task in stages whose first execution ran on a Claude model with the account "Trabajo" and cost 3.12 dollars
+  @id:names-the-cost
+  Scenario: An execution says what it cost
+    Given a task in stages whose first execution ran on Claude's Sonnet and cost 3.12 dollars
     When its detail is shown in English
-    Then the line of the first execution is the model's name followed by " · Claude · Trabajo · $3.12"
+    Then the line of the first execution reads "Sonnet · Claude · $3.12"
 
-  @id:lists-the-latest-twelve
-  Scenario: Only the latest 12 executions are listed, each with its own number
+  @id:latest-twelve
+  Scenario: Only the latest twelve executions are listed
     Given a task in stages with 13 executions
     When its detail is shown
-    Then it lists 12 executions, numbered from 2 to 13 in that order
+    Then it lists the executions 2 to 13, each with its own number

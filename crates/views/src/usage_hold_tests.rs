@@ -109,23 +109,12 @@ fn a_reset_time_shows_only_while_it_is_ahead() {
 // spec: usage-hold/held-state/card-names-the-provider
 #[test]
 fn the_card_of_the_hold_says_what_it_waits_for_and_names_the_provider() {
-    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
-        assert_eq!(explanations(&one(provider, None)), [
+    for (provider, name, resets_at) in [(Provider::Claude, "Claude", None), (Provider::Claude, "Claude", Some(NOON)), (Provider::Codex, "Codex", None)] {
+        assert_eq!(explanations(&one(provider, resets_at)), [
             format!("Las tareas que van por {name} esperan a que se reinicie el límite o a que el medidor de uso diga que la cuenta vuelve a tener margen. Entonces Alondra prueba una; cuando {name} responda, siguen todas."),
             format!("The tasks that run through {name} wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when {name} answers, every waiting task goes on."),
         ]);
     }
-}
-
-// spec: usage-hold/held-state/card-without-the-hour
-#[test]
-fn the_card_of_a_hold_whose_reset_time_is_known_says_the_same_without_the_hour() {
-    let known = one(Provider::Claude, Some(NOON));
-    assert_eq!(states(&known, true)[0], "Límite de Claude hasta las 12:00", "the reset time is known");
-    assert_eq!(explanations(&known), [
-        "Las tareas que van por Claude esperan a que se reinicie el límite o a que el medidor de uso diga que la cuenta vuelve a tener margen. Entonces Alondra prueba una; cuando Claude responda, siguen todas.",
-        "The tasks that run through Claude wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Claude answers, every waiting task goes on.",
-    ]);
 }
 
 // spec: usage-hold/held-state/card-names-the-account
@@ -241,6 +230,22 @@ fn a_card_for_a_failing_service_counts_the_tasks_that_wait() {
         assert_eq!(card(1, Lang::En), format!("{name}'s API is failing: a task waits"));
         assert_eq!(card(3, Lang::En), format!("{name}'s API is failing: 3 tasks wait"));
     }
+}
+
+// spec: usage-hold/hold-card/outage-names-no-account
+#[test]
+fn a_failing_services_card_names_no_account_even_with_several() {
+    let two = vec![account(Provider::Claude, "default", "Personal"), account(Provider::Claude, "work", "Trabajo")];
+    let need = hold_card(Provider::Claude, two, "work", ProviderHold::Outage, failing(None, None), 1, Lang::Es).0;
+    assert_eq!(need, "La API de Claude falla: una tarea espera");
+}
+
+// spec: usage-hold/hold-card/sign-in-card-counts
+#[test]
+fn a_sign_in_card_for_several_tasks_counts_them_in_its_reason() {
+    let why = |lang| hold_card(Provider::Claude, alone(Provider::Claude), "default", ProviderHold::SignedOut, failing(None, None), 3, lang).1;
+    assert!(why(Lang::Es).starts_with("La sesión de Claude caducó y esperan 3 tareas."), "{}", why(Lang::Es));
+    assert!(why(Lang::En).starts_with("The Claude sign-in expired and 3 tasks wait."), "{}", why(Lang::En));
 }
 
 // spec: usage-hold/hold-card/outage-cannot-reach

@@ -10370,6 +10370,30 @@ fn outcome_state() -> DomainState {
     state
 }
 
+// spec: task-screens/finished-request-card/a-cancelled-task-says-why-it-was-cancelled
+// spec: task-screens/finished-request-card/the-card-links-every-pull-request-of-its-tasks
+#[test]
+fn a_partly_done_request_names_itself_each_task_its_reason_and_its_prs() {
+    let state = outcome_state();
+    let mut live = LiveSnapshot::default();
+    live.cancel_reasons.insert("t-docs".into(), "La documentación ya existía".into());
+    let links = "[owner/alondra#1290](https://github.com/owner/alondra/pull/1290) · [owner/alondra#1291](https://github.com/owner/alondra/pull/1291)";
+    for (lang, title, why, cancelled) in [
+        (Lang::En, "Done in part: “Dos cuentas de Claude”",
+            "Cancelled: “Documentar las cuentas”. Done: “Guardar varias cuentas de Claude” and “Cambiar de cuenta en Ajustes” (PR #1290 and PR #1291).",
+            "Documentar las cuentas — La documentación ya existía"),
+        (Lang::Es, "Hecho en parte: «Dos cuentas de Claude»",
+            "Cancelada: «Documentar las cuentas». Hechas: «Guardar varias cuentas de Claude» y «Cambiar de cuenta en Ajustes» (PR #1290 y PR #1291).",
+            "Documentar las cuentas — La documentación ya existía"),
+    ] {
+        let view = render(&state, &live, Client::Ios, lang, &format!("card:{OUTCOME_DONE_CARD}"), "2026-10-26T10:00:00Z");
+        let view = serde_json::to_string(&view).unwrap();
+        for expected in [title, why, cancelled, links] {
+            assert!(view.contains(expected), "{lang:?} lacks {expected}: {view}");
+        }
+    }
+}
+
 #[test]
 fn outcome_cards_match_goldens() {
     let state = outcome_state();
@@ -10399,19 +10423,21 @@ fn outcome_cards_match_goldens() {
     assert!(differ.is_empty(), "{differ:?} differ from their goldens");
 }
 
+// spec: task-screens/finished-request-card/the-title-names-the-request-and-its-outcome-once
+// spec: task-screens/finished-request-card/a-finished-task-is-shown-as-done-with-its-pull-request
 #[test]
-fn an_outcome_card_names_its_request_above_and_not_in_its_headline() {
+fn an_outcome_card_names_its_request_once() {
     let state = outcome_state();
     for (card, lang, title, meta) in [
-        (OUTCOME_DONE_CARD, Lang::Es, "Hecho en parte: se canceló 1 de 3 tareas", "Dos cuentas de Claude"),
-        (OUTCOME_DONE_CARD, Lang::En, "Done in part: 1 of 3 tasks was cancelled", "Dos cuentas de Claude"),
-        (OUTCOME_ANSWER_CARD, Lang::Es, "Sí: el iPhone ya cifra las imágenes antes de subirlas", "Cifrar imágenes en R2"),
-        (OUTCOME_TASKS_CARD, Lang::Es, "He creado 3 tareas", "Sincronizar notas"),
-        (OUTCOME_TASKS_CARD, Lang::En, "I created 3 tasks", "Sincronizar notas"),
+        (OUTCOME_DONE_CARD, Lang::Es, "Hecho en parte: «Dos cuentas de Claude»", None),
+        (OUTCOME_DONE_CARD, Lang::En, "Done in part: “Dos cuentas de Claude”", None),
+        (OUTCOME_ANSWER_CARD, Lang::Es, "Sí: el iPhone ya cifra las imágenes antes de subirlas", Some("Cifrar imágenes en R2")),
+        (OUTCOME_TASKS_CARD, Lang::Es, "He creado 3 tareas", Some("Sincronizar notas")),
+        (OUTCOME_TASKS_CARD, Lang::En, "I created 3 tasks", Some("Sincronizar notas")),
     ] {
         let view = render(&state, &LiveSnapshot::default(), Client::Ios, lang, &format!("card:{card}"), "2026-10-26T10:00:00Z");
         let Some(Item::Card(shown)) = view.sections.iter().flat_map(|section| &section.items).next() else { panic!("{card} renders as a card") };
-        assert_eq!((shown.title.as_str(), shown.meta.as_deref()), (title, Some(meta)));
+        assert_eq!((shown.title.as_str(), shown.meta.as_deref()), (title, meta));
         assert!(shown.actions.iter().any(|action| action.id.starts_with("read:")), "{card} is marked seen");
     }
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, &format!("card:{OUTCOME_DONE_CARD}"), "2026-10-26T10:00:00Z");
@@ -10422,7 +10448,7 @@ fn an_outcome_card_names_its_request_above_and_not_in_its_headline() {
     assert_eq!(facts, [
         ("Hecha: Guardar varias cuentas de Claude · github.com/owner/alondra#1290".to_owned(), Some(Link::View { key: "task:t-store".into() })),
         ("Hecha: Cambiar de cuenta en Ajustes · github.com/owner/alondra#1291".to_owned(), Some(Link::View { key: "task:t-switch".into() })),
-        ("Cancelada: Documentar las cuentas".to_owned(), Some(Link::View { key: "task:t-docs".into() })),
+        ("Cancelada: Documentar las cuentas — Sin motivo registrado".to_owned(), Some(Link::View { key: "task:t-docs".into() })),
     ]);
 }
 
@@ -11460,7 +11486,7 @@ fn absorbed_pending_outcomes_link_the_receiver_without_claiming_success() {
         let view = render(&state, &LiveSnapshot::default(), client, Lang::Es,
             &format!("card:{OUTCOME_DONE_CARD}"), "2026-10-26T10:00:00Z");
         let text = serde_json::to_string(&view).unwrap();
-        assert!(text.contains("El trabajo continúa en otra tarea"), "{text}");
+        assert!(text.contains("Continúa en otra tarea"), "{text}");
         assert!(text.contains("Contratos de tarjetas"), "{text}");
         assert!(!text.contains("El arreglo ya está hecho"), "{text}");
         assert!(!text.contains("Terminaron todas las tareas"), "{text}");

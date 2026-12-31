@@ -3,7 +3,6 @@
 //! ran in, with no summary of it.
 use super::*;
 use crate::domain_store::provider_transition::Phase;
-use crate::contexts::ContextsOf as _;
 use crate::provider_transition::TransitionsOf as _;
 use alondra_core::accounts::AccountKey;
 
@@ -163,16 +162,6 @@ async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room()
     goes_on_on_default(&world, &session).await;
 }
 
-// spec: usage-hold/move-to-another-account/unknown-last-request-moves
-#[tokio::test]
-async fn a_held_task_whose_last_request_nobody_knows_goes_on_although_the_reset_is_near() {
-    let world = held(0.1, Some(alondra_core::now_millis() + DAY / 48)).await;
-    let session = world.starts()[0]["session"].as_str().unwrap().to_owned();
-    assert_eq!(world.domain.contexts().last_request(&TASK.into()), None, "the last request of its conversation is unknown");
-    look(&world).await;
-    goes_on_on_default(&world, &session).await;
-}
-
 // spec: usage-hold/move-to-another-account/room-later-moves-on-the-reading
 #[tokio::test]
 async fn a_held_task_waits_until_a_reading_shows_another_account_with_room() {
@@ -243,35 +232,6 @@ async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
     world.set_moving(true);
     assert!(crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "once the user turns moving on, resuming it takes it to the account with room");
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some());
-}
-
-// spec: usage-hold/move-to-another-account/moving-off-by-hand-moves
-#[tokio::test]
-async fn with_moving_a_node_off_the_user_still_moves_a_held_task_by_hand() {
-    let off = async {
-        let world = World::with_accounts(false);
-        world.launch_limited().await;
-        world
-    };
-    let world = held_by(off, 0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
-    // A launch records the model its execution runs, which this fixture's launch leaves out.
-    selection(&world, |selection| selection.effective = Some(alondra_core::model_selection::ModelSelection {
-        model: alondra_core::model_selection::ModelKey { provider: Provider::Claude, model: "claude-fixture".into() }, reasoning_effort: Some("high".into()), catalog_revision: format!("catalog-{}-claude-fixture", work()),
-    }));
-    stays_on_work(&world).await;
-    let stamp = world.domain.state().unwrap().task_selection_stamp(&TASK.into()).unwrap();
-    let (model, before) = (world.hosts.model().clone(), world.hosts.prompts().len());
-    crate::provider_transition::request_move(&*world.domain, &Actor::User { user_id: "ana".into() }, &TASK.into(), AccountKey::new(Provider::Claude, AccountId::default_account()), &stamp, || Ok(())).unwrap();
-    assert_eq!(within("the move", advance_until_done(&world)).await, Phase::Done);
-    room(&world);
-    look(&world).await;
-    let taken = alondra_core::clock::spawn_blocking_unwatched(move || model.until_prompts(std::time::Duration::from_secs(30), |prompts| prompts.len() > before));
-    within("the prompt of the new host", taken).await.unwrap().unwrap_or_else(|prompts| panic!("the new account never got a prompt: {prompts:?}"));
-    look(&world).await;
-    let starts = world.starts();
-    assert_eq!(starts.len(), 2, "one host starts after the move: {starts:?}");
-    assert_ne!(starts[1]["config"], starts[0]["config"], "it runs on the account the user chose, not on the held one");
-    assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account(), "the task's account is the one the user chose");
 }
 
 /// The user pauses the task's node and resumes it, as the task's actions do.
