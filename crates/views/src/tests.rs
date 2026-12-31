@@ -10333,6 +10333,8 @@ fn outcome_state() -> DomainState {
     state
 }
 
+// spec: task-screens/finished-request-card/a-cancelled-task-says-why-it-was-cancelled
+// spec: task-screens/finished-request-card/the-card-links-every-pull-request-of-its-tasks
 #[test]
 fn a_partly_done_request_names_itself_each_task_its_reason_and_its_prs() {
     let state = outcome_state();
@@ -10384,6 +10386,7 @@ fn outcome_cards_match_goldens() {
     assert!(differ.is_empty(), "{differ:?} differ from their goldens");
 }
 
+// spec: task-screens/finished-request-card/the-title-names-the-request-and-its-outcome-once
 #[test]
 fn an_outcome_card_names_its_request_once() {
     let state = outcome_state();

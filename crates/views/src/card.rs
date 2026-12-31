@@ -937,6 +937,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     if plan.is_some() {
         card.meta = card.meta.take().and_then(|meta| unrepeated_meta(meta, item, &card.title, context));
     }
+    // implements: task-screens/finished-request-card
     if interaction.is_some_and(|i| i.system_card == Some(SystemCard::RequestDone)) {
         card.meta = card.meta.take().filter(|meta| !card.title.contains(meta.as_str()));
     }
