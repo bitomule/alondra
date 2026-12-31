@@ -3767,6 +3767,11 @@ decides = "state"
 machine = "M-STORE-13"
 triggers = "deletes journal rows older than the window, and the saved tool outputs of a task that last ended before it"
 [[timer]]
+name = "FIRST_PERIOD_MS"
+where = "crates/store-sqlite/src/finished_work/window.rs"
+decides = "pace"
+triggers = "how far back the first review of a schedule looks for setbacks; no state depends on it"
+[[timer]]
 name = "SUMMARY_AFTER_MS"
 where = "crates/store-sqlite/src/history_summary.rs"
 decides = "state"
