@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "552d5a4064958dbf83af502bf7e936a6",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/iphone-duo/book-card-dark-en.png 18fca7ee5579529e42a500b90553f342",
+        "docs/captures/iphone-duo/book-card-light-en.png c2f5a3cc6627c6dda21355ff4797882f",
+        "docs/captures/iphone-duo/book-card-light-es.png d23313d620b3f5e341643dfb560a5e0b",
+        "docs/captures/iphone-duo/book-keyboard-light-en.png 26ddfbd150497f50e1543eb496d05487",
+        "docs/captures/iphone-duo/book-new-light-en.png 16feedd619a800a3871052b566f2105a",
+        "docs/captures/iphone-duo/book-nothing-waiting-light-en.png d9e6ed48c670df0b3494f0039a1515a3",
+        "docs/captures/iphone-duo/book-notice-light-en.png 3d137565acf967eff6eb540403c1849d",
+        "docs/captures/iphone-duo/book-short-card-light-en.png de280f4927830ed961e8fe8ce8a88a8d",
+        "docs/captures/iphone-duo/book-task-light-en.png e3edc806cad06719fe4e7605681aff39",
+        "docs/captures/iphone-duo/closed-card-dark-en.png 8e738d806b80a427b24e6a82cc3e8c44",
+        "docs/captures/iphone-duo/closed-card-light-en.png fbeef071148b8c20f74fc2ecaa3f2d45",
+        "docs/captures/iphone-duo/laptop-card-dark-en.png 7c70814a762f1e154fc6a667fbd87df1",
+        "docs/captures/iphone-duo/laptop-card-light-en.png ad7a2c609a6c4d2e37f6e2ad8f73d9b1",
+        "docs/captures/iphone-duo/laptop-card-light-es.png afb1f6c0eff70cb6988a5df1b058472d",
+        "docs/captures/iphone-duo/laptop-keyboard-light-en.png acb7ba9a31e038c41c381565654b283b",
+        "docs/captures/iphone-duo/laptop-new-light-en.png e5a129b00ff3fbe3dd146d3fcb6ce0e2",
+        "docs/captures/iphone-duo/laptop-nothing-waiting-light-en.png e2e54f2dfefe655e303257156997792c",
+        "docs/captures/iphone-duo/laptop-notice-light-en.png c297a3632c1d70230a39d5558051ceae",
+        "docs/captures/iphone-duo/laptop-short-card-light-en.png 81beb0b7a165af6892cc496f6684e046",
+        "docs/captures/iphone-duo/laptop-task-light-en.png 9d97d54d671cb57e24aba684cded3fe2",
+        "docs/captures/iphone-duo/open-card-dark-en.png dcd913373841c5ff89d331c534a3f01f",
+        "docs/captures/iphone-duo/open-card-light-en.png 6d57b6c56dd2425647f83d897df6d9db",
+        "docs/captures/iphone-duo/open-card-light-es.png 407bc1db49af25edaae6e203bfd777b4",
+        "docs/captures/iphone-duo/open-keyboard-light-en.png 3e26bf5050820639d6b90202ad6d5cbf",
+        "docs/captures/iphone-duo/open-new-light-en.png cce028e2e3ca883a1eb10ec0ddcffaa4",
+        "docs/captures/iphone-duo/open-nothing-waiting-light-en.png dc869523484f7a1424a533a19383a2ed",
+        "docs/captures/iphone-duo/open-notice-light-en.png 400015488afc77fb8843753fed886649",
+        "docs/captures/iphone-duo/open-short-card-light-en.png 7f0aa805829c7b3f667aef2d4af2d5b6",
+        "docs/captures/iphone-duo/open-task-light-en.png 8f357fa32dc703c3f9cd6bfd8257b04a",
+        "docs/captures/iphone-duo/open-upright-card-dark-en.png 7990a0351c639f1aa8c46c325f85c8c0",
+        "docs/captures/iphone-duo/open-upright-card-light-en.png f67a883349c077d75d2cbebe90aa2d4f",
+        "docs/captures/iphone-duo/open-upright-card-light-es.png af5e3ffd033622655c084f08127d9c84",
+        "docs/captures/iphone-duo/open-upright-short-card-light-en.png 600a79a5bc98640435c331dbdf5539af"
+      ]
+    }
+  ]
+}
