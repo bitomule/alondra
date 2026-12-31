@@ -27,6 +27,7 @@ pub mod launch_worktree;
 pub mod ledger_driver;
 pub mod local_network;
 pub mod machine;
+mod main_checkout;
 pub mod own_memory;
 pub mod plugins;
 mod probata_changes;

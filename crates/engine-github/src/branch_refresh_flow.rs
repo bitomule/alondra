@@ -36,11 +36,16 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
     let state = domain.state();
     let Some(refresher) = domain.ports().branch_refresher() else { return false };
     let Some(port) = domain.ports().spec_worktrees() else { return false };
-    let released = port.own(&state, &pr.task_id).is_none();
+    let own = port.own(&state, &pr.task_id).filter(|own| of_own_repository(&*port, own, pr));
+    let released = own.is_none();
     if released && !released_while_idle(&state, pr) {
         return false;
     }
-    let Some(worktree) = repository(domain.ports(), &state, &pr.task_id) else { return false };
+    let folder = match own {
+        Some(own) => Some(own),
+        None => repository_to_read(domain, pr).await,
+    };
+    let Some(worktree) = folder else { return false };
     let Some(RemoteBranches { head: head_ref, default }) = branches.await.filter(|branches| !branches.head.is_empty()) else { return false };
     let plan = |merged_below: Vec<String>| {
         let refresher = refresher.clone();
@@ -165,7 +170,7 @@ async fn finish_live(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequ
             observe_status(domain, &pr.id, status)?;
             settle(domain, &pr.id).await.map(Some)
         }
-        BranchRefreshState::Planned if status.state == PrState::Open && pushed(domain, &state, pr, &status.head_ref, &refresh.to_head).await => {
+        BranchRefreshState::Planned if status.state == PrState::Open && pushed(domain, pr, &status.head_ref, &refresh.to_head).await => {
             github.branch_pushed(pr);
             Ok(Some(Outcome::Pending))
         }
@@ -180,9 +185,9 @@ async fn finish_live(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequ
 
 /// Whether the branch of `pr` is at `head` on the remote whatever GitHub reports of it, which takes a
 /// moment to follow a push. A remote that does not answer is asked again: it may hold the update.
-async fn pushed(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, head_ref: &str, head: &str) -> bool {
+async fn pushed(domain: &dyn Runtime, pr: &PullRequest, head_ref: &str, head: &str) -> bool {
     let Some(refresher) = domain.ports().branch_refresher() else { return false };
-    let Some(root) = repository(domain.ports(), state, &pr.task_id) else { return false };
+    let Some(root) = repository_to_read(domain, pr).await else { return false };
     let head_ref = head_ref.to_owned();
     match clock::timeout(LIMIT, clock::spawn_blocking(move || refresher.remote_head(&root, &head_ref))).await {
         Ok(Ok(Ok(now))) => now.as_deref() == Some(head),
@@ -204,7 +209,7 @@ async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &Pul
         method: state.branch_update, merged_below: merged_below.clone(), catches_up: false, replaced: None };
     let mut folder = folder_of(domain, pr).await;
     if folder.is_none() && status.merge_state != MergeState::Conflicting {
-        let Some(root) = repository(domain.ports(), &state, &pr.task_id).filter(|root| of_own_repository(&*port, root, pr)) else { return unavailable(NO_WORKTREE) };
+        let Some(root) = repository_to_read(domain, pr).await else { return unavailable(NO_WORKTREE) };
         if let Err(ended) = planned(domain, &refresher, pr, None, request(root, true)).await {
             return Ok(ended);
         }
@@ -278,6 +283,20 @@ pub(crate) async fn folder_of(domain: &dyn Runtime, pr: &PullRequest) -> Option<
             .or_else(|| worktree_of_pr(&*port, &state, &pr.task_id, &first, &before?))
             .or_else(|| own.filter(|own| !released_while_idle(&state, &pr) && of_own_repository(&*port, own, &pr)))
     }).await.ok().flatten()
+}
+
+/// The folder the commits of `pr` are read from: the main checkout of its repository, which stays when
+/// a worktree of its task goes, or else the folder of its task when it is of that repository.
+pub(crate) async fn repository_to_read(domain: &dyn Runtime, pr: &PullRequest) -> Option<PathBuf> {
+    let (port, state) = (domain.ports().spec_worktrees()?, domain.state());
+    if let Some(finder) = domain.ports().branch_refresher() {
+        let (searched, wanted) = (state.clone(), pr.clone());
+        let found = clock::spawn_blocking(move || finder.main_checkout_of(&searched, &wanted.task_id, &wanted.repository)).await.ok().flatten();
+        if found.is_some() {
+            return found;
+        }
+    }
+    repository(domain.ports(), &state, &pr.task_id).filter(|root| of_own_repository(&*port, root, pr))
 }
 
 /// Whether what `folder` has checked out is the branch of `pr`: git says so, or its task has no other
@@ -390,7 +409,7 @@ async fn readable_at(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest
     if let Some(folder) = folder_of(domain, pr).await {
         return Ok(Some(ReadAt::Worktree(folder)));
     }
-    let Some(root) = repository(domain.ports(), state, &pr.task_id) else { return Ok(None) };
+    let Some(root) = repository_to_read(domain, pr).await.or_else(|| repository(domain.ports(), state, &pr.task_id)) else { return Ok(None) };
     let (reader, at, commit) = (port.clone(), root.clone(), head.to_owned());
     let read = clock::spawn_blocking(move || reader.commit(&at, &commit).map(|files| uses_probata(&*files)));
     match clock::timeout(LIMIT, read).await {
