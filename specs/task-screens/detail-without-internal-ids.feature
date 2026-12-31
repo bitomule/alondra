@@ -3,8 +3,7 @@
 Feature: The detail of a task names things by their title
   The detail of a task says what the user knows: titles, states, the project. It never shows the
   folder of its worktree, a line saying its node closed as it should, a branch or a commit. Another
-  task a reason names is shown by its title. The branch and the commit stay in the view of the pull
-  request. It is the same on every client, because the detail is built once for all of them.
+  task a reason names is shown by its title. The branch stays in the view of the pull request. It is the same on every client, because the detail is built once for all of them.
 
   @id:no-folder
   Scenario Outline: The detail shows no folder
