@@ -1207,7 +1207,7 @@ final class TriageFeatureTests: XCTestCase {
         let read = ActionRequest(commandId: "c-read", dataEpoch: try XCTUnwrap(store.state.screen.document).dataEpoch, client: .ios, lang: "en", actionId: "read:x@1")
         await store.send(.handedOff(read, cardID: ids.information))
         XCTAssertEqual(store.state.orderedIDs, [ids.question, ids.delivery, ids.pullRequest])
-        XCTAssertEqual(store.state.badge, 3, "the queue drops the card it hides, which never counted on the icon")
+        XCTAssertEqual(store.state.badge, 3, "a card the queue hides leaves the count")
     }
 
     /// The user wrote their answer to a question in its reply field: the daemon took the text as the
