@@ -30,6 +30,16 @@ Feature: Linux runs the tests nobody has passed
     When the check of the pull request runs
     Then Bazel is asked to test it
 
+  Scenario: A pass recorded on a Mac counts on Linux
+    Given the ledger of origin holds a pass of a test at its present fingerprint, recorded on a Mac
+    When the check of the pull request runs on Linux
+    Then Bazel is not asked to test it
+
+  Scenario: A test tagged manual never runs
+    Given a test tagged "manual" has no pass at its fingerprint
+    When the check of the pull request runs
+    Then Bazel is not asked to test it
+
   Scenario Outline: A check that cannot tell what was passed fails
     Given <problem>
     When the check of the pull request runs

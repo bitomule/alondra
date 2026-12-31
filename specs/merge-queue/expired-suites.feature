@@ -144,6 +144,7 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     Given the test of "billing/refund-in-part [unit]" passed at "H"
     When the push of "refs/probata/ledger" fails 6 times in a row
     Then pull request 7 is not merged
+    And the updated branch is pushed, open at "H"
     And the node is told that the result of "billing/refund-in-part [unit]" did not reach "origin" and why
 
   @id:one-suite-command-at-a-time

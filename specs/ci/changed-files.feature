@@ -12,7 +12,7 @@ Feature: The pull request check and a release ask for a spec in every changed fi
     Given the steps of the job "CI"
     When they are read in order
     Then the checkout has "fetch-depth" 2, which brings the merge commit and its parents
-    And the last step runs the built "alondra-spec" with the arguments "validate --base HEAD^1"
+    And a later step runs the built "alondra-spec" with the arguments "validate --base HEAD^1"
 
   @id:release-refuses-uncovered
   Scenario: A release job refuses a changed file without a spec

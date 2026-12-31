@@ -22,6 +22,11 @@ Feature: A release or a beta runs on a Mac the tests nobody has passed
     When a release or a beta runs them
     Then Bazel is asked to test that one alone
 
+  Scenario: A Mac test tagged manual never runs before publishing
+    Given a test of the apps tagged "manual" has no pass at its fingerprint
+    When a release or a beta runs the tests without a pass
+    Then Bazel is not asked to test it
+
   Scenario: Without knowing what was passed nothing is published
     Given the ledger of origin cannot be fetched
     When a release or a beta runs

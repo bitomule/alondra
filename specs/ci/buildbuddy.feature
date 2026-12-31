@@ -7,8 +7,8 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
   warming builds that same validator and runs the Linux tests nobody passed on the same kind of
   machine, because a cache filled on macOS holds nothing a Linux runner can use. The three
   send what they build and test to BuildBuddy, marked as CI with the commit and the repository. A
-  report that cannot be sent never fails a workflow, and a check whose cache does not answer builds
-  without it. The key reaches Bazel through a credential helper that reads a file, so it is never one
+  report that cannot be sent never fails a workflow, and a check whose cache does not answer builds and
+  tests without it. The key reaches Bazel through a credential helper that reads a file, so it is never one
   of Bazel's options, which Bazel prints and reports. A pull request from a fork gets no key: it runs
   the same command as a build that knows nothing of BuildBuddy.
 
@@ -45,6 +45,12 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
       | 38   |
       | 39   |
       | 45   |
+
+  @id:tests-survive-buildbuddy
+  Scenario: Tests that BuildBuddy fails run without it
+    Given the file "BUILDBUDDY_API_KEY_FILE" names holds a key and building the list of tests exits 39 with it
+    When the check of the pull request runs the tests without a pass
+    Then it lists and tests them again without BuildBuddy, and that exit code is the step's
 
   @id:check-keeps-a-real-failure
   Scenario: A build that does not compile is not tried again
