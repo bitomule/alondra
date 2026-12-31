@@ -1,6 +1,7 @@
 // implements: app-resend
 import AlondraDesign
 import AlondraAttachments
+import AlondraContract
 import AlondraFeatures
 import AlondraMacWorkspace
 import AlondraAccount
@@ -63,7 +64,7 @@ struct MacServiceRoot: View {
         .onChange(of: phase, initial: true) { _, phase in
             switch phase {
             case .active: Task { await account.goLive() }
-            case .background: Task { await account.goIdle() }
+            case .background: Task { await account.goIdle(pausingUpdates: false) }
             default: break
             }
         }
@@ -111,6 +112,35 @@ private struct DemoAccountView: View {
     var body: some View {
         ContentUnavailableView("Demo workspace", systemImage: "sparkles",
             description: Text("Everything here is sample data. Actions stay in memory and never reach a real account."))
+    }
+}
+
+/// The captures of the sandbox open a row at launch, because driving the window needs an accessibility grant.
+@MainActor
+private enum SandboxCapture {
+    static func show(in store: StoreOf<MacAppFeature>) {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["ALONDRA_SANDBOX"] == "1", let title = environment["ALONDRA_SHOW_ROW"],
+              let document = store.macPresentation.sidebarDocument,
+              let key = key(ofRowTitled: title, in: rows(in: document)),
+              store.macPresentation.selection != .viewKey(key) else { return }
+        NSApplication.shared.windows.first(where: \.isVisible)?.setFrame(NSRect(x: 40, y: 40, width: 1400, height: 900), display: true)
+        store.send(.macPresentation(.select(.viewKey(key))))
+        FileHandle.standardOutput.write(Data("\(shownMark)\n".utf8))
+    }
+
+    private static let shownMark = "ALONDRA_ROW_SHOWN"
+
+    private static func rows(in document: ViewDocument) -> [Row] {
+        document.sections.flatMap(\.items).compactMap { if case .row(let row) = $0 { row } else { nil } }
+    }
+
+    private static func key(ofRowTitled title: String, in rows: [Row]) -> String? {
+        for row in rows {
+            if ([row.title] + row.badges.map(\.text)).contains(where: { $0.contains(title) }), case .view(let key)? = row.link { return key }
+            if let key = key(ofRowTitled: title, in: row.children) { return key }
+        }
+        return nil
     }
 }
 
@@ -173,6 +203,9 @@ private struct MacServiceWindow: View {
                         guard let card else { return }
                         store.send(.macPresentation(.select(.viewKey("card:\(card)"))))
                         notices.openedCard = nil
+                    }
+                    .onChange(of: store.macPresentation.sidebarDocument?.version, initial: true) {
+                        SandboxCapture.show(in: store)
                     }
             } else {
                 ProgressView("Opening workspace…")

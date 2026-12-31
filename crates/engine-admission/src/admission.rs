@@ -1875,6 +1875,15 @@ pub(crate) fn low_disks(domain: &dyn Runtime) -> Vec<crate::build_volumes::LowVo
     found.into_values().collect()
 }
 
+/// Takes a new reading of the volumes open tasks write to: never under the gate's lock.
+pub(crate) fn read_build_volumes(domain: &dyn Runtime) {
+    let state = domain.state();
+    domain.machine_watch().learn_checkouts(&domain.own_read(), &state);
+    let writers = domain.machine_watch().writers(&state);
+    let open = state.tasks.iter().filter(|(_, task)| !task.over()).map(|(id, _)| id);
+    domain.machine_watch().read_volumes(&writers, open, worktrees_root(domain).as_deref());
+}
+
 /// A task that reserves nothing on the disk any more: cancelled, done, ending, closing or gone.
 pub(crate) fn releases_disk(state: &DomainState, task: &TaskId) -> bool {
     state.tasks.get(task).is_none_or(|task| task.over() || task.state == TaskState::Closing)

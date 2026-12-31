@@ -652,6 +652,7 @@ pub fn check_current(domain: &dyn Runtime, home: &Path) -> alondra_engine_ports:
             crate::antigravity_accounts::remember(home, antigravity_checked);
             correct_crossed_sessions(domain, &known);
             if domain.live().initial_account_check_pending.swap(false, std::sync::atomic::Ordering::AcqRel) {
+                crate::usage_probe::follow(domain, alondra_core::now_millis());
                 domain.gate().poke();
                 if config.is_connected(Provider::Antigravity) { domain.live().account_check.notify_one(); }
             }

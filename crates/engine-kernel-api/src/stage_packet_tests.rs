@@ -243,7 +243,7 @@ fn every_failed_validation_reaches_the_implementer_whole() {
     let mut generation = 2;
     for round in 1..=2 {
         let implementer = assigned(&s, "t-refund");
-        must(&mut s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![], unpassed: vec![] });
+        must(&mut s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![], unpassed: vec![], own_decisions: None, language: None });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
@@ -270,7 +270,7 @@ fn work_sent_back_carries_the_findings_and_the_failed_checks_of_its_commit() {
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t-refund".into(), pr_id: "github.com/example/repo#7".into(), host: "github.com".into(), repository: "example/repo".into(),
         number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     let part = ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:part".into() };
-    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![part.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![part.clone()], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     hand_over(&mut s, "t-refund", "v", 3);
     let failed = ChecksRun::finished(vec!["CI".into()], &MergeVerdict::Unknown);
     must(&mut s, Actor::System, Command::ObservePrChecks { pr_id: "github.com/example/repo#7".into(), head: HEAD.into(), run: failed });
@@ -310,7 +310,7 @@ fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
     let mut generation = 2;
     for round in 1..=2 {
         let implementer = assigned(&s, "t-refund");
-        must(&mut s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![], unpassed: vec![] });
+        must(&mut s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![], unpassed: vec![], own_decisions: None, language: None });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
@@ -340,7 +340,7 @@ fn lacking_after_the_merge(unmet: bool) -> DomainState {
     must(&mut s, implementer.clone(), Command::RegisterPr { task_id: "t-refund".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/app".into(), number: 5,
         head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     let unit = ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:unit".into() };
-    must(&mut s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![unit.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![unit.clone()], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     hand_over(&mut s, "t-refund", "c", 3);
     let record = |verdict| Command::RecordValidation { task_id: "t-refund".into(), subject: unit.subject.clone(), check: unit.kind, verdict, reasoning: None, nearest_wrong: None,
         output: Some("12 ran".into()), evidence: vec![], inputs: unit.inputs.clone(), listed: None, head: None };
@@ -382,7 +382,7 @@ fn failed_rounds(rounds: u32) -> DomainState {
     let mut generation = 2;
     for round in 1..=rounds {
         let implementer = assigned(&s, "t-refund");
-        must(&mut s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![part(round)], scope: vec![], unpassed: vec![] });
+        must(&mut s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![part(round)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
@@ -439,7 +439,7 @@ fn in_a_project_probata_reads_the_packets_commit_nothing_of_the_ledger() {
     assert!(!implementer.contains("commit the ledger entries"), "{implementer}");
     let person = ValidationItem { subject: "billing/refund-screen [capture]".into(), kind: ValidationKind::Person, inputs: "sha256:look".into() };
     let agent = assigned(&s, "t-refund");
-    must(&mut s, agent, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![person], scope: vec![], unpassed: vec![] });
+    must(&mut s, agent, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![person], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     let validator = packet(&s, "t-refund", ExecutionRole::Validator);
     assert!(validator.contains("nothing is committed after validating") && validator.contains("ask and judges") && !validator.contains("only the ledger may change"), "{validator}");
 }
@@ -482,7 +482,7 @@ fn the_packet_of_a_validator_started_because_the_pull_request_moved_names_the_ne
     approve(&mut s, "t-refund", PLAN);
     hand_over(&mut s, "t-refund", "b", 2);
     let item = ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:unit".into() };
-    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![item], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![item], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     let task = s.tasks.get_mut(&task_id("t-refund")).unwrap();
     let round = task.validation.current_mut().unwrap();
     round.head = MOVED.into();
@@ -516,7 +516,7 @@ fn long_explanation() -> String {
 /// The implementer at work hands `head` over and a new validator takes the round, as `generation`.
 fn validating(s: &mut DomainState, head: &str, items: Vec<ValidationItem>, generation: u64) -> Actor {
     let implementer = assigned(s, "t-refund");
-    must(s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: head.into(), items, scope: vec![], unpassed: vec![] });
+    must(s, implementer, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: head.into(), items, scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     let validator = format!("v{generation}");
     hand_over(s, "t-refund", &validator, generation);
     node(&validator)
@@ -698,3 +698,44 @@ fn the_packet_and_its_budget_never_reach_the_disk_the_network_a_program_or_a_thr
     }
 }
 
+
+/// The staged task whose implementer handed its work over saying two decisions.
+fn handed_over_saying() -> DomainState {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Uncommitted, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let list = [("The button says refund all", "The plan gave no text"), ("The history shows 20 refunds", "Opening all was slow")]
+        .map(|(what, why)| alondra_domain_model::OwnDecision { what: what.into(), why: why.into(), departs_from_plan: false, pr: None });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:unit".into() }], scope: vec![], unpassed: vec![], own_decisions: Some(list.to_vec()), language: None });
+    hand_over(&mut s, "t-refund", "v", 3);
+    s
+}
+const SAID: [&str; 4] = ["The button says refund all", "The plan gave no text", "The history shows 20 refunds", "Opening all was slow"];
+
+// spec: delivery-card/own-decisions/validator-never-sees-it
+#[test]
+fn a_validator_starts_without_a_word_of_what_the_implementer_decided() {
+    let packet = packet(&handed_over_saying(), "t-refund", ExecutionRole::Validator);
+    for said in SAID {
+        assert!(!packet.contains(said), "{said}: {packet}");
+    }
+}
+
+// spec: delivery-card/own-decisions/returned-work
+#[test]
+fn whoever_takes_returned_work_over_gets_the_list_and_is_told_to_answer_again() {
+    let mut sent_back = handed_over_saying();
+    must(&mut sent_back, node("v"), Command::EndValidation { task_id: "t-refund".into(), findings: "The test is skipped".into() });
+    let mut asked_by_the_user = handed_over_saying();
+    let task = asked_by_the_user.tasks.get_mut(&"t-refund".into()).unwrap();
+    task.validation.current_mut().unwrap().state = RoundState::Delivered;
+    task.stages.handover = Some(alondra_domain_model::StageHandover { to: ExecutionRole::Implementer, cause: HandoverCause::WorkReturned, transition: None, attempts: 0, refused: false });
+    for s in [&sent_back, &asked_by_the_user] {
+        let packet = packet(s, "t-refund", ExecutionRole::Implementer);
+        for said in SAID {
+            assert!(packet.contains(said), "{said}: {packet}");
+        }
+        assert!(packet.contains("send in own_decisions the ones that still hold together with your own"), "{packet}");
+    }
+}

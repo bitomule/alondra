@@ -13,6 +13,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Serialize;
+use sha2::{Digest as _, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -382,25 +383,32 @@ async fn current(
     let open: Vec<_> = views.iter().map(|(key, version)| (key, super::routes::open_key(key), version)).collect();
     let mut keys = Vec::with_capacity(views.len() + 1);
     keys.push(status_key.to_owned());
-    keys.extend(open.iter().filter_map(|(_, served, _)| served.clone()));
-    let live = super::live::gather(client, &read, lang, &keys, false, false).await;
-    let input = super::cache::Input::prepared(&read, &live).with_capabilities(capabilities);
-    let clock = (state.data_epoch.0.clone(), state.revision, input.live_revision().to_owned());
+    for key in open.iter().filter_map(|(_, served, _)| served.as_ref()) {
+        if !keys.contains(key) { keys.push(key.clone()); }
+    }
+    // Each view from the live data its own read gets: what another open view adds to it would word
+    // it differently, and the device would be told to read it again for ever.
+    let mut sources = Vec::with_capacity(keys.len());
+    for key in &keys {
+        let live = super::live::gather(client, &read, lang, std::slice::from_ref(key), false, false).await;
+        let input = super::cache::Input::prepared(&read, &live).with_capabilities(capabilities);
+        sources.push(super::cache::Source { key: key.clone(), live, input });
+    }
+    let clock = (state.data_epoch.0.clone(), state.revision, live_revisions(&sources));
     if let Some(previous) = previous.filter(|previous| previous.domain == domain && previous.clock == clock) {
         let mut current = previous.clone();
         current.wake = wake;
         cache_current(client, cache_key, &current);
         return Ok(current);
     }
-    let mut versions: HashMap<String, Result<super::cache::Version, alondra_view_model::BuildError>> = keys.iter()
-        .filter_map(|key| Some((key.clone(), Ok(client.views.version(key, &input, kind, lang, transport)?))))
+    let mut versions: HashMap<String, Result<super::cache::Version, alondra_view_model::BuildError>> = sources.iter()
+        .filter_map(|source| Some((source.key.clone(), Ok(client.views.version(&source.key, &source.input, kind, lang, transport)?))))
         .collect();
     if keys.iter().any(|key| !versions.contains_key(key)) {
         let rendering = client.shared();
         let render_read = Arc::clone(&read);
-        let render_keys = keys.clone();
         versions = super::screen_times::in_turn(&client.read_work, super::screen_times::Work::Draw, move ||
-            rendering.views.versions(&render_keys, &render_read, &live, &input, kind, lang, transport)
+            rendering.views.versions(&sources, &render_read, kind, lang, transport)
         ).await.expect("feed render worker failed");
     }
     let status = versions.get(status_key).and_then(|v| v.as_ref().ok())
@@ -453,12 +461,20 @@ fn status_view_key(kind: Client) -> &'static str {
     if kind == Client::Mac { "sidebar" } else { "home" }
 }
 
+/// One digest of the live data every followed view was read from.
+fn live_revisions(sources: &[super::cache::Source]) -> String {
+    let mut digest = Sha256::new();
+    for source in sources { digest.update(source.input.live_revision()); }
+    short_hex(&digest.finalize()[..])
+}
+
+fn short_hex(digest: &[u8]) -> String {
+    digest[..8].iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn live_revision(live: &super::live::Snapshot, observation: &Observation) -> String {
     let digest = live.content_digest(observation, super::observation::Serialization::Sampler);
-    digest[..8]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    short_hex(&digest[..])
 }
 
 fn decode_cursor(value: &str) -> Option<(String, u64, String, String)> {
@@ -563,7 +579,7 @@ fn valid_key(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= 512
         && key.bytes().all(|byte| byte.is_ascii_alphanumeric()
-            || matches!(byte, b'_' | b'-' | b'.' | b':' | b'/' | b'#' | b'?' | b'=' | b'&' | b'%' | b'+' | b'*'))
+            || matches!(byte, b'_' | b'-' | b'.' | b':' | b'/' | b'#' | b'?' | b'=' | b'&' | b'%' | b'+' | b'*' | b'~'))
 }
 
 fn remove_waiter(client: &crate::client_routes::Client, device: &str, generation: u64) {
@@ -733,6 +749,17 @@ mod tests {
             ).unwrap();
         }
 
+        /// Each view with the version its own read gives.
+        async fn read_each(&self, keys: &[&str]) -> Vec<(String, String)> {
+            let mut read = Vec::new();
+            for key in keys {
+                let shown = response_json(super::super::routes::respond(&self.client, key,
+                    "protocol=1&client=ios&lang=en", Transport::Loopback, None).await).await;
+                read.push(((*key).to_owned(), shown["version"].as_str().unwrap().to_owned()));
+            }
+            read
+        }
+
         async fn initial(&self, views: &[(String, String)]) -> Current {
             current(&self.client, Client::Ios, Lang::En, Transport::Loopback, views, ClientCapabilities::default(), None)
                 .await.unwrap()
@@ -772,6 +799,26 @@ mod tests {
         assert_eq!(older.stale, ["metrics"]);
     }
 
+    #[tokio::test]
+    async fn a_followed_view_is_the_one_its_own_read_gives_whatever_else_is_open() {
+        let fixture = FeedFixture::new();
+        fixture.create_visible_question("shown");
+        let open = fixture.read_each(&["home", "card:question-shown", "tasks", "task:task-shown"]).await;
+        let built = fixture.client.views.build_count();
+        let current = fixture.initial(&open).await;
+        assert_eq!(current.stale, Vec::<String>::new());
+        // Tasks and a task's own screen are drawn again when the minute turns between the two reads.
+        assert!(fixture.client.views.build_count() - built <= 2, "the inbox and the card were already drawn from the same data");
+    }
+
+    #[tokio::test]
+    async fn settings_open_over_a_card_is_not_read_again_until_it_changes() {
+        let fixture = FeedFixture::new();
+        fixture.create_visible_question("shown");
+        let open = fixture.read_each(&["home", "card:question-shown", "accounts", "mcp_servers", "model_prices", "metrics"]).await;
+        assert_eq!(fixture.initial(&open).await.stale, Vec::<String>::new());
+    }
+
     #[test]
     fn mac_feed_uses_a_supported_status_view() {
         assert_eq!(status_view_key(Client::Mac), "sidebar");
@@ -789,6 +836,15 @@ mod tests {
         assert_eq!(parsed.5, modern);
         assert!(parse("protocol=1&client=tui&lang=en&wait=0&capabilities=provider_accounts&capabilities=").is_err());
         assert!(parse("protocol=1&client=tui&lang=en&wait=0&capabilities=../shell").is_err());
+    }
+
+    #[test]
+    fn a_device_can_follow_every_view_it_can_open() {
+        for key in include_str!("../../../../fixtures/views/routes/keys.txt").lines() {
+            let views: String = url::form_urlencoded::byte_serialize(format!("{key}@v0123456789abcdef").as_bytes()).collect();
+            let parsed = parse(&format!("protocol=1&client=ios&lang=en&wait=0&views={views}"));
+            assert_eq!(parsed.ok().map(|parsed| parsed.4), Some(vec![(key.to_owned(), "v0123456789abcdef".to_owned())]), "{key}");
+        }
     }
 
     #[test]

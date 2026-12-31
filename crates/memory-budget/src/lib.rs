@@ -26,4 +26,7 @@ mod measure;
 #[allow(dead_code)]
 mod measure_memory;
 mod runtime;
+mod spec_maps;
+mod spec_project;
+mod spec_reading;
 mod whole_reads;

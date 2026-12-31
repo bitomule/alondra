@@ -247,6 +247,14 @@ after the task or that are on the head branch of one of its pull requests (the b
 when Alondra read the pull request). A main checkout, a locked worktree and a worktree
 of another live task are never taken.
 
+A worktree a task recorded may be outside the folders Alondra keeps for its repository: an agent made
+it with git, in another repository or on the volume, and named it when it registered the pull request.
+It counts as the agent's, and is released with the same rules and its branch kept, only when a task
+recorded it as made by its agent or a subagent and git made it while that task was open. Any other one
+there is the user's own and stays, as a main checkout always does. A task that ended never looks at
+the user's own again, but for the start of the daemon, which releases the ones that older releases
+took for the user's and an agent made.
+
 Each start of the daemon releases, with the same rules, what done and cancelled tasks still have on
 disk, including worktrees an older release recorded as kept after «Leave it open». Worktrees the
 user kept on the unsaved work card stay. Nothing is swept between two starts.

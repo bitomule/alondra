@@ -97,7 +97,7 @@ impl Project {
         git(&self.root, &["rev-parse", "HEAD"])
     }
 
-    fn read(&self) -> ProbataReading {
+    fn read(&self) -> std::sync::Arc<ProbataReading> {
         read(&self.root, &self.head(), Some(&self.base)).expect("the commit is read")
     }
 
@@ -336,8 +336,8 @@ fn specs_probata_cannot_read_list_every_error_by_file_and_line() {
 
 #[test]
 fn a_rule_is_read_with_its_steps_and_the_tests_that_name_it() {
-    let rules = Project::new().read().rules;
-    assert_eq!(rules, [ProbataRule {
+    let reading = Project::new().read();
+    assert_eq!(reading.rules, [ProbataRule {
         id: "billing/refund-what-is-left".into(),
         path: "specs/billing/billing.feature".into(),
         title: "Refund what is left".into(),
@@ -442,14 +442,14 @@ fn a_reading_against_no_base_comes_from_the_one_against_the_base() {
     let alone = read(&project.root, &project.head(), None).unwrap();
 
     assert_eq!(computed_for(&project.root), 1, "the commit was read once");
-    assert_eq!(alone, of_folder(&project.root, &project.head(), None).unwrap());
+    assert_eq!(alone, of_folder(&project.root, &project.head(), None).unwrap().into());
 }
 
 #[test]
 fn a_reading_is_still_kept_after_those_of_other_tasks() {
     let key = |commit: usize| Key { root: PathBuf::from("/kept-among-other-tasks"), commit: commit.to_string(), base: Some("base".into()), ledger: String::new() };
     for commit in (0..=16).chain([0]) {
-        kept(key(commit), || Ok(ProbataReading::default()), &|| {}).unwrap();
+        kept(key(commit), || Ok(ProbataReading::default().into()), &|| {}).unwrap();
     }
 
     assert_eq!(computed_for(Path::new("/kept-among-other-tasks")), 17, "the first one was not read again");

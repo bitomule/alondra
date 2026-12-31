@@ -82,10 +82,10 @@ pub(crate) fn with_probata_map(port: &dyn SpecWorktrees, images: &dyn KeptImages
     let joined = read_map(port, images, &root, &against_base, &proposed, changes)?;
     if compared == Compared::WithTheApproved {
         let against_approved = ProbataMapAsk { base: head, base_over: texts_of(&approved), ..against_base };
-        check.probata = Some(Box::new(read_map(port, images, &root, &against_approved, &proposed, changes)?));
-        check.probata_joined = Some(Box::new(joined));
+        check.probata = Some(read_map(port, images, &root, &against_approved, &proposed, changes)?.into());
+        check.probata_joined = Some(joined.into());
     } else {
-        check.probata = Some(Box::new(joined));
+        check.probata = Some(joined.into());
     }
     Ok(check)
 }
@@ -246,7 +246,7 @@ pub(crate) fn preview_check_with(port: &dyn SpecWorktrees, images: &dyn KeptImag
     let mut proposed = current.clone();
     proposed.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
     let ask = ProbataMapAsk { head: head.clone(), proposed: texts_of(&proposed), base: head, base_over: texts_of(&current), states: false };
-    check.probata = Some(Box::new(read_map(port, images, &root, &ask, &proposed, changes)?));
+    check.probata = Some(read_map(port, images, &root, &ask, &proposed, changes)?.into());
     Ok(check)
 }
 
@@ -374,7 +374,7 @@ pub(crate) fn fits_a_screen(task: &Task, check: &SpecCheck) -> Result<(), Domain
 fn size_over_a_screen(task: &Task, check: &SpecCheck) -> Option<usize> {
     let lang = alondra_core::user_language::current();
     let largest = [&check.probata, &check.probata_joined].into_iter().flatten()
-        .map(|map| crate::screens::get().probata_map_bytes(task, map, lang)).max()?;
+        .map(|map| crate::screens::get().probata_map_bytes(task, &map.read(), lang)).max()?;
     (largest > MAP_BYTES).then(|| largest.div_ceil(1024))
 }
 

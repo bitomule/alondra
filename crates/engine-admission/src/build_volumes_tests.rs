@@ -277,6 +277,55 @@ fn the_links_of_each_folder_are_read_once_between_two_readings_of_the_mac() {
     assert_eq!(read(), 2);
 }
 
+// spec: disk-gate/build-volumes/measures-each-volume-once
+#[test]
+fn a_volume_is_measured_once_per_reading_however_many_folders_are_on_it() {
+    let (home, domain, disks) = world();
+    let mount = home.path().canonicalize().unwrap().join("Build");
+    disks.set_volume(&mount, space(32 * MB));
+    for id in ["one", "two", "three"] {
+        let worktree = mount.join(id);
+        std::fs::create_dir_all(worktree.join(".git")).unwrap();
+        create(&domain, id, "app", "/code/app");
+        run(&domain, Actor::System, Command::RecordTaskWorktree { task_id: id.into(), path: worktree.to_string_lossy().into_owned(), origin: WorktreeOrigin::Task, branch: None });
+        super::tests::enqueue(&domain, id, 1);
+    }
+    let measured = || mount.ancestors().map(|folder| disks.measured(folder)).collect::<Vec<_>>();
+    let folders = || ["one", "two", "three"].map(|id| disks.measured(&mount.join(id)));
+    let (before, own_before) = (measured(), disks.measured(Path::new("/code/app")));
+    read_the_mac(&domain, SAMPLE);
+    for _ in 0..10 {
+        assert!(domain.admission().snapshot(&*domain, SAMPLE).unwrap().hold.is_some());
+    }
+    let after = measured();
+    assert_eq!(after[0], before[0] + 1, "once for the three worktrees and the ten looks");
+    assert_eq!(after[1..], before[1..], "never the disk the checkout is on");
+    assert_eq!((folders(), disks.measured(Path::new("/code/app"))), ([0; 3], own_before));
+}
+
+// spec: disk-gate/build-volumes/reading-holds-nobody
+#[test]
+fn while_the_volumes_are_read_the_gate_and_the_screens_go_on_with_the_latest_reading() {
+    let (_home, domain, disks) = world();
+    echo(&domain, "/Volumes/Build/app");
+    super::tests::enqueue(&domain, "echo", 1);
+    assert_eq!(ask(&domain, "echo", SAMPLE), Err(build_disk_hold(32 * MB, "/Volumes/Build/app")));
+    let (seen, meanwhile) = std::sync::mpsc::channel();
+    let reading = Arc::downgrade(&domain);
+    disks.while_measuring(move || {
+        let domain = reading.upgrade().unwrap();
+        let free = domain.admission().inner.try_lock().is_some();
+        let shown = free.then(|| low_disks(&*domain).into_iter().map(|low| low.name).collect::<Vec<_>>());
+        seen.send(shown).unwrap();
+    });
+    disks.set_volume(BUILD, space(500 * GB));
+    read_the_mac(&domain, 2 * SAMPLE);
+    let hold = domain.admission().snapshot(&*domain, 2 * SAMPLE).unwrap().hold;
+    assert_eq!(meanwhile.try_recv(), Ok(Some(vec!["Build".to_owned()])), "the gate is free and the screens show the latest reading");
+    assert_eq!(hold, None);
+    assert_eq!(ask(&domain, "echo", 2 * SAMPLE), Ok(()));
+}
+
 fn low(name: &str, free: u64) -> crate::build_volumes::LowVolume {
     let volume = Volume { mount: Path::new("/Volumes").join(name), space: space(free) };
     crate::build_volumes::LowVolume { name: volume.name(), mount: volume.mount, via: "/code/app".into(), space: volume.space }

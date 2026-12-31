@@ -1,6 +1,7 @@
+// implements: disk-gate
 //! The disk of a test: every folder is on the Mac's own disk, with the room a test gives it, but
 //! those a test puts on another volume or links to one. No disk of the Mac is read.
-use alondra_engine_ports::disk::{Disk, Space, Volume};
+use alondra_engine_ports::disk::{Disk, Space};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -15,6 +16,7 @@ pub const OWN_MOUNT: &str = "/";
 
 pub struct Disks {
     state: Mutex<State>,
+    measuring: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 struct State {
@@ -25,11 +27,20 @@ struct State {
     links: BTreeMap<PathBuf, PathBuf>,
     unmounted: BTreeSet<PathBuf>,
     links_read: BTreeMap<PathBuf, usize>,
+    measured: BTreeMap<PathBuf, usize>,
+}
+
+impl State {
+    /// The volume a test put `path` on, with its space; none on the Mac's own disk.
+    fn volume_of(&self, path: &Path) -> Option<(&PathBuf, Option<Space>)> {
+        self.volumes.iter().filter(|(mount, _)| path.starts_with(mount)).max_by_key(|(mount, _)| mount.as_os_str().len())
+            .map(|(mount, space)| (mount, *space))
+    }
 }
 
 impl Default for Disks {
     fn default() -> Self {
-        Self { state: Mutex::new(State { own: ROOMY, volumes: BTreeMap::new(), links: BTreeMap::new(), unmounted: BTreeSet::new(), links_read: BTreeMap::new() }) }
+        Self { state: Mutex::new(State { own: ROOMY, volumes: BTreeMap::new(), links: BTreeMap::new(), unmounted: BTreeSet::new(), links_read: BTreeMap::new(), measured: BTreeMap::new() }), measuring: Mutex::default() }
     }
 }
 
@@ -72,20 +83,38 @@ impl Disks {
     pub fn links_read(&self, folder: &Path) -> usize {
         self.state().links_read.get(folder).copied().unwrap_or(0)
     }
+
+    /// How many times the space of `path` was measured.
+    pub fn measured(&self, path: &Path) -> usize {
+        self.state().measured.get(path).copied().unwrap_or(0)
+    }
+
+    /// `run` is called in the middle of the next measurement of a volume a test set, by the thread
+    /// that takes it.
+    pub fn while_measuring(&self, run: impl FnOnce() + Send + 'static) {
+        *self.measuring.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(run));
+    }
 }
 
 impl Disk for Disks {
     fn space(&self, path: &Path) -> Option<Space> {
-        path.exists().then(|| self.state().own)
+        *self.state().measured.entry(path.to_path_buf()).or_default() += 1;
+        let on_volume = self.state().volume_of(path).map(|(_, space)| space);
+        let Some(space) = on_volume else { return path.exists().then(|| self.state().own) };
+        let measuring = self.measuring.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(run) = measuring {
+            run();
+        }
+        space
     }
 
-    fn volume(&self, path: &Path) -> Option<Volume> {
+    fn mount(&self, path: &Path) -> Option<PathBuf> {
         let state = self.state();
         let followed = state.links.iter().find_map(|(link, target)| Some(target.join(path.strip_prefix(link).ok()?)));
         let path = followed.as_deref().unwrap_or(path);
-        match state.volumes.iter().filter(|(mount, _)| path.starts_with(mount)).max_by_key(|(mount, _)| mount.as_os_str().len()) {
-            Some((mount, space)) => space.map(|space| Volume { mount: mount.clone(), space }),
-            None => path.is_absolute().then(|| Volume { mount: OWN_MOUNT.into(), space: state.own }),
+        match state.volume_of(path) {
+            Some((mount, _)) => Some(mount.clone()),
+            None => path.is_absolute().then(|| OWN_MOUNT.into()),
         }
     }
 

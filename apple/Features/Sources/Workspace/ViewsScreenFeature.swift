@@ -303,7 +303,7 @@ public struct ViewsScreenFeature: Sendable {
             await viewsClient.openScreen(owner, [key])
             do { await send(.loaded(try await viewsClient.load(key, version))) }
             catch ViewsClientError.missingView { await send(.missing) }
-            catch { await send(.failed(String(localized: "Couldn’t load this from your Mac. Try again."))) }
+            catch { await send(.failed(ScreenFeature.State.failure(for: error))) }
         }.cancellable(id: CancelID.load, cancelInFlight: true)
     }
 
