@@ -1,5 +1,4 @@
 @spec:task-specs-screen.large-maps
-@decision:a-large-map-goes-on-in-parts
 @decision:specs-are-edited-as-sheets @bazel
 Feature: The map of a very large change of specs opens on every client
   A screen of Alondra holds at most 744 KB, because an answer to the iPhone and the Mac travels

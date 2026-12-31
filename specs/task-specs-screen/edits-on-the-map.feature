@@ -1,5 +1,4 @@
 @spec:task-specs-screen.edits-on-the-map
-@decision:a-large-map-goes-on-in-parts
 @decision:specs-are-edited-as-sheets
 @decision:task-flow/an-edit-of-the-specs-waits-in-alondra-until-it-is-applied @bazel
 Feature: The specs of a Probata project are edited, previewed and applied from their map
