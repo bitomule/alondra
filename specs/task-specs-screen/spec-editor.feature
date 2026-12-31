@@ -1,5 +1,5 @@
 @spec:task-specs-screen.spec-editor
-@decision:a-probata-map-is-read-and-edited
+@decision:a-large-map-goes-on-in-parts
 Feature: The terminal edits the spec files of a Probata project
   The editor shows one spec file with its line numbers and colours, and under it what Probata says
   about the place of the cursor: the problem of its line or the explanation of the name there. It
