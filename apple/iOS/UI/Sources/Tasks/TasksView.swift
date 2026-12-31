@@ -29,7 +29,7 @@ public struct TasksView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 12)
                 }
-                content
+                TasksContent(store: store) { store.send(.open($0)) }
             }
             .padding(.bottom, 24)
             .animation(.smooth, value: store.board)
@@ -56,12 +56,18 @@ public struct TasksView: View {
         }
         .padding(.horizontal, 20)
     }
+}
 
-    @ViewBuilder private var content: some View {
+/// The tasks themselves, under whatever header the screen gives them.
+struct TasksContent: View {
+    let store: StoreOf<TasksFeature>
+    let open: (AlondraContract.Link) -> Void
+
+    var body: some View {
         if let board = store.board {
             Group {
                 if let schedules = board.schedules {
-                    ScheduledTasksEntry(schedules: schedules) { store.send(.open($0)) }
+                    ScheduledTasksEntry(schedules: schedules, open: open)
                 }
                 if board.isEmpty {
                     ContentUnavailableView {
@@ -73,13 +79,13 @@ public struct TasksView: View {
                 } else {
                     if board.active.blocks.isEmpty {
                         ForEach(board.active.requests) { request in
-                            RequestSection(request: request, openChains: store.openChains, open: { store.send(.open($0)) },
+                            RequestSection(request: request, openChains: store.openChains, open: open,
                                            toggleChain: { store.send(.chainToggled($0), animation: .snappy) },
                                            perform: { store.send(.perform($0)) })
                         }
                     } else {
                         ForEach(board.active.blocks) { block in
-                            TaskBlockSection(block: block, openChains: store.openChains, open: { store.send(.open($0)) },
+                            TaskBlockSection(block: block, openChains: store.openChains, open: open,
                                              toggleChain: { store.send(.chainToggled($0), animation: .snappy) },
                                              perform: { store.send(.perform($0)) })
                         }
@@ -96,7 +102,7 @@ public struct TasksView: View {
                                        toggle: { store.send(.foldToggled(fold.id)) },
                                        clear: { store.send(.clearCompleted) },
                                        more: { store.send(.showMore(fold.id)) },
-                                       open: { store.send(.open($0)) })
+                                       open: open)
                     }
                 }
             }
@@ -180,6 +186,7 @@ private struct ScheduledTasksEntry: View {
             .padding(.vertical, 12)
             .background(Palette.card.opacity(0.85), in: .rect(cornerRadius: 24, style: .continuous))
             .contentShape(.rect)
+            .marksOpen(schedules.link, cornerRadius: 24)
         }
         .buttonStyle(PressStyle())
         .padding(.horizontal, 16)

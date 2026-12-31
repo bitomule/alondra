@@ -1,3 +1,4 @@
+// implements: iphone-duo
 // implements: phone-connection
 // implements: phone-connection/measurements
 import AlondraContract
@@ -11,10 +12,26 @@ import SwiftUI
 public struct PRReviewView: View {
     @Bindable var store: StoreOf<PRReviewFeature>
     @Environment(\.openURL) private var openURL
+    @Environment(\.sharesBackground) private var besideList
 
-    public init(store: StoreOf<PRReviewFeature>) { self.store = store }
+    private let part: CardPart
+
+    public init(store: StoreOf<PRReviewFeature>, part: CardPart = .whole) {
+        self.store = store
+        self.part = part
+    }
 
     public var body: some View {
+        if part == .answering || part == .replying {
+            if let review = store.review {
+                PRActionBar(store: store, review: review).frame(maxHeight: part == .replying ? nil : .infinity, alignment: .top)
+            }
+        } else {
+            screen
+        }
+    }
+
+    private var screen: some View {
         Group {
             if let review = store.review {
                 content(review)
@@ -23,7 +40,7 @@ public struct PRReviewView: View {
             }
         }
         .background(DawnBackground(glow: Palette.dawn))
-        .navigationTitle(store.review.map { Text(verbatim: $0.title) } ?? Text("Pull Request"))
+        .navigationTitle(besideList ? Text(verbatim: "") : store.review.map { Text(verbatim: $0.title) } ?? Text("Pull Request"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar { hostToolbar }
@@ -69,7 +86,7 @@ public struct PRReviewView: View {
             .padding(16)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .bottom) { PRActionBar(store: store, review: review) }
+        .safeAreaBar(edge: .bottom) { if part != .reading { PRActionBar(store: store, review: review) } }
     }
 
     @ToolbarContentBuilder private var hostToolbar: some ToolbarContent {

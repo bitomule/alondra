@@ -35,6 +35,14 @@ sh_test(
     data = ["Bonjour/Bonjour.plist", "iOS/Info.plist", "macOS/Info.plist"],
 )
 
+sh_test(
+    name = "ios_windows_test",
+    size = "small",
+    srcs = ["ios_windows_test.py"],
+    args = ["$(rootpath iOS/Info.plist)"],
+    data = ["iOS/Info.plist"],
+)
+
 PUSH_KEYCHAIN_PLISTS = [
     "iOS/Info.plist",
     "iOSNotificationService/Info.plist",

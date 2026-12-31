@@ -1,3 +1,4 @@
+// implements: iphone-duo
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -152,6 +153,7 @@ struct TaskCard: View {
     let open: (AlondraContract.Link) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.sharesBackground) private var besideDetail
 
     private var tint: Color { TaskStyle.tint(icon: line.icon, tone: line.tone) }
 
@@ -165,40 +167,68 @@ struct TaskCard: View {
                     .padding(.top, 18)
                     .accessibilityHidden(true)
             }
-            Button { if let link = line.link { open(link) } } label: { card }
+            Button { if let link = line.link { open(link) } } label: { card.marksOpen(line.link, cornerRadius: 22) }
                 .buttonStyle(PressStyle())
                 .accessibilityElement(children: .combine)
         }
     }
 
+    private func status(details: Bool = true) -> some View {
+        HStack(spacing: 8) {
+            Glyph(symbol: TaskStyle.symbol(icon: line.icon, struck: line.struck), tint: tint,
+                  size: .small, pulse: line.icon == .mission)
+            if let state = line.state {
+                Text(MarkdownBlock.line(state)).font(.caption.weight(.semibold)).foregroundStyle(tint).lineLimit(1)
+            }
+            if details { marks }
+            Spacer(minLength: 8)
+            if details { elapsed }
+            if line.waiting > 0 { WaitingBadge(count: line.waiting) }
+            if line.link != nil {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder private var elapsed: some View {
+        if let elapsed = line.elapsed {
+            ElapsedText(elapsed).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+        }
+    }
+
+    private var marks: some View {
+        ForEach(line.marks, id: \.self) { mark in
+            Text(verbatim: mark)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Palette.hairline, in: .capsule)
+                .lineLimit(1)
+        }
+    }
+
     private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Glyph(symbol: TaskStyle.symbol(icon: line.icon, struck: line.struck), tint: tint,
-                      size: .small, pulse: line.icon == .mission)
-                if let state = line.state {
-                    Text(MarkdownBlock.line(state)).font(.caption.weight(.semibold)).foregroundStyle(tint).lineLimit(1)
+            if besideDetail {
+                ViewThatFits(in: .horizontal) {
+                    status()
+                    VStack(alignment: .leading, spacing: 6) {
+                        status(details: false)
+                        if !line.marks.isEmpty || line.elapsed != nil {
+                            HStack(spacing: 6) {
+                                marks
+                                Spacer(minLength: 0)
+                                elapsed
+                            }
+                        }
+                    }
                 }
-                ForEach(line.marks, id: \.self) { mark in
-                    Text(verbatim: mark)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Palette.hairline, in: .capsule)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                if let elapsed = line.elapsed {
-                    ElapsedText(elapsed).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
-                }
-                if line.waiting > 0 { WaitingBadge(count: line.waiting) }
-                if line.link != nil {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
+            } else {
+                status()
             }
             Text(MarkdownBlock.line(line.title))
                 .font(.body.weight(.semibold))

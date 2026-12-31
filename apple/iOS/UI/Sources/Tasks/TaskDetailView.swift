@@ -15,6 +15,7 @@ public struct TaskDetailView: View {
     @Bindable var store: StoreOf<TaskDetailFeature>
     @Environment(\.referenceDate) private var referenceDate
     @Environment(\.locale) private var locale
+    @Environment(\.sharesBackground) private var besideList
 
     public init(store: StoreOf<TaskDetailFeature>) { self.store = store }
 
@@ -23,6 +24,7 @@ public struct TaskDetailView: View {
             if let detail = store.detail {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
+                        if besideList { status(detail).padding(.bottom, -8) }
                         header(detail)
                         notices(detail)
                         activity(detail)
@@ -57,9 +59,9 @@ public struct TaskDetailView: View {
             }
         }
         .background(DawnBackground(glow: TaskStyle.tint(tone: store.detail?.stateTone)))
-        .navigationTitle(store.detail?.title ?? "")
+        .navigationTitle(besideList ? "" : store.detail?.title ?? "")
         .toolbar {
-            if let detail = store.detail {
+            if !besideList, let detail = store.detail {
                 ToolbarItem(placement: .principal) { status(detail) }
             }
         }
@@ -83,7 +85,7 @@ public struct TaskDetailView: View {
             : Text("since \(RelativeTime.phrase(for: date, relativeTo: now, locale: locale))")
     }
 
-    /// The task's state in the navigation bar: its glyph, which pulses while it works, the state in
+    /// The task's state, in the navigation bar or, beside a list, over the title: its glyph, which pulses while it works, the state in
     /// its tint and since when. The glyph is drawn at a fixed size: a toolbar grows a symbol to its
     /// own icon size, which overflowed `Glyph`'s circle.
     private func status(_ detail: TaskDetail) -> some View {
