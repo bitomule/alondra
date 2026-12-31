@@ -34,6 +34,8 @@ if arguments[0] == 'query':
         print('<query><rule class="sh_test" name="{TEST}" location="BUILD.bazel:1:1">'
               '<list name="srcs"><label value="//:refund_test.sh"/></list>'
               '<rule-input name="//:refund_test.sh"/><rule-input name="//:undeclared.txt"/></rule></query>')
+elif arguments[0] == 'build' and '--config=pull-request' in arguments:
+    sys.exit(int(os.environ.get('BAZEL_CACHED_BUILD_EXIT', '0')))
 elif arguments[0] == 'test':
     code = int(os.environ.get('BAZEL_EXIT', '0'))
     for argument in arguments:
@@ -197,6 +199,15 @@ class PendingTests(unittest.TestCase):
             with patch.dict(os.environ, {"BUILDBUDDY_API_KEY_FILE": str(key), "COMMIT_SHA": "0" * 40}):
                 self.assertEqual(self.run_step()[0], 0)
             self.assertEqual("--config=pull-request" in self.calls.read_text(), cached)
+
+    # spec: ci/buildbuddy/check-survives-buildbuddy
+    def test_a_lister_buildbuddy_fails_to_build_is_built_and_tested_without_it(self):
+        key = self.folder / "key"
+        key.write_text("AbC123\n")
+        with patch.dict(os.environ, {"BUILDBUDDY_API_KEY_FILE": str(key), "COMMIT_SHA": "0" * 40, "BAZEL_CACHED_BUILD_EXIT": "39"}):
+            code, output = self.run_step()
+        self.assertEqual(code, 0, output)
+        self.assertIn(TEST, self.tested())
 
 
 if __name__ == "__main__":

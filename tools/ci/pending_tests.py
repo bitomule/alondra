@@ -55,22 +55,24 @@ def bazel(*arguments):
 
 
 def unpassed(platform, flags):
+    """The tests without a pass, and the exit code to end with when they cannot be told."""
     if subprocess.run(('git', 'fetch', '--no-tags', 'origin', LEDGER)).returncode:
         print('The ledger of origin could not be fetched', file=sys.stderr)
-        return None
-    if bazel('build', *flags, LISTER):
-        return None
+        return None, UNKNOWN
+    built = bazel('build', *flags, LISTER)
+    if built:
+        return None, built if built in check_build.BUILDBUDDY_FAILURES else UNKNOWN
     listed = subprocess.run((LISTER_PATH, '.', expression(platform)), stdout=subprocess.PIPE, text=True)
     if listed.returncode not in (0, 1):
-        return None
-    return listed.stdout.split()
+        return None, UNKNOWN
+    return listed.stdout.split(), 0
 
 
 def test(platform, flags):
-    found = unpassed(platform, flags)
+    found, code = unpassed(platform, flags)
     if found is None:
         print('Cannot tell which tests were passed: none is taken as passed', file=sys.stderr)
-        return UNKNOWN
+        return code
     targets = patterns(platform, found)
     print(f'{len(found)} tests without a pass', *found, sep='\n', flush=True)
     if not targets:
