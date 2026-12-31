@@ -510,14 +510,18 @@ struct SharedFile {
     text: String,
 }
 
+/// The first line of each shared file: the spec it belongs to.
+const SHARED_MARK: &str = "// implements: spec-help\n";
+
 fn shared(name: &str) -> String {
     let path = super::parity::views_fixtures("").join("../spec-help").join(name);
-    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    text.strip_prefix(SHARED_MARK).unwrap_or_else(|| panic!("{} does not name its spec", path.display())).to_owned()
 }
 
 impl SharedProjects {
     fn read() -> Self {
-        serde_json::from_str(&shared("projects.json")).unwrap()
+        serde_json::from_str(&shared("projects.json5")).unwrap()
     }
 
     fn broken_by(&self, broken: &SharedFile) -> Vec<SpecFileText> {
@@ -534,7 +538,7 @@ impl SharedProjects {
     }
 }
 
-/// What the terminal's editor says of the shared projects, in the form of `said.json`.
+/// What the terminal's editor says of the shared projects, in the form of `said.json5`.
 fn said_by_the_terminal(shared: &SharedProjects, lang: Lang) -> Value {
     let problems: Vec<Value> = shared.broken.iter().map(|broken| {
         let app = editing_with(lang, &broken.path, 1, false, shared.broken_by(broken));
@@ -567,16 +571,16 @@ fn said_by_the_terminal(shared: &SharedProjects, lang: Lang) -> Value {
 fn the_terminal_says_what_the_apps_are_tested_with() {
     let projects = SharedProjects::read();
     let said = json!({
-        "about": "What the terminal, the Mac and the iPhone say of projects.json.",
+        "about": "What the terminal, the Mac and the iPhone say of projects.json5.",
         "probata": PROBATA_VERSION,
         "en": said_by_the_terminal(&projects, Lang::En),
         "es": said_by_the_terminal(&projects, Lang::Es),
     });
-    let expected: Value = serde_json::from_str(&shared("said.json")).unwrap();
+    let expected: Value = serde_json::from_str(&shared("said.json5")).unwrap();
     if said != expected {
         let outputs = std::env::var("TEST_UNDECLARED_OUTPUTS_DIR").expect("bazel test sets it");
-        std::fs::write(std::path::Path::new(&outputs).join("said.json"), format!("{said:#}\n")).unwrap();
-        panic!("the terminal says something else than fixtures/spec-help/said.json: what it says is in the test outputs");
+        std::fs::write(std::path::Path::new(&outputs).join("said.json5"), format!("{SHARED_MARK}{said:#}\n")).unwrap();
+        panic!("the terminal says something else than fixtures/spec-help/said.json5: what it says is in the test outputs");
     }
 }
 

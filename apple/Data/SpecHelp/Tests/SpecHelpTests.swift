@@ -33,13 +33,15 @@ struct SharedProjects: Decodable {
     }
 
     static func read() throws -> (projects: Self, said: Said) {
-        (try decoded("projects.json"), try decoded("said.json"))
+        (try decoded("projects.json5"), try decoded("said.json5"))
     }
 
     private static func decoded<Value: Decodable>(_ name: String) throws -> Value {
         let environment = ProcessInfo.processInfo.environment
         let root = URL(filePath: try #require(environment["TEST_SRCDIR"])).appending(path: environment["TEST_WORKSPACE"] ?? "_main")
-        return try JSONDecoder().decode(Value.self, from: Data(contentsOf: root.appending(path: "fixtures/spec-help/\(name)")))
+        let decoder = JSONDecoder()
+        decoder.allowsJSON5 = true
+        return try decoder.decode(Value.self, from: Data(contentsOf: root.appending(path: "fixtures/spec-help/\(name)")))
     }
 }
 

@@ -2,13 +2,13 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
 
 # What the terminal, the Mac and the iPhone must say of the same specs. When Probata or Alondra's
-# words for it change, `the_terminal_says_what_the_apps_are_tested_with` leaves the new `said.json` in
+# words for it change, `the_terminal_says_what_the_apps_are_tested_with` leaves the new `said.json5` in
 # its test outputs.
 filegroup(
     name = "spec-help",
     srcs = [
-        "projects.json",
-        "said.json",
+        "projects.json5",
+        "said.json5",
     ],
     visibility = ["//visibility:public"],
 )
