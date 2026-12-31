@@ -152,7 +152,7 @@ fn a_known_divergence_of_antigravity_that_no_longer_happens_fails_the_suite() {
 // spec: antigravity/conformance/declares-what-acp-offers
 #[test]
 fn the_binding_declares_exactly_what_acp_offers() {
-    use alondra_provider_contract::AgentProvider as _;
+    use alondra_engine_ports::agent_workers::AgentProvider as _;
     let offered = BTreeSet::from([
         Capability::OfferInput, Capability::Interrupt, Capability::ForceStop, Capability::SetModel, Capability::SetPermissionMode,
         Capability::Decisions, Capability::ResumeAfterRestart, Capability::PlanSupersession,

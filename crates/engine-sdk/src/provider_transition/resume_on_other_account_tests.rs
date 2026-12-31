@@ -3,6 +3,7 @@
 //! ran in, with no summary of it.
 use super::*;
 use crate::domain_store::provider_transition::Phase;
+use crate::contexts::ContextsOf as _;
 use crate::provider_transition::TransitionsOf as _;
 use alondra_core::accounts::AccountKey;
 
