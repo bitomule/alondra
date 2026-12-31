@@ -1,3 +1,4 @@
+# implements: spec-help
 """The rules this repository declares its libraries and binaries with: rules_rust's, compiled incrementally.
 
 An edit recompiles only what it changed in each crate it reaches, instead of every crate above it from

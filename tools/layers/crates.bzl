@@ -1,3 +1,4 @@
+# implements: spec-help
 """The only way to declare a production Rust crate: one macro per layer (docs/architecture/layers.md).
 
 Each macro checks that its package has that layer in `crate_layers.bzl`, declares the crate with the

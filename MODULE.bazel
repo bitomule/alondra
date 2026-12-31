@@ -48,6 +48,7 @@ LINKER_STRIPS = [
 rust.toolchain(
     edition = "2024",
     # The apps carry Rust of this repository (//crates/spec-help-apple).
+    # implements: spec-help
     extra_target_triples = [
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",

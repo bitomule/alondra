@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """Cargo builds the brew release, Bazel builds everything else: a dependency a production
 Bazel target links must be a normal dependency in that crate's Cargo.toml too."""
 import ast

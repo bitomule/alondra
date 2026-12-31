@@ -1,5 +1,5 @@
 {
- "about": "implements: spec-help. An invented project, what breaks it one file at a time, and places in it, each with ▮ where the cursor is.",
+ "about": "An invented project, what breaks it one file at a time, and places in it, each with ▮ where the cursor is.",
  "project": [
   {
    "path": "specs/billing/refunds.feature",

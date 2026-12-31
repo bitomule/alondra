@@ -4,6 +4,7 @@ load("//bazel/rules:tree.bzl", "repo_tree")
 # The release configuration test reads the directory rustc keeps its state in.
 exports_files(["rust.bzl"], visibility = ["//tools:__pkg__"])
 
+# implements: spec-help
 config_setting(
     name = "ios_simulator",
     constraint_values = [

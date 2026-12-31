@@ -567,7 +567,7 @@ fn said_by_the_terminal(shared: &SharedProjects, lang: Lang) -> Value {
 fn the_terminal_says_what_the_apps_are_tested_with() {
     let projects = SharedProjects::read();
     let said = json!({
-        "about": "implements: spec-help. What the terminal, the Mac and the iPhone say of projects.json.",
+        "about": "What the terminal, the Mac and the iPhone say of projects.json.",
         "probata": PROBATA_VERSION,
         "en": said_by_the_terminal(&projects, Lang::En),
         "es": said_by_the_terminal(&projects, Lang::Es),
