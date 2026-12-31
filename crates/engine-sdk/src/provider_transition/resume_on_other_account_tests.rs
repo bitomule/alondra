@@ -256,7 +256,7 @@ async fn with_moving_a_node_off_the_user_still_moves_a_held_task_by_hand() {
     let world = held_by(off, 0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
     // A launch records the model its execution runs, which this fixture's launch leaves out.
     selection(&world, |selection| selection.effective = Some(alondra_core::model_selection::ModelSelection {
-        model: alondra_core::model_selection::ModelKey { provider: Provider::Claude, model: "claude-fixture".into() }, reasoning_effort: Some("high".into()), catalog_revision: "fixture".into(),
+        model: alondra_core::model_selection::ModelKey { provider: Provider::Claude, model: "claude-fixture".into() }, reasoning_effort: Some("high".into()), catalog_revision: format!("catalog-{}-claude-fixture", work()),
     }));
     stays_on_work(&world).await;
     let stamp = world.domain.state().unwrap().task_selection_stamp(&TASK.into()).unwrap();
