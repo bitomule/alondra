@@ -10,12 +10,15 @@ use alondra_spec_help::{Checked as CheckedSpecs, Name, Offer, Problem};
 use alondra_view_model::action_id::{ActionId, Verb};
 use alondra_view_model::spec_editor::{files_key, preview_key, SpecFileText, SpecFilesPart, SpecOpen, PROBATA_VERSION};
 use alondra_view_model::VIEWS_PROTOCOL;
+use probata::model::Model;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 use serde_json::{json, Value};
 use tui_textarea::{CursorMove, TextArea};
 
 use super::spec_check::{CheckJob, Checked};
+use super::spec_sheet::{self, Entered, Issue, Key, Sheet, Wanted, What};
+use alondra_spec_sheet::commands;
 use super::{App, Flow, Msg};
 use crate::client::{Client, Delivery};
 
@@ -63,6 +66,7 @@ pub(super) struct Save {
     pub failed: bool,
     pub failed_once: bool,
     refused: bool,
+    removed: bool,
 }
 
 pub(super) struct Conflict {
@@ -166,6 +170,21 @@ pub(super) struct Editor {
     pub left: usize,
     /// Where the last frame drew the text, without its line numbers.
     pub area: Rect,
+    pub sheet: Option<Box<Sheet>>,
+    /// The sheet the file opens as once it arrives.
+    wanted_sheet: Option<Wanted>,
+    /// The sheet whose text view is open, to go back to with F2.
+    behind: Option<Box<Sheet>>,
+    /// Why this file has no sheet, said over its text.
+    pub reason: Option<String>,
+    pub warnings: Vec<Problem>,
+    specs_dir: String,
+    /// The text of the file when its text view opened from a sheet.
+    text_was: Option<String>,
+    /// The problem whose sheet Ctrl+N is going to.
+    next: Option<u32>,
+    /// The element the preview opens on.
+    pub node: Option<String>,
 }
 
 /// The column on screen of the character `col` of `line`, with tabs to the next stop.
@@ -228,7 +247,8 @@ impl Editor {
             open, task: task.to_owned(), epoch: epoch.to_owned(), files: vec![], current: None, wanted: (path.to_owned(), line, at_end),
             parts: None, arrived: 0, probata: PROBATA_VERSION.to_owned(), own_probata: PROBATA_VERSION, task_over: false, back: vec![], completions: None, picker: None,
             find: None, generation: 1, checked: 0, checking: false, problems: vec![], specs: None, explanation: None, note: None,
-            top: 0, left: 0, area: Rect::default(),
+            top: 0, left: 0, area: Rect::default(), sheet: None, wanted_sheet: None, behind: None, reason: None, warnings: vec![],
+            specs_dir: "specs".into(), text_was: None, next: None, node: None,
         }
     }
 
@@ -303,6 +323,127 @@ impl Editor {
             }
             None if self.complete() && !self.files.is_empty() => self.show(0),
             None => {}
+        }
+        if self.current.is_some() {
+            self.open_sheet();
+        }
+    }
+
+    /// The component and the spec the sheet belongs to.
+    pub(super) fn breadcrumbs(&self) -> String {
+        let Some(sheet) = self.sheet.as_deref() else { return String::new() };
+        let text = self.file().map(SpecFile::text).unwrap_or_default();
+        let line = sheet.title_line_in(&text);
+        let mut parts = vec![sheet.component.clone()];
+        if sheet.element().is_some() {
+            parts.extend(alondra_spec_sheet::feature::outline(&text).into_iter()
+                .filter(|(at, kind, _)| *at < line && *kind == alondra_spec_sheet::feature::Kind::Spec).map(|(.., title)| title));
+        }
+        parts.retain(|part| !part.is_empty());
+        parts.join(" › ")
+    }
+
+    pub(super) fn model(&self) -> Option<&Model> {
+        self.specs.as_deref().map(CheckedSpecs::model)
+    }
+
+    /// Whether Probata cannot read the file at all, which leaves it to the text view.
+    fn unreadable(path: &str, text: &str) -> Option<u32> {
+        if path.ends_with(".md") {
+            return None;
+        }
+        let (_, diagnostics) = probata::analyze(&[(path.to_owned(), text.to_owned())]);
+        diagnostics.into_iter().find(|found| found.file == path && matches!(found.code, "G001" | "P001" | "P002" | "G011"))
+            .map(|found| found.pos.line.max(1))
+    }
+
+    fn open_sheet(&mut self) {
+        let Some(wanted) = self.wanted_sheet.take() else { return };
+        let Some(file) = self.file() else { return };
+        let (path, mut text) = (file.path.clone(), file.text());
+        let mut wanted = wanted;
+        if wanted.start.is_some() {
+            let original = text.clone();
+            let (appended, line) = alondra_spec_sheet::feature::append_scenario(&text, "");
+            wanted.line = line;
+            text = appended;
+            return self.open_new_sheet(&path, &original, &text, wanted);
+        }
+        match spec_sheet::open(&path, &text, &wanted, Self::unreadable(&path, &text).is_some()) {
+            Ok(mut sheet) => {
+                sheet.prepare();
+                self.sheet = Some(Box::new(sheet));
+                self.describe_sheet();
+                if let Some(line) = self.next.take() {
+                    self.go_to_issue(line);
+                }
+            }
+            Err(reason) => self.reason = Some(reason),
+        }
+    }
+
+    /// A sheet of something new: the file is written only once something is.
+    fn open_new_sheet(&mut self, path: &str, original: &str, appended: &str, wanted: Wanted) {
+        let Ok(mut sheet) = spec_sheet::open(path, appended, &wanted, false) else { return };
+        sheet.original_text(original);
+        sheet.prepare();
+        self.sheet = Some(Box::new(sheet));
+        self.describe_sheet();
+    }
+
+    pub(super) fn describe_sheet(&mut self) {
+        let Some(mut sheet) = self.sheet.take() else { return };
+        spec_sheet::describe(self, &mut sheet);
+        sheet.inherited = self.inherited(&sheet);
+        self.sheet = Some(sheet);
+    }
+
+    /// The tags of the features above the element, which it is proven by too.
+    fn inherited(&self, sheet: &Sheet) -> Vec<String> {
+        let Some(file) = self.file() else { return vec![] };
+        let Some(element) = sheet.element() else { return vec![] };
+        if element.kind == alondra_spec_sheet::feature::Kind::Spec {
+            return vec![];
+        }
+        let text = file.text();
+        let line = sheet.title_line_in(&text);
+        alondra_spec_sheet::feature::outline(&text).into_iter()
+            .filter(|(at, kind, _)| *at < line && *kind == alondra_spec_sheet::feature::Kind::Spec)
+            .filter_map(|(at, ..)| alondra_spec_sheet::feature::Element::open(&text, at))
+            .flat_map(|element| element.tags().into_iter().map(|tag| tag.trim_start_matches('@').to_owned()))
+            .collect()
+    }
+
+    /// What is to be put right in the sheet on screen.
+    pub(super) fn issues(&self) -> Vec<Issue> {
+        let Some(sheet) = self.sheet.as_deref() else { return vec![] };
+        if !self.complete() || self.other_probata() {
+            return vec![];
+        }
+        let text = self.file().map(SpecFile::text).unwrap_or_default();
+        sheet.issues(&self.problems, &self.warnings, spec_sheet::lines_of(&text, sheet.title_line_in(&text)))
+    }
+
+    /// Writes the sheet's text in the file it is over.
+    fn write_sheet(&mut self) {
+        let Some(sheet) = self.sheet.as_deref() else { return };
+        let (path, text) = (sheet.path.clone(), sheet.text());
+        let Some(at) = self.position(&path) else { return };
+        let file = &mut self.files[at];
+        if file.text() == text {
+            return;
+        }
+        file.buffer = buffer_of(&text);
+        file.changed = text != file.loaded;
+        self.generation += 1;
+    }
+
+    fn go_to_issue(&mut self, line: u32) {
+        let issues = self.issues();
+        let Some(sheet) = self.sheet.as_mut() else { return };
+        let _ = line;
+        if let Some(n) = issues.iter().position(|issue| !issue.fixes.is_empty()) {
+            sheet.key = Key::Fix(n, 0);
         }
     }
 
@@ -544,14 +685,19 @@ impl Editor {
             return;
         }
         let text = pending.map_or(file.text, str::to_owned);
-        let mut buffer = TextArea::new(text.split('\n').map(str::to_owned).collect());
-        buffer.set_max_histories(UNDO_STEPS);
-        buffer.set_undo_coalescing(true);
+        let buffer = buffer_of(&text);
         self.files.push(SpecFile {
             path: file.path, too_large: text.len() > EDITABLE_BYTES, buffer, loaded: text, from: file.from,
             edited: file.edited || pending.is_some(), stale: file.stale, removed: file.removed && pending.is_none(), changed: false,
         });
     }
+}
+
+fn buffer_of(text: &str) -> TextArea<'static> {
+    let mut buffer = TextArea::new(text.split('\n').map(str::to_owned).collect());
+    buffer.set_max_histories(UNDO_STEPS);
+    buffer.set_undo_coalescing(true);
+    buffer
 }
 
 fn part_of(client: &Client, task: &str, part: usize, focus: &str, lang: &str) -> Result<SpecFilesPart, String> {
@@ -615,6 +761,7 @@ impl App {
             editor.epoch = part.data_epoch.clone();
             editor.probata = part.probata.clone();
             editor.task_over = part.read_only;
+            editor.specs_dir = part.specs_dir.clone();
             editor.parts = Some(part.parts);
             if !self.spec.saves.iter().any(|save| save.task == editor.task) {
                 self.spec.versions.insert(editor.task.clone(), part.edit_version);
@@ -638,7 +785,7 @@ impl App {
             return;
         }
         editor.checking = true;
-        let sources = editor.files.iter().filter(|file| !file.removed || file.changed).map(|file| (file.path.clone(), file.text())).collect();
+        let sources = editor.files.iter().filter(|file| !file.removed || (file.changed && !file.text().is_empty())).map(|file| (file.path.clone(), file.text())).collect();
         let job = CheckJob { open: editor.open, generation: editor.generation, sources };
         #[cfg(test)]
         self.spec.held.push(job);
@@ -660,6 +807,7 @@ impl App {
         if checked.generation == editor.generation {
             editor.checked = checked.generation;
             editor.problems = checked.specs.problems().to_vec();
+            editor.warnings = checked.specs.warnings().to_vec();
             let lost = editor.file().is_some_and(|file| {
                 !checked.specs.knows(&file.path) && editor.specs.as_ref().is_some_and(|specs| specs.knows(&file.path))
             });
@@ -667,8 +815,275 @@ impl App {
                 editor.specs = Some(checked.specs);
             }
             editor.explain();
+            editor.describe_sheet();
+            let issues = editor.issues();
+            if let Some(sheet) = editor.sheet.as_mut() {
+                sheet.settle(&issues);
+            }
         }
         self.check_specs();
+    }
+
+    /// Opens the sheet of what `e` or a command is on.
+    pub(super) fn open_spec_sheet(&mut self, task: &str, path: &str, wanted: Wanted) {
+        self.open_spec_editor(task, path, wanted.line, false);
+        if let Some(editor) = self.spec.editor.as_mut() {
+            editor.wanted_sheet = Some(wanted);
+        }
+    }
+
+    fn sheet_key(&mut self, key: KeyEvent) -> Flow {
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        let Some(editor) = self.spec.editor.as_mut() else { return Flow::Go };
+        let issues = editor.issues();
+        let busy = editor.sheet.as_ref().is_some_and(|sheet| sheet.pick.is_some() || sheet.confirm.is_some());
+        if !busy {
+            match key.code {
+                KeyCode::Esc => {
+                    self.leave_sheet();
+                    return Flow::Go;
+                }
+                KeyCode::Char('p') if control => {
+                    self.leave_sheet();
+                    if let Some(task) = self.spec.preview_after_saving.clone().filter(|_| self.spec.saves.is_empty()) {
+                        self.spec.preview_after_saving = None;
+                        self.open_spec_preview(&task);
+                    }
+                    return Flow::Go;
+                }
+                KeyCode::F(2) => {
+                    self.text_of_sheet();
+                    return Flow::Go;
+                }
+                KeyCode::Char('n') if control => {
+                    self.next_issue();
+                    return Flow::Go;
+                }
+                KeyCode::Char('z' | 'y') if control => {
+                    let Some(editor) = self.spec.editor.as_mut() else { return Flow::Go };
+                    let Some(sheet) = editor.sheet.as_mut() else { return Flow::Go };
+                    if let Some(text) = sheet.back(key.code == KeyCode::Char('y')) {
+                        let path = sheet.path.clone();
+                        if let Some(at) = editor.position(&path) {
+                            editor.files[at].buffer = buffer_of(&text);
+                            editor.files[at].changed = text != editor.files[at].loaded;
+                            editor.generation += 1;
+                            let line = editor.sheet.as_ref().map_or(1, |sheet| sheet.title_line_in(&text));
+                            if let Some(sheet) = editor.sheet.as_mut() {
+                                let key = (sheet.key, sheet.col);
+                                sheet.reread(&text, line);
+                                (sheet.key, sheet.col) = key;
+                            }
+                        }
+                        self.check_specs();
+                    }
+                    return Flow::Go;
+                }
+                _ => {}
+            }
+        }
+        let Some(editor) = self.spec.editor.as_mut() else { return Flow::Go };
+        if editor.read_only() {
+            return Flow::Go;
+        }
+        let was = editor.sheet.as_ref().map(|sheet| sheet.field_of(sheet.key));
+        let entered = editor.sheet.as_mut().map(|sheet| sheet.key_event(key, &issues));
+        self.after_sheet(entered, was);
+        Flow::Go
+    }
+
+    fn after_sheet(&mut self, entered: Option<Entered>, was: Option<u16>) {
+        let Some(editor) = self.spec.editor.as_mut() else { return };
+        match entered {
+            Some(Entered::Changed) => editor.write_sheet(),
+            Some(Entered::Text(line)) => {
+                self.text_of_sheet();
+                if let Some(editor) = self.spec.editor.as_mut() {
+                    editor.go_to(line, false);
+                }
+                return;
+            }
+            _ => {}
+        }
+        let left_title = was == Some(0) && editor.sheet.as_ref().is_some_and(|sheet| sheet.field_of(sheet.key) != 0);
+        if left_title {
+            self.commit_title();
+        }
+        if let Some(editor) = self.spec.editor.as_mut() {
+            editor.describe_sheet();
+            let issues = editor.issues();
+            if let Some(sheet) = editor.sheet.as_mut() {
+                sheet.settle(&issues);
+            }
+        }
+        self.check_specs();
+    }
+
+    /// A title written over an existing element renames it, with everything that cites it.
+    fn commit_title(&mut self) {
+        let Some(editor) = self.spec.editor.as_mut() else { return };
+        let Some(sheet) = editor.sheet.as_ref() else { return };
+        let Some(title) = sheet.renamed().map(str::to_owned) else { return };
+        let text = editor.file().map(SpecFile::text).unwrap_or_default();
+        let line = sheet.title_line_in(&text);
+        let rule = editor.model().and_then(|model| model.components.get(&sheet.component)).and_then(|component| {
+            component.rules.iter().find(|rule| rule.loc.file == sheet.path && rule.loc.line == line).map(|rule| rule.id.clone())
+        });
+        let Some(handle) = sheet.handle(rule.as_deref()) else { return };
+        let texts: std::collections::BTreeMap<String, String> = editor.files.iter().filter(|file| !file.removed).map(|file| (file.path.clone(), file.text())).collect();
+        let done = commands::run(&editor.specs_dir, &texts, "rename", &handle, "", &title, alondra_domain_model::specs::handle);
+        let Some(sheet) = editor.sheet.as_mut() else { return };
+        match done {
+            Ok(done) => {
+                sheet.remember(false);
+                let mut moved = None;
+                for (path, new) in done.changes {
+                    match (editor.files.iter().position(|file| file.path == path), new) {
+                        (Some(at), Some(new)) => {
+                            let file = &mut editor.files[at];
+                            file.changed = new != file.loaded;
+                            file.removed = false;
+                            file.buffer = buffer_of(&new);
+                        }
+                        (Some(at), None) => {
+                            let file = &mut editor.files[at];
+                            file.removed = true;
+                            file.changed = true;
+                            file.buffer = buffer_of("");
+                        }
+                        (None, Some(new)) => {
+                            moved = Some(path.clone());
+                            editor.files.push(SpecFile {
+                                path, buffer: buffer_of(&new), loaded: String::new(), from: String::new(), edited: false, stale: false,
+                                removed: false, too_large: false, changed: true,
+                            });
+                        }
+                        (None, None) => {}
+                    }
+                }
+                editor.generation += 1;
+                if let Some(path) = moved
+                    && let Some(sheet) = editor.sheet.as_mut().filter(|sheet| sheet.path.ends_with(".md"))
+                {
+                    sheet.path = path.clone();
+                    editor.current = editor.position(&path);
+                }
+                let text = editor.file().map(SpecFile::text).unwrap_or_default();
+                if let Some(sheet) = editor.sheet.as_mut() {
+                    let key = (sheet.key, sheet.col);
+                    sheet.reread(&text, line);
+                    (sheet.key, sheet.col) = key;
+                }
+                let node = sheet_node(editor);
+                editor.node = node;
+            }
+            Err(refused) => {
+                let lang = crate::i18n::lang();
+                sheet.name_error = Some(match refused {
+                    commands::Refused::Taken => tr!("Another one here already has that name", "Aquí ya hay otro con ese nombre").to_owned(),
+                    refused => refused.message(if lang == crate::i18n::Lang::Es { alondra_core::text::Lang::Es } else { alondra_core::text::Lang::En }).to_owned(),
+                });
+            }
+        }
+    }
+
+    /// F2: the file as text, with the cursor where the sheet had it.
+    fn text_of_sheet(&mut self) {
+        let Some(editor) = self.spec.editor.as_mut() else { return };
+        let Some(sheet) = editor.sheet.take() else { return };
+        let marked = sheet.marked_position();
+        let at = editor.position(&sheet.path);
+        editor.text_was = at.map(|at| editor.files[at].text());
+        editor.current = at;
+        if let (Some((row, col)), Some(at)) = (marked, at) {
+            editor.files[at].jump(row, col);
+        }
+        editor.behind = Some(sheet);
+        editor.completions = None;
+        editor.explain();
+    }
+
+    /// F2 again: back to the sheet, with what was written in the text.
+    fn sheet_of_text(&mut self) {
+        let Some(editor) = self.spec.editor.as_mut() else { return };
+        let Some(file) = editor.file() else { return };
+        let (path, text, cursor) = (file.path.clone(), file.text(), file.cursor());
+        if editor.behind.is_none() {
+            return;
+        }
+        if let Some(line) = Editor::unreadable(&path, &text) {
+            editor.note = Some(tr!("Correct this line to go back to the sheet", "Corrige esta línea para volver a la ficha").into());
+            editor.go_to(line, false);
+            return;
+        }
+        let Some(mut sheet) = editor.behind.take() else { return };
+        if let Some(was) = editor.text_was.take().filter(|was| *was != text) {
+            sheet.remember_text(was);
+        }
+        let line = sheet.title_line_in(&text);
+        sheet.reread(&text, line);
+        sheet.place_at(&text, line, cursor);
+        editor.completions = None;
+        editor.find = None;
+        editor.sheet = Some(sheet);
+        editor.describe_sheet();
+        self.check_specs();
+    }
+
+    fn next_issue(&mut self) {
+        let Some(editor) = self.spec.editor.as_mut() else { return };
+        let issues = editor.issues();
+        let Some(sheet) = editor.sheet.as_mut() else { return };
+        let here = match sheet.key {
+            Key::Fix(n, _) => n + 1,
+            _ => 0,
+        };
+        if let Some(n) = (here..issues.len()).find(|n| !issues[*n].fixes.is_empty()) {
+            sheet.key = Key::Fix(n, 0);
+            return;
+        }
+        let path = sheet.path.clone();
+        let text = editor.file().map(SpecFile::text).unwrap_or_default();
+        let (from, to) = spec_sheet::lines_of(&text, editor.sheet.as_ref().map_or(1, |sheet| sheet.title_line_in(&text)));
+        let other = editor.problems.iter().find(|problem| problem.path > path || (problem.path == path && problem.line > to))
+            .or_else(|| editor.problems.iter().find(|problem| problem.path != path || problem.line < from))
+            .map(|problem| (problem.path.clone(), problem.line));
+        let Some((path, line)) = other else {
+            if let Some(sheet) = editor.sheet.as_mut()
+                && let Some(n) = issues.iter().position(|issue| !issue.fixes.is_empty())
+            {
+                sheet.key = Key::Fix(n, 0);
+            }
+            return;
+        };
+        editor.sheet = None;
+        editor.next = Some(line);
+        editor.wanted_sheet = Some(Wanted { what: What::Any, line, locked: false, start: None });
+        if let Some(index) = editor.position(&path) {
+            editor.show(index);
+        }
+        editor.open_sheet();
+    }
+
+    /// Esc in a sheet: nothing written goes back where it came from; a change is saved and shown.
+    fn leave_sheet(&mut self) {
+        self.commit_title();
+        let Some(editor) = self.spec.editor.as_mut() else { return };
+        let changed = editor.files.iter().any(|file| file.changed);
+        let task = editor.task.clone();
+        let node = editor.node.clone().or_else(|| sheet_node(editor));
+        self.leave_spec_editor();
+        if changed {
+            if let Some(node) = node {
+                self.spec.open_node = Some((preview_key(&task), node));
+            }
+            self.spec.preview_after_saving = Some(task.clone());
+            self.notice(tr!("Saving your edit…", "Guardando tu edición…"));
+            if self.spec.saves.is_empty() {
+                self.spec.preview_after_saving = None;
+                self.open_spec_preview(&task);
+            }
+        }
     }
 
     pub(super) fn spec_editor_key(&mut self, key: KeyEvent) -> Flow {
@@ -685,6 +1100,13 @@ impl App {
         if key.code == KeyCode::F(1) {
             self.help = true;
             self.help_scroll = 0;
+            return Flow::Go;
+        }
+        if self.spec.editor.as_ref().is_some_and(|editor| editor.sheet.is_some()) {
+            return self.sheet_key(key);
+        }
+        if key.code == KeyCode::F(2) && self.spec.editor.as_ref().is_some_and(|editor| editor.behind.is_some()) {
+            self.sheet_of_text();
             return Flow::Go;
         }
         let Some(editor) = self.spec.editor.as_mut() else { return Flow::Go };
@@ -795,6 +1217,16 @@ impl App {
 
     pub(super) fn spec_paste(&mut self, text: &str) {
         let Some(editor) = self.spec.editor.as_mut() else { return };
+        if editor.sheet.is_some() {
+            let issues = editor.issues();
+            let was = editor.sheet.as_ref().map(|sheet| sheet.field_of(sheet.key));
+            let entered = editor.sheet.as_mut().map(|sheet| {
+                sheet.remember(false);
+                sheet.paste(&issues, text)
+            });
+            self.after_sheet(entered, was);
+            return;
+        }
         if let Some(find) = editor.find.as_mut() {
             find.query.push_str(&super::md::one_line(text));
             return;
@@ -806,7 +1238,7 @@ impl App {
     }
 
     pub(super) fn spec_mouse(&mut self, event: MouseEvent) {
-        let Some(editor) = self.spec.editor.as_mut() else { return };
+        let Some(editor) = self.spec.editor.as_mut().filter(|editor| editor.sheet.is_none()) else { return };
         let area = editor.area;
         let (top, left) = (editor.top, editor.left);
         match event.kind {
@@ -835,11 +1267,12 @@ impl App {
     pub(super) fn leave_spec_editor(&mut self) {
         let Some(editor) = self.spec.editor.take() else { return };
         for file in editor.files.iter().filter(|file| file.changed) {
-            let text = file.text();
+            let text = if file.removed { String::new() } else { file.text() };
             let queued = self.spec.saves.iter_mut().find(|save| save.task == editor.task && save.path == file.path && !save.sending);
             match queued {
                 Some(save) => {
                     save.text = text;
+                    save.removed = file.removed;
                     save.request = None;
                     save.failed = false;
                     save.refused = false;
@@ -848,7 +1281,7 @@ impl App {
                     self.spec.next += 1;
                     self.spec.saves.push(Save {
                         id: self.spec.next, task: editor.task.clone(), epoch: editor.epoch.clone(), path: file.path.clone(), text,
-                        base: file.loaded.clone(), from: file.from.clone(), request: None, sending: false, failed: false, failed_once: false, refused: false,
+                        base: file.loaded.clone(), from: file.from.clone(), request: None, sending: false, failed: false, failed_once: false, refused: false, removed: file.removed,
                     });
                 }
             }
@@ -891,7 +1324,10 @@ impl App {
         if save.request.is_none() {
             let version = versions.get(&save.task).copied().flatten().unwrap_or(0);
             let Ok(action) = ActionId::new(Verb::SpecText, save.task.clone(), version, Some("save".into())) else { return };
-            let input = json!({"fields": {"path": save.path, "text": save.text, "from": save.from, "removed": false}});
+            let mut input = json!({"fields": {"path": save.path, "text": save.text, "removed": save.removed}});
+            if !save.from.is_empty() {
+                input["fields"]["from"] = json!(save.from);
+            }
             save.request = Some(Client::action_body(&save.epoch, &action.to_string(), None, input));
         }
         let Some(request) = save.request.clone() else { return };
@@ -1069,11 +1505,25 @@ impl App {
     pub(super) fn follow_spec_open(&mut self, action_id: &str, open: SpecOpen) {
         let Ok(action) = ActionId::parse(action_id) else { return };
         match open {
-            SpecOpen::Editor { path, line } => self.open_spec_editor(&action.subject, &path, line, true),
+            SpecOpen::Editor { path, line } => {
+                self.open_spec_sheet(&action.subject, &path, Wanted { what: What::Any, line, locked: false, start: None });
+            }
             SpecOpen::Preview { node } => {
                 self.spec.open_node = Some((preview_key(&action.subject), node));
                 self.open_spec_preview(&action.subject);
             }
         }
     }
+}
+
+/// The node of the map of the specs the sheet is of.
+fn sheet_node(editor: &Editor) -> Option<String> {
+    let sheet = editor.sheet.as_deref()?;
+    let element = sheet.element()?;
+    let text = editor.file()?.text();
+    let line = sheet.title_line_in(&text);
+    let component = editor.model()?.components.get(&sheet.component)?;
+    let rule = component.rules.iter().find(|rule| rule.loc.file == sheet.path && rule.loc.line == line)?;
+    let kind = if element.kind == alondra_spec_sheet::feature::Kind::Spec { "spec" } else { "scenario" };
+    Some(format!("{kind}:{}/{}", sheet.component, rule.id))
 }

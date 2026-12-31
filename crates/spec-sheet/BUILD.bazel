@@ -1,0 +1,35 @@
+# implements: task-specs-screen
+load("//tools/layers:crates.bzl", "port_crate")
+load("//bazel/rules:tree.bzl", "repo_tree")
+load("@crates//:defs.bzl", "all_crate_deps")
+load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_sources.bzl", "production_sources")
+
+SPEC_SHEET_DEPS = all_crate_deps(normal = True) + [
+    "//crates/language:language",
+]
+
+# A spec read and written as a sheet: pure text, shared by the daemon and the clients.
+port_crate(
+    name = "spec_sheet",
+    srcs = production_sources(),
+    crate_name = "alondra_spec_sheet",
+    version = "0.1.0",
+    deps = SPEC_SHEET_DEPS,
+)
+
+low_opt_rust_test(
+    name = "spec_sheet_test",
+    size = "small",
+    srcs = glob(["src/**/*.rs"]) + glob(["tests/**/*.rs"], allow_empty = True),
+    crate_name = "alondra_spec_sheet",
+    crate_root = "src/lib.rs",
+    data = ["//:spec_files"],
+    deps = SPEC_SHEET_DEPS + all_crate_deps(normal_dev = True),
+    edition = "2024",
+    version = "0.1.0",
+)
+
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+
+repo_tree()

@@ -20,6 +20,7 @@ WORKSPACE_DEPS = [
     "//crates/engine-ports:engine_ports",
     "//crates/spec-help:spec_help",
     "//crates/view-model:view_model",
+    "//crates/spec-sheet:spec_sheet",
 ]
 
 # The daemon's input adapter: its HTTP routes, the iroh and direct transports, the pushes and the

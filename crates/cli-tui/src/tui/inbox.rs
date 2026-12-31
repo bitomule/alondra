@@ -230,6 +230,7 @@ impl App {
         selected: &Key,
         epoch: String,
     ) -> Flow {
+        let action = self.with_starts(action);
         let option = option.or_else(|| only_option(&action));
         if action.enabled && option.is_none() && action.option_id.is_none() && !action.options.is_empty() {
             self.card_menu = Some(super::view_render::option_menu(&action));
@@ -312,7 +313,10 @@ impl App {
                 }
                 alondra_view_model::LocalLink::McpSignIn { card, server } => self.mcp_connect(card, server),
                 alondra_view_model::LocalLink::McpReconnect { card } => self.mcp_reconnect(card),
-                alondra_view_model::LocalLink::SpecEditor { task, path, line } => self.open_spec_editor(task, path, *line, false),
+                alondra_view_model::LocalLink::SpecEditor { task, path, line } => match self.sheet_wanted(path, *line) {
+                    Some(wanted) => self.open_spec_sheet(task, path, wanted),
+                    None => self.open_spec_editor(task, path, *line, false),
+                },
                 alondra_view_model::LocalLink::CrashReport { failure } => self.open_crash_report(failure),
                 alondra_view_model::LocalLink::AccountAdd { .. } | alondra_view_model::LocalLink::AccountSignIn { .. } => {}
                 alondra_view_model::LocalLink::OpenPath { path } => {
@@ -338,6 +342,10 @@ impl App {
             next.description = Some(then.title.clone());
             next.option_id = None;
             self.card_menu = Some(super::view_render::option_menu(&next));
+            return Flow::Go;
+        }
+        if let Some(start) = option.and_then(|option| super::spec_map_sheet::start_of(&option.id)) {
+            self.start_sheet(action, start);
             return Flow::Go;
         }
         if let Some(link) = option.and_then(|option| option.link.as_ref()) {

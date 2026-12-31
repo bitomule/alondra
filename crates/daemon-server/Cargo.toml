@@ -14,6 +14,7 @@ alondra-host.workspace = true
 alondra-domain-model.workspace = true
 alondra-view-model.workspace = true
 alondra-spec-help.workspace = true
+alondra-spec-sheet.workspace = true
 alondra-e2e = { path = "../e2e" }
 alondra-domain.workspace = true
 anyhow.workspace = true

@@ -209,6 +209,7 @@ dependencies = [
  "alondra-domain-rules",
  "alondra-host",
  "alondra-spec-help",
+ "alondra-spec-sheet",
  "alondra-view-model",
  "alondra-views",
  "anyhow",
@@ -404,6 +405,7 @@ dependencies = [
  "alondra-provider-codex",
  "alondra-provider-contract",
  "alondra-spec-help",
+ "alondra-spec-sheet",
  "alondra-store",
  "alondra-store-sqlite",
  "alondra-view-model",
@@ -1112,6 +1114,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "alondra-spec-sheet"
+version = "0.3.127"
+dependencies = [
+ "alondra-language",
+ "probata",
+ "toml",
+]
+
+[[package]]
 name = "alondra-store"
 version = "0.3.127"
 dependencies = [
@@ -1205,6 +1216,7 @@ dependencies = [
  "alondra-engine-ports",
  "alondra-foundation",
  "alondra-spec-help",
+ "alondra-spec-sheet",
  "alondra-view-model",
  "proptest",
  "serde",

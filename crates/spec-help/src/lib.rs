@@ -69,26 +69,36 @@ pub struct Name {
 pub struct Checked {
     model: Model,
     problems: Vec<Problem>,
+    warnings: Vec<Problem>,
 }
 
 impl Checked {
     pub fn of(sources: &[(String, String)]) -> Self {
         let (model, diagnostics) = probata::analyze(sources);
-        let mut problems: Vec<Problem> = diagnostics.into_iter()
-            .filter(|found| found.severity == Severity::Error && found.code != PACKAGE_NOT_INSTALLED)
-            .map(|found| {
-                let line = found.pos.line.max(1);
-                let text = sources.iter().find(|(path, _)| *path == found.file).map_or("", |(_, text)| text);
-                let element = element_at(&model, &found.file, declaration_after_tags(text, line));
-                Problem { path: found.file, line, code: found.code.to_owned(), message: found.message, element }
-            })
-            .collect();
+        let said = |found: probata::diag::Diagnostic| {
+            let line = found.pos.line.max(1);
+            let text = sources.iter().find(|(path, _)| *path == found.file).map_or("", |(_, text)| text);
+            let element = element_at(&model, &found.file, declaration_after_tags(text, line));
+            Problem { path: found.file, line, code: found.code.to_owned(), message: found.message, element }
+        };
+        let (warnings, errors): (Vec<_>, Vec<_>) = diagnostics.into_iter().partition(|found| found.severity != Severity::Error);
+        let mut problems: Vec<Problem> = errors.into_iter().filter(|found| found.code != PACKAGE_NOT_INSTALLED).map(said).collect();
         problems.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
-        Checked { model, problems }
+        let warnings = warnings.into_iter().filter(|found| matches!(found.code, "W104" | "W105")).map(said).collect();
+        Checked { model, problems, warnings }
     }
 
     pub fn problems(&self) -> &[Problem] {
         &self.problems
+    }
+
+    /// States nothing leads to or leaves.
+    pub fn warnings(&self) -> &[Problem] {
+        &self.warnings
+    }
+
+    pub fn model(&self) -> &Model {
+        &self.model
     }
 
     /// Whether `path` declares something: one that cannot be read does not.

@@ -36,6 +36,7 @@ pub(super) fn keys() -> Vec<(&'static str, &'static str)> {
         ("Ctrl+G / Ctrl+B", tr!("go to the definition and back", "ir a la definición y volver")),
         ("Ctrl+N", tr!("next problem", "siguiente problema")),
         ("Ctrl+O", tr!("open another spec file", "abrir otro fichero de specs")),
+        ("F2", tr!("back to the sheet", "volver a la ficha")),
         ("Ctrl+P", tr!("save and see the preview of your edit", "guardar y ver la vista previa de tu edición")),
         ("F1", tr!("these keys", "estas teclas")),
         ("Esc", tr!("close a list or a search; else save and leave", "cerrar una lista o una búsqueda; si no, guardar y salir")),
@@ -50,6 +51,9 @@ pub(super) fn footer(app: &App) -> Vec<(String, String)> {
         return vec![k("1/2", tr!("choose", "elegir"))];
     }
     let Some(editor) = app.spec.editor.as_ref() else { return vec![] };
+    if let Some(sheet) = editor.sheet.as_deref() {
+        return sheet_footer(sheet, !editor.issues().is_empty());
+    }
     if editor.picker.is_some() {
         return vec![k("↑↓", tr!("choose", "elegir")), k("⏎", tr!("open", "abrir")), k("Esc", tr!("close", "cerrar"))];
     }
@@ -65,6 +69,60 @@ pub(super) fn footer(app: &App) -> Vec<(String, String)> {
         keys.push(k("Ctrl+N", tr!("next problem", "siguiente problema")));
     }
     keys
+}
+
+/// The keys of the sheet, saying what Enter does where the cursor is.
+fn sheet_footer(sheet: &super::spec_sheet::Sheet, problems: bool) -> Vec<(String, String)> {
+    use super::spec_sheet::Key;
+    let k = |key: &str, label: &str| (key.to_owned(), label.to_owned());
+    if let Some(pick) = &sheet.pick {
+        let mut keys = vec![k("↑↓", tr!("choose", "elegir"))];
+        if pick.multi {
+            keys.push(k(tr!("Space", "Espacio"), tr!("mark", "marcar")));
+            keys.push(k("⏎", tr!("done", "listo")));
+        } else {
+            keys.push(k("⏎", tr!("take it", "usarlo")));
+        }
+        keys.push(k("Esc", tr!("close", "cerrar")));
+        return keys;
+    }
+    if sheet.confirm.is_some() {
+        return vec![k("⏎", tr!("take it out", "quitar")), k("Esc", tr!("keep it", "dejarlo"))];
+    }
+    let enter = match sheet.key {
+        Key::Cell(..) | Key::Case(..) => tr!("new row", "fila nueva"),
+        Key::Check | Key::Rest(_) | Key::AddRest | Key::State(_) | Key::Event(_, 1 | 2) => tr!("open the list", "abrir la lista"),
+        Key::AddStep(_) | Key::AddCriteria | Key::AddEvidence | Key::AddState | Key::AddEvent => tr!("add it", "añadirlo"),
+        Key::Fix(..) => tr!("put it right", "arreglarlo"),
+        Key::Title => tr!("next field", "siguiente campo"),
+        _ => tr!("new line", "línea nueva"),
+    };
+    let mut keys = vec![k("⏎", enter), k("Tab", tr!("next field", "siguiente campo")), k("F2", tr!("text", "texto")), k("Esc", tr!("done", "listo")), k("Ctrl+Z", tr!("undo", "deshacer"))];
+    if problems {
+        keys.push(k("Ctrl+N", tr!("next problem", "siguiente problema")));
+    }
+    keys
+}
+
+/// Every key the sheet answers to, as F1 lists them.
+pub(super) fn sheet_keys() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("←↑↓→", tr!("move the cursor", "mover el cursor")),
+        ("Home / End", tr!("start or end of the line", "principio o final de la línea")),
+        ("PgUp / PgDn", tr!("a page up or down", "una página arriba o abajo")),
+        ("Tab / Shift+Tab", tr!("next or previous field", "campo siguiente o anterior")),
+        ("Enter", tr!("new line, new row, open a list or take a way out", "línea o fila nueva, abrir una lista o arreglar")),
+        ("Backspace / Del", tr!("delete; on an empty line, take it out", "borrar; en una línea vacía, quitarla")),
+        ("Alt+↑↓", tr!("move the line", "mover la línea")),
+        ("Ctrl+Z / Ctrl+Y", tr!("undo and redo", "deshacer y rehacer")),
+        ("Ctrl+N", tr!("next thing to put right", "siguiente cosa por arreglar")),
+        ("Space", tr!("in a list of several: mark it", "en una lista de varias: marcar")),
+        ("F2", tr!("the text of the file, and back", "el texto del fichero, y volver")),
+        ("Ctrl+P", tr!("save and see the preview of your edit", "guardar y ver la vista previa de tu edición")),
+        ("F1", tr!("these keys", "estas teclas")),
+        ("Esc", tr!("close a list; else save and leave", "cerrar una lista; si no, guardar y salir")),
+        ("Ctrl+C", tr!("save and quit Alondra", "guardar y salir de Alondra")),
+    ]
 }
 
 fn wrapped(text: &str, width: usize, style: Style) -> Vec<Line<'static>> {
@@ -130,14 +188,20 @@ fn notices(editor: &Editor, file: &SpecFile, width: usize) -> Vec<Line<'static>>
         out.extend(wrapped(tr!("The original changed since you began: this edit cannot be applied", "El original ha cambiado desde que empezaste: esta edición no se puede aplicar"), width, warning));
     }
     if editor.other_probata() {
-        let (own, theirs) = (editor.own_probata, &editor.probata);
-        let text = trf!(
-            "This terminal carries another version of Probata ({own}; Alondra, {theirs}): errors will show in the preview",
-            "Esta terminal lleva otra versión de Probata ({own}; Alondra, {theirs}): los errores se verán en la vista previa"
-        );
-        out.extend(wrapped(&text, width, warning));
+        out.extend(wrapped(&two_versions(editor), width, warning));
+    }
+    if let Some(reason) = &editor.reason {
+        out.extend(wrapped(reason, width, warning));
     }
     out
+}
+
+fn two_versions(editor: &Editor) -> String {
+    let (own, theirs) = (editor.own_probata, &editor.probata);
+    trf!(
+        "This terminal carries another version of Probata ({own}; Alondra, {theirs}): errors will show in the preview",
+        "Esta terminal lleva otra versión de Probata ({own}; Alondra, {theirs}): los errores se verán en la vista previa"
+    )
 }
 
 /// The cells of one line from the column `left` on, `room` wide, each with its colour.
@@ -317,6 +381,18 @@ pub(super) fn draw(f: &mut Frame, app: &mut App, area: Rect) {
             });
             f.render_widget(Paragraph::new(wrapped(&text, width.saturating_sub(1), Style::new().fg(DIM))), inner);
         }
+    }
+    app.spec.editor = Some(editor);
+}
+
+/// Draws the sheet of the editor in `area`, beside the tree of the map or over it.
+pub(super) fn draw_sheet(f: &mut Frame, app: &mut App, area: Rect) {
+    let Some(mut editor) = app.spec.editor.take() else { return };
+    let issues = editor.issues();
+    let notice = (editor.other_probata()).then(|| two_versions(&editor));
+    let breadcrumbs = editor.breadcrumbs();
+    if let Some(sheet) = editor.sheet.as_mut() {
+        super::spec_sheet_draw::draw(f, sheet, &issues, notice.as_deref(), &breadcrumbs, area);
     }
     app.spec.editor = Some(editor);
 }
