@@ -73,6 +73,7 @@ dependencies = [
  "clap",
  "libc",
  "p256",
+ "probata",
  "proptest",
  "serde_json",
  "tempfile",

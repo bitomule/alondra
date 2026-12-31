@@ -15,7 +15,7 @@ alondra-client-port.workspace = true
 alondra-client-transport.workspace = true
 alondra-spec-cli.workspace = true
 anyhow.workspace = true
-probata = { git = "https://github.com/bitomule/probata", rev = "3cc3821be3186adabe21a852de3f5296fb1d26fb", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", rev = "bb90b5c96d29f498a4675d135b1d5d5e8a762410", default-features = false }
 
 [[bin]]
 name = "unpassed-tests"
