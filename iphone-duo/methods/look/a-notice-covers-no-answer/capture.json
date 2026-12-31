@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "735018bd9d0f62fc51210a04d58d8f63",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/iphone-duo/book-notice-light-en.png 3d137565acf967eff6eb540403c1849d",
+        "docs/captures/iphone-duo/laptop-notice-light-en.png c297a3632c1d70230a39d5558051ceae",
+        "docs/captures/iphone-duo/open-notice-light-en.png 400015488afc77fb8843753fed886649"
+      ]
+    }
+  ]
+}
