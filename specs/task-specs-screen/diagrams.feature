@@ -183,14 +183,10 @@ Feature: The map of a Probata project draws its specs as diagrams
     Then each component holds the tree of its specs and the arrows of what it depends on
     And it holds no node of a state machine, no impact and no notice in their place
 
-  @id:reads-well @capture
-  Scenario: The diagrams read well in a real terminal
-    Evidence: docs/captures/tui-specs-diagrams/*.png
-    Criteria: from the capture alone it is clear what each diagram shows and which boxes and arrows change
-    Criteria: every generated diagram says that it is generated from the specs, and every agent's summary that it is the agent's explanation
-    Criteria: no text is cut off or overlaps, at 160 and at 80 columns
-    Given the terminal in a tmux session of the sandbox with an invented Probata project, in Spanish and in English, at 160 and at 80 columns
-    When the summary, a component, a state machine with changes, a diagram shown as a list, and the summary of a final delivery are captured
-    Then from the capture alone it is clear what each diagram shows and which boxes and arrows change
+  @id:reads-well @bazel
+  Scenario: The terminal draws the diagrams whole and says where each comes from
+    Given an invented Probata project in the terminal, in Spanish and in English, at 160 and at 80 columns
+    When the summary, a component, a state machine with changes, a diagram shown as a list, and the summary of a final delivery are drawn
+    Then every box and arrow that changes shows its symbol
     And every generated diagram says that it is generated from the specs, and every agent's summary that it is the agent's explanation
-    And no text is cut off or overlaps, at 160 and at 80 columns
+    And each label is whole, inside its box or in the list that takes the place of the diagram

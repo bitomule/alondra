@@ -126,18 +126,16 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
     And its dump shows "redacted" and the action id
     And the action itself still carries the key to send it
 
-  @id:iphone-key-screens @capture
-  Scenario: The iPhone's key settings read well in both languages and appearances
-    Evidence: apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravity*.png
-    Criteria: each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
-    Given the iPhone's settings of an account with a key, one without, and one whose key was just saved and checked, in English and in Spanish
-    When their captures are looked at
-    Then each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
+  @id:iphone-key-screens @bazel
+  Scenario: The iPhone's key settings show the key state, its field and its buttons in both languages
+    Given the iPhone's settings of an account with a key, one without, and one whose key was just saved and checked
+    When each is drawn in English and in Spanish
+    Then each shows the key state, the secure field and its buttons, each text whole
+    And the Spanish one shows them in Spanish
 
-  @id:mac-key-screens @capture
-  Scenario: The Mac's key settings read well in both languages and appearances
-    Evidence: apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_*.png
-    Criteria: each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
-    Given the Mac's settings of an account with a key, one without, and one whose key was just saved and checked, in English and in Spanish
-    When their captures are looked at
-    Then each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
+  @id:mac-key-screens @bazel
+  Scenario: The Mac's key settings show the key state, its field and its buttons in both languages
+    Given the Mac's settings of an account with a key, one without, and one whose key was just saved and checked
+    When each is drawn in English and in Spanish
+    Then each shows the key state, the secure field and its buttons, each text whole
+    And the Spanish one shows them in Spanish

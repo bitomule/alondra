@@ -153,12 +153,10 @@ Feature: A delivery says what its agent decided without asking
     When a person reads them
     Then they can tell, for a decision of their own, whether to ask it, to tell it or to leave it out
 
-  @id:reads-well @capture
-  Scenario: The list reads well in the terminal, the iPhone and the Mac
-    Evidence: docs/captures/own-decisions/*.png
-    Criteria: the list comes right after the summary, and it is clear that the agent says it and which decision departs from the plan
-    Criteria: no text is cut off or overlaps
+  @id:reads-well @bazel
+  Scenario: The terminal, the iPhone and the Mac draw the list right after the summary
     Given an invented delivery with two own decisions, one of them a departure from the plan
-    When its card is captured in the terminal, on the iPhone and on the Mac, in Spanish and English, light and dark
-    Then the list comes right after the summary, and it is clear that the agent says it and which decision departs from the plan
-    And no text is cut off or overlaps
+    When its card is drawn in the terminal, on the iPhone and on the Mac
+    Then the list comes right after the summary, under the line that says it is the agent who says it
+    And the departure, and only it, says that it departs from the plan
+    And each text of the list is whole

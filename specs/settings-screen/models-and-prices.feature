@@ -86,14 +86,10 @@ Feature: Settings shows the models, their prices and what changed
     Then what it sends names the action and that Mac's daemon, with no address, no price and no file
     And a second Mac paired with the same iPhone keeps its switch
 
-  @id:looks-right-everywhere @capture
-  Scenario: The screen reads well in the terminal, the iPhone and the Mac
-    Evidence: docs/captures/models-and-prices/*.png
-    Criteria: every capture of the screen shows the switch, "Update now" or "Actualizar ahora", when it was last checked, the recent changes and the prices with their source
-    Criteria: one capture shows an invented model with its name and price, received from a test catalog by an Alondra that was not updated
-    Criteria: one capture shows a task with a cost marked as estimated
-    Criteria: no text is cut off or overlaps another
-    Given captures of a test Alondra with an invented catalog, in the terminal, the iPhone and the Mac, in English and in Spanish, and on the iPhone and the Mac in light and dark
-    When a reader looks at them
-    Then they find the switch, the action, the last check, the changes, the prices and their source without help
+  @id:looks-right-everywhere @bazel
+  Scenario: The terminal, the iPhone and the Mac draw the whole screen
+    Given a test catalog with a recent change, prices with their source and an invented model, and a task whose cost is estimated
+    When the screen and that task are drawn in the terminal, on the iPhone and on the Mac
+    Then the screen shows the switch, "Update now", when it was last checked, the recent changes and the prices with their source, each text whole
     And the invented model has its name and its price
+    And the task shows its cost marked as estimated

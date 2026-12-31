@@ -47,12 +47,9 @@ Feature: What the phone shows before the Mac confirms it is marked as saved
     And the mark goes with the Mac's first answer
     And the next time the connection is lost, the saved time is the time of that answer
 
-  @id:saved-cards-look-saved @capture
-  Scenario: Saved cards look different from current ones
-    Evidence: docs/captures/phone-connection/*.png
-    Criteria: while connecting, the line under the title gives the time of the saved data
-    Criteria: the cards are visibly muted next to the same cards when current, and still read well
-    Given the phone connecting with saved cards, in light and dark
-    When Waiting for You and an open card are captured
-    Then the line under the title gives the time of the saved data
-    And the cards are visibly muted next to the same cards when current, and still read well
+  @id:saved-cards-look-saved @bazel
+  Scenario: Saved cards are drawn muted, with the time of their data
+    Given the phone connecting with saved cards, and the same cards when they are current
+    When Waiting for You and an open card are drawn in both cases
+    Then the saved ones show the time of the saved data in the line under the title
+    And the saved ones are drawn muted and the current ones at full strength

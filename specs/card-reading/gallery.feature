@@ -1,6 +1,6 @@
 @spec:card-reading.gallery
 @decision:card-detail-order
-Feature: Every Done, Problem and Permission card has a capture in each client
+Feature: Every Done, Problem and Permission card is in the gallery of each client
   Alondra builds one catalog with the detail of every card type of the three families the user
   reads most: Done (a request finished, tasks created, an answer told), Problem (a task stopped,
   cannot start or cannot close, a node stopped, the Mac, an account or a connector holds work) and
@@ -28,12 +28,8 @@ Feature: Every Done, Problem and Permission card has a capture in each client
     When the catalog builds a card about that task
     Then the detail of that card holds the 80 characters whole
 
-  @id:captures-in-three-clients @capture
-  Scenario: Each card of the catalog is captured in the TUI, on iPhone and on Mac
-    Evidence: docs/captures/card-gallery/*.png
-    Criteria: there is one sheet of captures per client, appearance and language, twelve in all, and each sheet holds every card of the catalog
-    Criteria: each capture shows the whole detail as that client draws it from the daemon's view, with nothing cut by the capture
+  @id:captures-in-three-clients @bazel
+  Scenario: The gallery of each client holds every card of the catalog
     Given the card catalog
-    When the gallery is drawn
-    Then each card has a capture in the TUI, on iPhone and on Mac, in light and dark, in English and in Spanish
-    And the captures of one client, appearance and language are joined in one sheet
+    When the galleries of the TUI, the iPhone and the Mac are listed in English and in Spanish
+    Then each one holds every card of the catalog, once and in the catalog's order

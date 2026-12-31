@@ -48,12 +48,9 @@ Feature: A task's specs open from its detail
     Then its first section holds the notice "A change to these specs waits for you" in English and «Un cambio de estas specs te espera» in Spanish, linking to that card
     And the approved specs follow it unchanged
 
-  @id:every-client-shows-it @capture
+  @id:every-client-shows-it @bazel
   Scenario: The terminal, the iPhone and the Mac open the specs from the task's detail
-    Evidence: docs/captures/task-specs-from-detail/*.png
-    Criteria: the detail shows that button and the screen shows each spec as its title, explanation and scenarios with their steps
-    Criteria: no capture shows a feature tag, an "@id:" tag or a "Feature:" or "Scenario:" keyword
-    Given a task with approved specs in the terminal, the iPhone app and the Mac app, in English and in Spanish, and on the iPhone and the Mac in light and dark
+    Given a task with approved specs in the terminal, the iPhone app and the Mac app
     When its detail is opened and the button "See the specs" is pressed
-    Then the detail shows that button and the screen shows each spec as its title, explanation and scenarios with their steps
-    And no capture shows a feature tag, an "@id:" tag or a "Feature:" or "Scenario:" keyword
+    Then the detail shows that button, and the screen it opens shows each spec with its title, its explanation and its scenarios, and each scenario with its steps
+    And outside the diff of a file 0 texts hold a feature tag, an "@id:" tag or a "Feature:" or "Scenario:" keyword

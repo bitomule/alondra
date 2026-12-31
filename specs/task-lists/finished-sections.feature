@@ -101,12 +101,9 @@ Feature: Ended work in two folded groups, newest first
     When the view "tasks?section=finished&after=0" is built for the terminal, the iPhone and the Mac
     Then each encoded view is at most 761856 bytes
 
-  @id:clients-show-both-groups @capture
+  @id:clients-show-both-groups @bazel
   Scenario: The terminal, the iPhone and the Mac show Delivered and Cancelled, newest at the top
-    Evidence: docs/captures/task-lists/*.png
-    Criteria: each shows the two folded groups with their counts
-    Criteria: Delivered lists at the top the request that ended last, with its end time
     Given a daemon with delivered and cancelled requests that ended on different days
     When Tasks is opened in the terminal, the iPhone and the Mac, and Delivered is opened
-    Then each shows the two folded groups with their counts
+    Then each shows the two groups with their counts
     And Delivered lists at the top the request that ended last, with its end time

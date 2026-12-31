@@ -245,13 +245,10 @@ Feature: The terminal edits the spec files of a Probata project
       | 160 columns and 45 rows |
       | 80 columns and 24 rows  |
 
-  @id:reads-well @capture
-  Scenario: The editor and the preview read well in the real terminal
-    Evidence: docs/captures/tui-spec-editor/*.png
-    Criteria: each capture shows the real terminal with an invented project, with no text cut or overlapped
-    Criteria: every text is in the language of the capture, what Probata says included; only the text of the spec files, with the names, the ids and the words of their language, is shown as it was written
-    Criteria: the file, the state of the edit, the problems and the keys that matter now can be found at a glance
-    Criteria: a problem and a change are told by a mark or a word, never only by a colour
-    Given the terminal against the sandbox daemon, in English and in Spanish, in light and in dark, at 160 and at 80 columns
-    When a file is edited with a problem, with the list of completions open and with an explanation, and the edit is previewed, applied and seen on the plan's card
-    Then the captures show each of those moments
+  @id:reads-well @bazel
+  Scenario: The terminal draws each moment of an edit whole and in the language of the user
+    Given a file of an invented project in the editor, in English and in Spanish, at 160 and at 80 columns
+    When it is edited with a problem, with the list of completions open and with an explanation, and the edit is previewed, applied and seen on the plan's card
+    Then each moment shows the file, the state of the edit, the problems and the keys that matter now, each text whole but the lines of the file, which scroll sideways
+    And every text is in the language of the user, what Probata says included, except the text of the spec files
+    And each problem and each change has a mark or a word beside its colour

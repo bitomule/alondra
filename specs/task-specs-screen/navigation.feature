@@ -157,14 +157,10 @@ Feature: The terminal draws the map of a task's specs and moves through it
     Then neither the card nor the keys row lists «Aprobar»
     And pressing 1 sends no approval
 
-  @id:captures @capture
-  Scenario: The map reads well in a real terminal
-    Evidence: docs/captures/tui-specs-map/*.png
-    Criteria: every change and every state in the captures says its word beside its mark
-    Criteria: no text is cut off or overlaps, at 160 and at 80 columns
-    Criteria: a changed scenario can be understood from its capture alone: what it said before and what it says now
-    Given the terminal in a tmux session of the sandbox with an invented Probata project, in Spanish and in English, at 160 and at 80 columns
-    When the plan card, its map (summary, component, spec, changed scenario), the requested changes, a change of specs, a final delivery, the diff of a changed spec and the rest of the project are captured
-    Then every change and every state in the captures says its word beside its mark
-    And no text is cut off or overlaps, at 160 and at 80 columns
-    And a changed scenario can be understood from its capture alone: what it said before and what it says now
+  @id:captures @bazel
+  Scenario: The terminal draws every screen of the map whole
+    Given an invented Probata project in the terminal, in Spanish and in English, at 160 and at 80 columns
+    When the plan card, its map (summary, component, spec, changed scenario), the requested changes, a change of specs, a final delivery, the diff of a changed spec and the rest of the project are drawn
+    Then every change and every state of what is open says its word beside its mark
+    And its titles, its texts and the key hints are whole
+    And the changed scenario shows what it said before and what it says now

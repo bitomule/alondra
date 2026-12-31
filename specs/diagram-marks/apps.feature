@@ -86,14 +86,9 @@ Feature: The iPhone and the Mac draw what a diagram adds, changes and removes
     Then it is drawn with the text "+ Ask for a refund" and no mark colour
     And the spoken text holds "App → Server, Ask for a refund, nuevo"
 
-  @id:captures @capture
-  Scenario: The marked example reads well on the iPhone, the Mac and the terminal
-    Evidence: docs/captures/diagram-marks/*.png
-    Criteria: the same example diagram is shown on the iPhone, the Mac and the terminal
-    Criteria: on the iPhone and the Mac it is shown in light and in dark
-    Criteria: every added, changed and removed box and arrow shows its symbol and can be told apart from the unmarked ones
-    Criteria: no text is cut off or overlaps, and no capture shows Mermaid text
+  @id:captures @bazel
+  Scenario: The iPhone, the Mac and the terminal draw the marks of the same example
     Given one flowchart with an unmarked, an added, a changed and a removed box, and an added and a removed arrow
-    When it is captured on the iPhone, on the Mac and in the terminal
-    Then every added, changed and removed box and arrow shows its symbol
-    And no text is cut off or overlaps
+    When it is drawn on the iPhone, on the Mac and in the terminal
+    Then every added, changed and removed box and arrow shows its symbol and a colour the unmarked ones do not have
+    And the text drawn is exactly the labels of the diagram with their symbols

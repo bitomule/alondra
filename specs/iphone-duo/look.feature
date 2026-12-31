@@ -1,29 +1,22 @@
-@capture @spec:iphone-duo.look
+@bazel @spec:iphone-duo.look
 Feature: How Alondra looks in each way of holding the iPhone Duo
 
   Scenario: Both halves are in use and the crease is clear
-    Criteria: open, the list is on the left with what waits above the tasks, and what is open is on the right
-    Criteria: like a book, the list is on one side of the crease and what is open on the other, with no text, button or title on the crease
-    Criteria: like a laptop, the text of the card is above the crease, and its answers and the list are below it
-    Criteria: no half is empty, also with a short card and with nothing waiting
-    Criteria: the background continues under the bar of the right edge
-    Evidence: docs/captures/iphone-duo/*.png
-    Given an iPhone Duo open, half open like a book, half open like a laptop and closed
-    When a card, a task and a new request are captured in each
-    Then every capture shows the list, what is open and the crease clear
+    Given a window as large as an open iPhone Duo, with no crease, with the crease down the screen like a book and with the crease across it like a laptop
+    When a card, a short card, a task, a new request and Alondra with nothing waiting are drawn in each
+    Then with no crease the list is on the left, with what waits above the tasks, and what is open is on the right
+    And like a book the list is on one side of the crease and what is open on the other
+    And like a laptop the text of the card is above the crease, and its answers and the list are below it
+    And the texts, buttons and titles drawn on the crease are 0, and each half shows some of them
 
   Scenario: The reply sits right over the keyboard
-    Criteria: in every capture with the keyboard the whole reply field shows just above it, with what was written
-    Criteria: with the phone open or like a book the list stays beside the card while the keyboard shows
-    Evidence: docs/captures/iphone-duo/*keyboard*.png
     Given a card with a half-written reply
-    When the keyboard is open in each way of holding the phone
-    Then the reply field is just above the keyboard
+    When the keyboard takes the bottom of the screen with the phone open, like a book and like a laptop
+    Then the whole reply field, with what was written, is in the room the keyboard leaves, right above it
+    And with the phone open and like a book the list stays beside the card
 
   Scenario: A notice covers no answer
-    Criteria: the notice that says an action is done shows whole over the foot of the list
-    Criteria: the buttons and the reply field of the card stay in sight while it shows
-    Evidence: docs/captures/iphone-duo/*notice*.png
     Given a card open beside the list
-    When it is answered in each way of holding the phone
-    Then the notice shows over the list
+    When the notice that says an action is done shows with the phone open, like a book and like a laptop
+    Then the whole notice is over the foot of the list
+    And the buttons and the reply field of the card are all in view

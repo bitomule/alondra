@@ -77,10 +77,9 @@ Feature: Search in the terminal lists its results in the left list
     Then the view "search?q=tuis" is asked
     And the first result of "tuis" is marked
 
-  @id:search-reads-well @capture
-  Scenario: The terminal's search reads well in both languages
-    Evidence: docs/captures/tui-task-lists/*.png
-    Criteria: the left list shows the results with one marked, the detail shows that task, and the key hints say how to walk, choose and leave
+  @id:search-reads-well @bazel
+  Scenario: The terminal's search shows its results, the marked task and its keys in both languages
     Given the terminal at 140 by 40 with seeded tasks
     When the user searches for a word that matches several tasks, in Spanish and in English
-    Then the left list shows the results with one marked, the detail shows that task, and the key hints say how to walk, choose and leave
+    Then the left list shows the results with one marked and the detail shows that task
+    And the key hints say how to walk, choose and leave, each whole

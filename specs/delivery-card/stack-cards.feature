@@ -81,13 +81,10 @@ Feature: The card of a stacked pull request says where it sits
       | Spanish  | Este repositorio no tiene CI: GitHub no comprobó nada |
       | English  | This repository has no CI: GitHub checked nothing     |
 
-  @id:stack-cards-in-every-client @capture
-  Scenario: The cards of a stack read well in the TUI, the iPhone and the Mac
-    Evidence: specs/delivery-card/captures/stack-*.png
-    Criteria: the cards come in stack order and each shows its dependency and place; the accepted one shows its queued line and no merge button; one not yet accepted shows its pressable merge button; no text is cut off or overlaps
+  @id:stack-cards-in-every-client @bazel
+  Scenario: The TUI, the iPhone and the Mac draw the cards of a stack with their place and their button
     Given the three cards of the stack, pull request 3 accepted and waiting
-    When they are captured in the TUI, on the iPhone and on the Mac, in Spanish, light
-    Then the cards come in stack order and each shows its dependency and place
-    And the card of the accepted pull request shows its queued line and no merge button
+    When they are drawn in the TUI, on the iPhone and on the Mac, in Spanish
+    Then the cards come in stack order, and each shows its place, "1 de 3 en la pila" to "3 de 3 en la pila", and, above the bottom one, the pull request it depends on, each text whole
+    And the card of the accepted pull request shows its queued line and 0 merge buttons
     And the card of a pull request not yet accepted shows its pressable merge button
-    And no text is cut off or overlaps

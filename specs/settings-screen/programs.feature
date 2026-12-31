@@ -83,14 +83,11 @@ Feature: Settings shows each program, its version and how to update it
       | the connection with the Mac comes back     |
       | the user leaves the screen and opens it    |
 
-  @id:looks-right-everywhere @capture
-  Scenario: The screen reads well in the terminal, the iPhone and the Mac
-    Evidence: docs/captures/programs/*.png
-    Criteria: every capture of the screen shows each installed program with its version and, when there is one, its new version and its button
-    Criteria: one capture shows a program waiting for its turns with Cancel, one shows "from X to Y" and one shows why an update failed with Retry
-    Criteria: one capture shows a program being prepared with Cancel and one shows a program being updated with no button
-    Criteria: one capture shows the quiet line in the header of the terminal and one in the "Settings" row of the iPhone and of the Mac
-    Criteria: no text is cut off or overlaps another
-    Given captures of a test Alondra with invented versions, in the terminal, the iPhone and the Mac, in English and in Spanish, and on the iPhone and the Mac in light and dark
-    When a reader looks at them
-    Then they find what can be updated, how to do it and how the last update ended without help
+  @id:looks-right-everywhere @bazel
+  Scenario: The terminal, the iPhone and the Mac draw every state of a program
+    Given an invented program in each of these states: with a new version, waiting for its turns, being prepared, being updated, updated and with an update that failed
+    When the screen with each of them, and its line outside the screen, are drawn in the terminal, on the iPhone and on the Mac
+    Then each program shows its version, and the one with a new version shows it with its button
+    And the one waiting and the one being prepared show Cancel, and the one being updated shows 0 buttons
+    And the one updated shows "from X to Y", and the one that failed shows why with Retry
+    And the quiet line is in the header of the terminal and in the "Settings" row of the iPhone and of the Mac
