@@ -478,3 +478,43 @@ fn a_credential_change_is_recorded_whatever_committed_since_it_was_read() {
     assert!(recorded.antigravity.as_ref().unwrap().key_set);
     assert_eq!(recorded.sign_ins, 1);
 }
+
+// 2026-12-31: a task held by claude-2's expired sign-in, its card naming a credential the account
+// had since replaced, was moved to another account: the move finished and the task kept waiting.
+// spec: usage-hold/signed-out-account-keeps-its-work/move-ends-an-earlier-hold
+#[test]
+fn a_move_ends_a_sign_in_hold_an_earlier_credential_left() {
+    let mut s = on_codex();
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn".into(),
+        failure: Some(SdkApiFailure { error: "authentication_failed".into(), status: Some(401), ..Default::default() }), failed: None });
+    let card = s.claude_held().into_iter().find(|held| held.task == TaskId::from("t") && held.hold == ProviderHold::SignedOut).unwrap().card;
+    s.accounts.iter_mut().find(|account| account.provider == Provider::Codex).unwrap().sign_ins = 2;
+    assert!(s.claude_held().is_empty(), "the card names a credential two generations old");
+    moved_and_deferred(&mut s);
+    assert!(s.interactions[&card].withdrawn, "the card of the hold the task left stays in the inbox");
+    assert!(s.lifecycle_of(&"t".into()).unwrap().cards().iter().all(|(id, _)| **id != card), "the task no longer waits on the card");
+    assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)), "it starts on the account it moved to");
+}
+
+// The live tasks of 2026-12-31 had already moved, their card left behind: the next time the
+// account is seen signed in ends it, and the task starts with what the move left it.
+// spec: usage-hold/signed-out-account-keeps-its-work/later-sign-in-ends-earlier-holds
+#[test]
+fn a_task_that_moved_off_an_earlier_sign_in_hold_starts_once_the_account_is_seen_signed_in() {
+    let mut s = on_codex();
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn".into(),
+        failure: Some(SdkApiFailure { error: "authentication_failed".into(), status: Some(401), ..Default::default() }), failed: None });
+    let card = s.claude_held().into_iter().find(|held| held.task == TaskId::from("t") && held.hold == ProviderHold::SignedOut).unwrap().card;
+    s.accounts.iter_mut().find(|account| account.provider == Provider::Codex).unwrap().sign_ins = 2;
+    move_to(&mut s, claude()).unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None });
+    s.leave_for_the_move(&"t".into(), &mut Lifecycles::new()).unwrap();
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().pending_inputs().is_empty(), "the move left the task what to start with");
+    assert!(s.lifecycle_of(&"t".into()).unwrap().cards().iter().any(|(id, _)| **id == card), "the card outlived the move, as it did before the fix");
+    let mut seen = s.accounts.clone();
+    seen.iter_mut().for_each(|account| if account.state != AccountState::Disabled { account.state = AccountState::SignedIn });
+    must(&mut s, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
+    assert!(s.interactions[&card].withdrawn);
+    assert!(s.lifecycle_of(&"t".into()).unwrap().cards().iter().all(|(id, _)| **id != card), "the task no longer waits on the card");
+    assert!(s.stale_holds().is_empty());
+}

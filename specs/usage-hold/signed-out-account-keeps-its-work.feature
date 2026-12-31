@@ -81,3 +81,26 @@ Feature: Work that falls on a signed-out account waits for its sign-in instead o
     When a task that ended is reopened
     Then no host starts for it and no card asks the user
     And when "Personal" is signed in again exactly one host starts for it, on "Personal"
+
+  # A sign-in card names the credential the account had when the task stopped. Once the account
+  # has another, nothing that happens to the new credential can end that card, so the account
+  # being signed in, the user's answer and a move each end it: no task waits on a card that
+  # nothing may close.
+  @id:later-sign-in-ends-earlier-holds
+  Scenario: Signing in again with a later credential lets the waiting tasks go on
+    Given a task waits because the sign-in of "Personal" expired
+    And the user signed in to "Personal" with another email, then again with its own
+    When Alondra sees "Personal" signed in
+    Then the task's sign-in card is withdrawn and the task goes on
+
+  @id:i-signed-in-ends-an-earlier-hold
+  Scenario: "I signed in" on the card of an earlier sign-in lets its task go on
+    Given a task waits on a sign-in card of "Personal" that names an earlier credential than the account has
+    When the user answers "I signed in"
+    Then the answer is accepted and the task goes on
+
+  @id:move-ends-an-earlier-hold
+  Scenario: Moving a task off the card of an earlier sign-in lets it go on
+    Given a task waits on a sign-in card that names an earlier credential than its account has
+    When the user moves the task to "Work"
+    Then the card is withdrawn and the task starts on "Work"
