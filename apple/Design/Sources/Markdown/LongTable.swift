@@ -94,7 +94,7 @@ public struct LongTable<Cell: View, Below: View, Card: View>: View {
             let filled = rows.filter { $0.cells.indices.contains(column) }
             let header = filled.prefix { $0.isHeader }
             let body = filled.dropFirst(header.count)
-                .map { (row: $0, length: $0.cells[column].characters.count) }
+                .map { (row: $0, length: Self.roughLength($0.cells[column])) }
                 .sorted { $0.length > $1.length }
                 .prefix(40)
                 .map { (row: $0.row, width: Self.roughWidth($0.row.cells[column])) }
@@ -146,12 +146,20 @@ private struct Measured: Identifiable {
 extension LongTable {
     private static var margin: CGFloat { 6 }
 
+    /// An image is as wide as its column lets it, so its cell counts as a text of its ideal width.
+    private static var imageLength: Int { 24 }
+
+    private static func roughLength(_ cell: AttributedString) -> Int {
+        TableCellPart.holdsImage(cell) ? max(cell.characters.count, imageLength) : cell.characters.count
+    }
+
     /// Two texts of the same length differ in width by their letters, so the ones to measure are
     /// chosen by a guess and the column leaves room for one a little wider.
     private static func roughWidth(_ text: AttributedString) -> Double {
-        text.characters.reduce(0) { width, character in
+        let width = text.characters.reduce(0) { width, character in
             width + ("1ijltfrI.,;:'|!()[] ".contains(character) ? 0.5 : character.isUppercase || "mw%@—".contains(character) ? 1.3 : 1)
         }
+        return TableCellPart.holdsImage(text) ? max(width, Double(imageLength)) : width
     }
 
     private static func withSlack(_ width: CGFloat) -> CGFloat {
@@ -161,4 +169,9 @@ extension LongTable {
 
 extension [MarkdownBlock] {
     public var isLongTable: Bool { count > 40 }
+
+    /// Images of a row start at the same height, so one can be compared with the next.
+    public var gridAlignment: Alignment {
+        contains { $0.tableRow?.cells.contains(where: TableCellPart.holdsImage) == true } ? .topLeading : .leading
+    }
 }

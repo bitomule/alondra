@@ -821,6 +821,50 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
     }
 
+    // spec: node-content/apps/an-image-in-a-table-is-drawn-in-its-cell
+    // spec: node-content/apps/an-image-that-could-not-be-loaded-says-why
+    func test_tableImages_spanish() async throws {
+        let digests = ["a", "b", "d", "e"].map { String(repeating: $0, count: 64) }
+        let captures = [digests[0]: Self.capture(.systemTeal), digests[1]: Self.capture(.systemOrange)]
+        let files = StoredFiles(fetch: { attachment in
+            guard let data = captures[attachment.digest ?? ""] else {
+                throw URLError(attachment.digest == digests[2] ? .fileDoesNotExist : .timedOut)
+            }
+            return data
+        }, isGone: { ($0 as? URLError)?.code == .fileDoesNotExist })
+        let routes = digests.map { "/files?path=files/images/\($0).png" }
+        for route in routes {
+            _ = try? await files.fetch(try XCTUnwrap(StoredImage.attachment(try XCTUnwrap(URL(string: route)))))
+        }
+        let text = """
+        | Antes | Después |
+        |---|---|
+        | ![antes.png](\(routes[1])) | ![después.png](\(routes[0])) |
+        | ![antes.png](\(routes[3])) | ![después.png](\(routes[2])) |
+        """
+        let markdown = try JSONDecoder().decode(
+            Markdown.self, from: JSONSerialization.data(withJSONObject: ["text": text, "truncated": false, "commentable": false]))
+        assertWindow(size: CGSize(width: 620, height: 600), spanish: true, variants: [.light]) {
+            VStack(alignment: .leading, spacing: 8) {
+                MarkdownView(markdown: markdown)
+                ImageFailureBox(label: "después.png", failure: .web(host: "github.com"))
+            }
+            .padding()
+            .environment(\.storedFiles, files)
+        }
+    }
+
+    private static func capture(_ button: NSColor) -> Data {
+        let image = NSImage(size: CGSize(width: 393, height: 852), flipped: true) { rect in
+            NSColor.darkGray.setFill()
+            rect.fill()
+            button.setFill()
+            CGRect(x: 24, y: 740, width: 345, height: 64).fill()
+            return true
+        }
+        return image.tiffRepresentation ?? Data()
+    }
+
     /// A private repository's PR as a sandbox daemon served it to the Mac, its description cut to the
     /// screenshots: the images are the copies the daemon brought from GitHub, and one it could not
     /// bring says why.

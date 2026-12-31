@@ -2,11 +2,12 @@ import SwiftUI
 
 /// An image a document shows on its own line. The copies Alondra stores and `https` images on
 /// GitHub load by themselves; another `https` image waits for the user to load it, since its
-/// server learns who opened the card and when. Any other source, or one that fails, shows its
-/// alt text in its place.
+/// server learns who opened the card and when. Any other source shows its alt text in its place, and
+/// one that fails also says why.
 public struct MarkdownImage: View {
     public let url: URL
     public let alt: String
+    private let alignment: HorizontalAlignment
     @Environment(\.storedFiles) private var storedFiles
     @State private var loadAsked = false
 
@@ -22,9 +23,10 @@ public struct MarkdownImage: View {
         return String(localized: "Load from \(url.host() ?? "")", table: "AlondraDesign", bundle: #bundle)
     }
 
-    public init(url: URL, alt: String) {
+    public init(url: URL, alt: String, alignment: HorizontalAlignment = .leading) {
         self.url = url
         self.alt = alt
+        self.alignment = alignment
     }
 
     private var label: String {
@@ -41,12 +43,9 @@ public struct MarkdownImage: View {
                     .accessibilityHint(Text(loadText))
             } else {
                 image
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(label))
-                    .accessibilityAddTraits(.isImage)
             }
         }
-        .frame(maxWidth: 560, maxHeight: 280, alignment: .leading)
+        .frame(maxWidth: 560, maxHeight: 280, alignment: Alignment(horizontal: alignment, vertical: .center))
     }
 
     private func waiting(_ loadText: String) -> some View {
@@ -68,31 +67,31 @@ public struct MarkdownImage: View {
     }
 
     @ViewBuilder private var image: some View {
-        Group {
-            if MarkdownParser.isWeb(url) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        ViewThatFits(in: [.horizontal, .vertical]) {
-                            image
-                            image.resizable().scaledToFit()
-                        }
-                    case .failure:
-                        placeholder(local: false)
-                    default:
-                        ProgressView()
-                            .frame(maxWidth: .infinity, minHeight: 60)
+        if MarkdownParser.isWeb(url) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    ViewThatFits(in: [.horizontal, .vertical]) {
+                        image
+                        image.resizable().scaledToFit()
                     }
+                    .describedAsImage(label)
+                case .failure:
+                    ImageFailureBox(label: label, failure: .web(host: url.host() ?? ""))
+                default:
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 60)
+                        .describedAsImage(label)
                 }
-            } else if let attachment = StoredImage.attachment(url) {
-                if let storedFiles {
-                    StoredImageView(attachment: attachment, files: storedFiles) { placeholder(local: false) }
-                } else {
-                    placeholder(local: false)
-                }
-            } else {
-                placeholder(local: url.scheme == nil)
             }
+        } else if let attachment = StoredImage.attachment(url) {
+            if let storedFiles {
+                StoredImageView(attachment: attachment, files: storedFiles, label: label, alignment: alignment)
+            } else {
+                placeholder(local: false)
+            }
+        } else {
+            placeholder(local: url.scheme == nil)
         }
     }
 
@@ -112,5 +111,6 @@ public struct MarkdownImage: View {
         .foregroundStyle(.secondary)
         .padding(10)
         .background(Palette.night.opacity(0.5), in: .rect(cornerRadius: 10))
+        .describedAsImage(label)
     }
 }

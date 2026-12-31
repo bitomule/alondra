@@ -25,6 +25,8 @@
     "This kind of diagram isn't drawn here yet": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este tipo de diagrama aún no se dibuja aquí"}}}},
     "Load from %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cargar desde %@"}}}},
     "Local image, not available here": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Imagen local, no disponible aquí"}}}},
+    "Couldn’t load it from %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo cargar desde %@"}}}},
+    "This image can’t be shown here": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esta imagen no se puede mostrar aquí"}}}},
     "Image": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Imagen"}}}},
     "Nodes at once: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Nodos a la vez: %@"}}}},
     "until %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "hasta %@"}}}},
