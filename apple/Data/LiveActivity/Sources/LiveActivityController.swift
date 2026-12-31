@@ -33,7 +33,8 @@ public protocol ActivityHost: AnyObject {
 /// the foreground; it can update and end it from the background too.
 ///
 /// The app rarely knows every Mac, so it writes over what the relay pushed only for the Macs it
-/// has newer word of: the other Macs' sealed reports stay, and they keep it showing.
+/// has newer word of: the other Macs' sealed reports stay, and they keep it showing. In the
+/// background it asks no Mac for its counts, so whatever a push brought is newer than its own.
 @MainActor
 public final class LiveActivityController {
     public static let grace: TimeInterval = 15 * 60
@@ -67,11 +68,12 @@ public final class LiveActivityController {
         self.host = host; self.now = now; self.open = open; self.wake = wake
     }
 
-    /// The counts of one Mac as the app last loaded them; `live` while its connection answers.
+    /// The counts of one Mac as the app last loaded them; `live` while the Mac says they are current.
     /// The app follows one Mac at a time: a report from another one means the Mac shown before is
     /// no longer followed, so its last numbers stop counting as fresh and a sealed report wins.
     public func report(macID: String, name: String?, counts: ActivityCounts, live: Bool) {
         let at = now()
+        let live = live && foreground
         for other in macs.keys where other != macID { macs[other]?.live = false }
         var mac = macs[macID] ?? Mac(name: name, counts: counts, live: live, heardAt: at, zeroSince: nil)
         if mac.live || live { mac.heardAt = at }
@@ -102,6 +104,11 @@ public final class LiveActivityController {
 
     public func enteredBackground() {
         foreground = false
+        let at = now()
+        for id in macs.keys where macs[id]?.live == true {
+            macs[id]?.heardAt = at
+            macs[id]?.live = false
+        }
         reconcile()
     }
 
@@ -153,7 +160,8 @@ public final class LiveActivityController {
             current = started
         }
         guard let current else { return }
-        if published[current.id] != state {
+        let pushSaysItAll = reports == pushed.reports && outdated.isEmpty
+        if published[current.id] != state, !pushSaysItAll {
             await host.update(current.id, to: state, staleDate: staleDate)
             published[current.id] = state
         }

@@ -57,6 +57,11 @@ public final class ActivityRegistrar {
     private var keyTail: Task<Void, Never>?
 
     public var onChange: (@MainActor () -> Void)?
+    /// Reads the saved pairings, which arrive through `set`. iOS can start the app with no window
+    /// for the token of an activity a push started, and then nothing else reads them.
+    public var readPairings: (@MainActor () async throws -> Void)?
+    private var knowsPairings = false
+    private var reading: Task<Void, Never>?
     public private(set) var relayState: RegistrationState = .idle { didSet { onChange?() } }
     public private(set) var keyState: RegistrationState = .idle { didSet { onChange?() } }
     private var generation = 0
@@ -82,9 +87,20 @@ public final class ActivityRegistrar {
         case .ready: ready = true
         }
         sync()
+        readPairingsForToken()
+    }
+
+    /// A read that fails, as before the first unlock, is tried again with the next event.
+    private func readPairingsForToken() {
+        guard update != nil, !knowsPairings, reading == nil, let readPairings else { return }
+        reading = Task { [self] in
+            if (try? await readPairings()) != nil { knowsPairings = true }
+            reading = nil
+        }
     }
 
     public func set(_ pairings: [ActivityRelayPairing]) {
+        knowsPairings = true
         if pairings.isEmpty { stop(); return }
         self.pairings = pairings
         told = told.filter { id, _ in pairings.contains { $0.id == id } }
@@ -118,6 +134,7 @@ public final class ActivityRegistrar {
     public func retry() { sync() }
 
     public func settled() async {
+        await reading?.value
         await tail?.value
         await keyTail?.value
         await cleanupTask?.value

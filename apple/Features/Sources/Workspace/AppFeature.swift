@@ -26,6 +26,9 @@ public struct AppFeature: Sendable {
         /// When the Mac last confirmed what is on screen, while that may be out of date; nil once
         /// the queue on screen is the Mac's again.
         public var savedSince: Date?
+        /// Whether the Mac said the queue on screen is current since it last stopped answering. An
+        /// answer to anything else does not: an app woken in the background asks for no queue.
+        public var showsCurrentQueue: Bool { connection.isConnected && savedSince == nil }
         var confirmation: FeedConfirmation?
         var disconnectedAt: Date?
         /// The queue the root keeps current for every tab: the one Waiting for You shows.
