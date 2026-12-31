@@ -748,7 +748,7 @@
         "bzlTransitiveDigest": "ZTuTMGHXcKATrDSE7hB0CKevHjt7HCvOfBKUDlZAgoo=",
         "usagesDigest": "lGxGW4vqyn1XM9VSXuhvfOtbBX5iB5fiioRfiXxAj24=",
         "recordedFileInputs": {
-          "@@//Cargo.lock": "685a17f9f0a053e2e72268ef2c88aaca38037d5baec1861cfbd7bc6e1b15c93f",
+          "@@//Cargo.lock": "81bbfb61b5bc243a55123e8061d75ecee2e25824754482f38fbd4f945aa9fb9d",
           "@@//Cargo.toml": "a8d5a74951ca10993573e77339a65ef2aef949eb70136108c11e7898ac3f919b",
           "@@//crates/agent-application/Cargo.toml": "f5d4d38abc0b845ebca7e35604e97bfd27c649f978cc15f471434084376391b6",
           "@@//crates/agent-protocol/Cargo.toml": "125620e279bdef7b2ce0d2b3c57edcfd5296897a2ea47d3d4331f290adc3408b",
@@ -795,7 +795,7 @@
           "@@//crates/provider-host/Cargo.toml": "4fc580ee4a42ea69c45cad05342f68bb45c93e6b30ae6ad9eb5422cb6091d5bb",
           "@@//crates/relay/Cargo.toml": "d9886d9f9f250b5c8d66197115a0b224521993da2a193872a2ffdea796bc4abf",
           "@@//crates/scenarios-transcript/Cargo.toml": "a71de903276e0517a27af1c6a4ed0802109a733714c51bf125f233b2b67378a3",
-          "@@//crates/scenarios/Cargo.toml": "268f14d6573f9eac5735ff7bc5bfb3f765ba2b324ee66fe52430ae67094684b4",
+          "@@//crates/scenarios/Cargo.toml": "e406b8116a0a71cba36cf5c70ad85d308912b0cbcab54e70c9398ce3a484169a",
           "@@//crates/spec-cli/Cargo.toml": "14003812d799bdba966b6d41f980704ec64e12c45413181acc370f51d64a567f",
           "@@//crates/spec-engine/Cargo.toml": "a01fe696f2e9cda04c9844f78bc348e7e68981d2bfa9862208c8517a4019f815",
           "@@//crates/store-sqlite/Cargo.toml": "8a4f786fa11bb71ec94115ba6ad170c93b160b784087c81493061334fd24ce4e",

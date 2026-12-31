@@ -67,7 +67,7 @@ pub(crate) struct Project {
 }
 
 impl Project {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with_runner(RUNNER)
     }
 

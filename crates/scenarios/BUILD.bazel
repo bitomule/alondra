@@ -26,6 +26,7 @@ DEPS = all_crate_deps(normal = True) + [
     "//crates/engine-sdk:engine_sdk",
     "//crates/engine-orchestrator:engine_orchestrator",
     "//crates/scenarios-transcript:scenarios_transcript",
+    "//crates/spec-cli:spec_cli",
 ]
 
 # The runner: the daemon assembled over fake edges, the format of a scenario and its checkpoints.

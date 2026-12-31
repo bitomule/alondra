@@ -1031,6 +1031,7 @@ dependencies = [
  "alondra-foundation",
  "alondra-process-group",
  "alondra-scenarios-transcript",
+ "alondra-spec-cli",
  "alondra-store-sqlite",
  "alondra-view-model",
  "alondra-views",
