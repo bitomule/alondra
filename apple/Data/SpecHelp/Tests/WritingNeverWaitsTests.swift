@@ -1,4 +1,5 @@
 import Darwin
+import Foundation
 import IrohLib
 import Testing
 @testable import AlondraSpecHelp
@@ -129,13 +130,35 @@ extension SpecHelpTests {
     }
 
     // spec: spec-help/writing-never-waits/the-help-and-the-connection-to-the-mac-share-one-program
-    @Test func theHelpAndTheConnectionAnswerInOneProgram() async throws {
-        let endpoint = try await Endpoint.bind(options: EndpointOptions(preset: presetMinimal(), secretKey: SecretKey.generate().toBytes(),
-            relayMode: RelayMode.custom(map: RelayMap.empty())))
-        let checked = try CheckedSpecs(broken, language: .english)
+    @Test(.timeLimit(.minutes(1)))
+    func theHelpAndTheConnectionAnswerInOneProgram() async throws {
+        let mac = try await endpoint()
+        let phone = try await endpoint()
+        async let received = readOnce(by: mac)
 
-        #expect(!endpoint.id().toBytes().isEmpty)
+        let connection = try await phone.connect(addr: EndpointAddr(id: mac.id(), relayUrl: nil, addresses: mac.boundSockets()), alpn: protocolName)
+        let checked = try CheckedSpecs(broken, language: .english)
+        let stream = try await connection.openUni()
+        try await stream.writeAll(buf: Data("specs".utf8))
+        try await stream.finish()
+
+        #expect(try await received == Data("specs".utf8))
         #expect(!checked.problems.isEmpty)
-        try await endpoint.close()
+        try await phone.close()
+        try await mac.close()
     }
+}
+
+private let protocolName = Data("spec-help-test".utf8)
+
+private func endpoint() async throws -> Endpoint {
+    try await Endpoint.bind(options: EndpointOptions(
+        preset: presetMinimal(), bindAddr: "127.0.0.1:0", secretKey: SecretKey.generate().toBytes(),
+        alpns: [protocolName], relayMode: RelayMode.custom(map: RelayMap.empty())))
+}
+
+private func readOnce(by endpoint: Endpoint) async throws -> Data {
+    let incoming = try #require(await endpoint.acceptNext())
+    let connection = try await incoming.accept().connect()
+    return try await connection.acceptUni().readToEnd(sizeLimit: 100)
 }
