@@ -612,7 +612,7 @@ mod hashes_tests;
 mod sources_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::test_support::Directory;
     use alondra_foundation::outside::Command;
@@ -638,7 +638,7 @@ mod tests {
 
     /// Every commit starts a detached `git maintenance` that repacks and deletes the loose objects
     /// and their emptied folders while the next `git add` writes them, so a fixture turns it off.
-    pub(super) fn run(dir: &Path, args: &[&str]) {
+    pub(crate) fn run(dir: &Path, args: &[&str]) {
         let output = Command::new("git").current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
             .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "maintenance.auto=false"]).args(args).output().unwrap();
         assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));

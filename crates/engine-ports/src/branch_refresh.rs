@@ -5,7 +5,7 @@
 //! the head that was read, and the task's clean worktree moves to it.
 use crate::node_reports::LiveChanges;
 use crate::probata_reading::ProbataUnread;
-use alondra_domain_model::{BranchUpdate, PrId, UpdateObstacle};
+use alondra_domain_model::{BranchUpdate, DomainState, PrId, TaskId, UpdateObstacle};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -75,6 +75,11 @@ pub trait BranchRefresher: Send + Sync {
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String>;
     /// The commit `head_ref` is at on the remote of `worktree`, as git says, or `None` without it.
     fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String>;
+    /// The main checkout on this Mac of `repository` (`owner/repo`): of a worktree `task` has or had,
+    /// or else of one of any other task.
+    fn main_checkout_of(&self, _state: &DomainState, _task: &TaskId, _repository: &str) -> Option<PathBuf> {
+        None
+    }
     /// Moves the worktree, and the branch checked out there, to `to`, the head an update left the
     /// pull request at, when it is clean at `from`, the head the update replaced. It succeeds when it
     /// is at `to` already; otherwise nothing moves, and what is returned says which

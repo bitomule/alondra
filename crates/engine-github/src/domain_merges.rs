@@ -12,7 +12,7 @@ use alondra_domain_model::Millis;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{Restack, bring_up_to_date, up_to_date, hand_back_expired, hand_back_tests, folder_of, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, restack_onto, updated_to};
+use crate::branch_refresh_flow::{Restack, bring_up_to_date, up_to_date, hand_back_expired, hand_back_tests, folder_of, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, repository_to_read, restack_onto, updated_to};
 use crate::merge_queue::{Runs, Touched, touched};
 use crate::update_tries::{Seen, UpdateTries};
 use alondra_engine_ports::branch_refresh::{FailedUpdate, Outcome, Owed};
@@ -1271,14 +1271,6 @@ fn repository_of(pr: &PullRequest) -> String {
     format!("{}/{}", pr.host, pr.repository)
 }
 
-/// The repository of the project of `item`, where git says what commits change.
-fn repository_of_project(domain: &dyn Runtime, item: &Due) -> Option<std::path::PathBuf> {
-    let port = domain.ports().spec_worktrees()?;
-    let state = domain.state();
-    alondra_engine_ports::spec_worktrees::repository(domain.ports(), &state, &item.pr.task_id)
-        .filter(|root| alondra_engine_ports::spec_reading::of_own_repository(&*port, root, &item.pr))
-}
-
 /// The components the pull request of `item` changes against its base, read from git in the
 /// project's repository. A project the queue does not serve has nothing to order; one that cannot be
 /// read clashes with every other, and is served unless what was read of its delivery says Probata
@@ -1293,7 +1285,7 @@ async fn read_touched(domain: &dyn Runtime, item: &Due) -> Touched {
         log!("what {} changes could not be read: {reason}", item.pr.id);
         Touched::unknown(!known_unserved)
     };
-    let Some(root) = repository_of_project(domain, item) else { return unread("the project's repository is not on this Mac".into()) };
+    let Some(root) = repository_to_read(domain, &item.pr).await else { return unread("the project's repository is not on this Mac".into()) };
     let (head, base) = (item.head.clone(), format!("origin/{}", item.pr.base));
     let read = clock::spawn_blocking(move || {
         let files = port.commit(&root, &head)?;
@@ -1312,7 +1304,7 @@ async fn read_touched(domain: &dyn Runtime, item: &Due) -> Touched {
 
 /// What `default` gained since the commit it and the head of `item` both hold.
 async fn read_gained(domain: &dyn Runtime, item: &Due, default: String) -> Touched {
-    let (Some(port), Some(root)) = (domain.ports().spec_worktrees(), repository_of_project(domain, item)) else { return Touched::unknown(true) };
+    let (Some(port), Some(root)) = (domain.ports().spec_worktrees(), repository_to_read(domain, &item.pr).await) else { return Touched::unknown(true) };
     let head = item.head.clone();
     let read = clock::spawn_blocking(move || {
         let tip = port.fetched_tip(&root, &default)?;
