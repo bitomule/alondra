@@ -490,6 +490,7 @@ fn a_cache_still_alive_at_the_reset_keeps_the_task_on_its_account() {
 
 // spec: usage-hold/move-to-another-account/expired-cache-moves-even-before-a-near-reset
 // spec: usage-hold/move-to-another-account/unknown-reset-moves
+// spec: usage-hold/move-to-another-account/unknown-last-request-moves
 #[test]
 fn an_expired_cache_an_unknown_reset_or_an_unknown_last_request_lets_the_task_go_on() {
     let world = accounts(&[("personal", 1.0), ("work", 0.1)]);

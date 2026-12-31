@@ -725,6 +725,25 @@ fn the_pull_requests_own_view_shows_its_branch() {
     assert_eq!(branch, ["fix-crash"], "{:?}", facts(&view));
 }
 
+// spec: task-screens/detail-without-internal-ids/no-branch-in-the-detail
+#[test]
+fn the_detail_of_a_task_with_a_pull_request_does_not_name_its_branch() {
+    let mut state = quiet();
+    with_pr(&mut state, "t-1", 693, PrState::Open);
+    state.tasks.get_mut(&"t-1".into()).unwrap().worktrees.insert("/w/task".into(), alondra_domain_model::TaskWorktree {
+        origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some("fix-crash".into()), discard: false, end: None,
+    });
+    let live = LiveSnapshot { pull_requests: vec![read_pr("Fix the crash on launch", false)], ..LiveSnapshot::default() };
+    for client in CLIENTS {
+        let view = detail(&state, &live, client, Lang::Es);
+        assert!(rows_of(&view, "pull_requests").iter().any(|row| row.title.starts_with("PR #693")), "{client:?}");
+        assert_eq!(values(&view, "Rama"), Vec::<String>::new(), "{client:?}");
+        let mut json = serde_json::to_value(&view).unwrap();
+        without_links(&mut json);
+        assert!(!json.to_string().contains("fix-crash"), "{client:?}: {json}");
+    }
+}
+
 // spec: task-screens/pull-request-rows/title-and-state
 #[test]
 fn a_pull_requests_row_shows_its_title_and_its_state() {
@@ -1202,8 +1221,8 @@ fn one_run(provider: Provider, named_account: Option<(&str, &str)>) -> DomainSta
     state
 }
 
-fn first_run(state: &DomainState) -> String {
-    let view = render(state, &LiveSnapshot::default(), Client::Tui, Lang::En, "task:t-1", "");
+fn first_run(state: &DomainState, live: &LiveSnapshot) -> String {
+    let view = render(state, live, Client::Tui, Lang::En, "task:t-1", "");
     view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
         Item::Facts(facts) => facts.items.iter().find(|fact| fact.label.starts_with("1. ")).map(|fact| fact.value.clone()),
         _ => None,
@@ -1214,7 +1233,7 @@ fn first_run(state: &DomainState) -> String {
 #[test]
 fn an_execution_with_no_recorded_account_still_names_its_provider() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex"), (Provider::Antigravity, "Antigravity")] {
-        assert_eq!(first_run(&one_run(provider, None)), format!("Sonnet · {name}"));
+        assert_eq!(first_run(&one_run(provider, None), &LiveSnapshot::default()), format!("Sonnet · {name}"));
     }
 }
 
@@ -1222,6 +1241,26 @@ fn an_execution_with_no_recorded_account_still_names_its_provider() {
 #[test]
 fn an_execution_on_a_named_account_says_which() {
     for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex"), (Provider::Antigravity, "Antigravity")] {
-        assert_eq!(first_run(&one_run(provider, Some(("work", "Trabajo")))), format!("Sonnet · {name} · Trabajo"));
+        assert_eq!(first_run(&one_run(provider, Some(("work", "Trabajo"))), &LiveSnapshot::default()), format!("Sonnet · {name} · Trabajo"));
     }
+}
+
+// spec: task-screens/run-list/ends-with-the-cost
+#[test]
+fn an_execution_whose_cost_is_known_ends_its_line_with_it() {
+    let mut live = LiveSnapshot::default();
+    live.run_costs.insert("t-1".into(), [("author-agent".to_owned(), 312)].into());
+    assert_eq!(first_run(&one_run(Provider::Claude, Some(("work", "Trabajo"))), &live), "Sonnet · Claude · Trabajo · $3.12");
+}
+
+// spec: task-screens/run-list/lists-the-latest-twelve
+#[test]
+fn only_the_latest_twelve_executions_are_listed_with_their_own_numbers() {
+    let mut state = one_run(Provider::Claude, None);
+    let runs = &mut state.tasks.get_mut(&"t-1".into()).unwrap().stages.runs;
+    let first = runs[0].clone();
+    runs.extend((2..=13).map(|generation| alondra_domain_model::TaskRun { generation, agent: format!("agent-{generation}").as_str().into(), ..first.clone() }));
+    let numbers: Vec<u32> = facts(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::En)).iter()
+        .filter_map(|(label, _)| label.split_once(". ")?.0.parse().ok()).collect();
+    assert_eq!(numbers, (2..=13).collect::<Vec<_>>());
 }

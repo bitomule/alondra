@@ -369,6 +369,12 @@ final class MacSpecMapScreenTests: XCTestCase {
         return show(CGSize(width: 700, height: 700), spanish: spanish) { SpecNodeContent(store: store, node: MapNode(id: "spec:a", kind: .spec, title: "A", blocks: blocks)) { _ in } }
     }
 
+    // spec: spec-map-apps/map/node-content
+    func test_aFactOfANodeReadsItsLabelAndItsValue() throws {
+        let text = said(try blocks([.facts([MapFact(label: "Reference", value: "billing/refunds")])]))
+        XCTAssertTrue(text.contains { $0.contains("Reference") && $0.contains("billing/refunds") }, "\(text)")
+    }
+
     // spec: spec-map-apps/map/unknown-block
     func test_aBlockTheAppDoesNotKnowAsksToUpdateIt() throws {
         let map = SpecMap(stage: "s", summary: "l", nodes: [MapNode(id: "a", kind: .spec, title: "A", blocks: [.text("First words", mark: nil), .unsupported, .text("Last words", mark: nil)])], selected: "a")

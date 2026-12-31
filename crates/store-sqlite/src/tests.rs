@@ -1629,6 +1629,7 @@ fn why_an_accepted_merge_was_taken_away_is_the_same_after_a_restart() {
 }
 
 // spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
+// spec: merge-queue/lapsed-merge/a-go-ahead-an-older-version-stored-without-a-reason-has-none
 #[test]
 fn a_merge_stored_before_its_reason_was_kept_reads_as_having_none_and_keeps_it_from_then_on() {
     let fixture = Fixture::new();

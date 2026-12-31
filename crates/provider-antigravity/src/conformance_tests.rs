@@ -136,3 +136,26 @@ fn recordings_of_a_real_agy_are_read_without_a_failure() {
         assert!(kinds.contains(kind), "the recordings hold {kind}");
     }
 }
+
+// spec: antigravity/conformance/divergence-that-stopped-fails
+#[test]
+fn a_known_divergence_of_antigravity_that_no_longer_happens_fails_the_suite() {
+    use alondra_provider_conformance::{Verdict, catalogue::{DIVERGENCES, SCENARIOS}, judge};
+    let known = DIVERGENCES.iter().find(|known| known.provider == Provider::Antigravity).expect("Antigravity has a known divergence");
+    let scenario = SCENARIOS.iter().find(|scenario| scenario.name == known.scenario).expect("it is one of a scenario of the suite");
+    let said = |facts: &[&str]| judge(scenario, Ok(facts.iter().map(|fact| (*fact).to_owned()).collect()), Some(known));
+    assert_eq!(said(known.actual), Verdict::KnownDivergence(known.cause));
+    let Verdict::Failed(reason) = said(scenario.expected) else { panic!("a divergence that stopped must fail") };
+    assert!(reason.contains(known.cause) && reason.contains("remove its entry"), "{reason}");
+}
+
+// spec: antigravity/conformance/declares-what-acp-offers
+#[test]
+fn the_binding_declares_exactly_what_acp_offers() {
+    use alondra_provider_contract::AgentProvider as _;
+    let offered = BTreeSet::from([
+        Capability::OfferInput, Capability::Interrupt, Capability::ForceStop, Capability::SetModel, Capability::SetPermissionMode,
+        Capability::Decisions, Capability::ResumeAfterRestart, Capability::PlanSupersession,
+    ]);
+    assert_eq!(crate::Antigravity.capabilities(), offered);
+}

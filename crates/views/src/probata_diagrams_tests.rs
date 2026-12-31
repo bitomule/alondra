@@ -1,6 +1,6 @@
 //! The diagrams of a Probata map, compared box by box and arrow by arrow with the reading they are
 //! drawn from.
-use super::probata_map_tests::{HEAD, approved_with, changing_to, delivered_with, drawn, facts, map_of_views, proposal};
+use super::probata_map_tests::{HEAD, approved_with, changing_to, delivered_with, drawn, facts, file, map_of_views, proposal};
 use super::spec_map_tests::{node, planned_with};
 use super::*;
 use alondra_domain_model::{ProbataAsset, ProbataImpact, ProbataMap, ReopenedCheck, ReopenedJudgment, SpecContent, TaskState};
@@ -279,6 +279,36 @@ fn the_summary_draws_the_components_and_what_they_ask_of_each_other() {
     assert_eq!(arrows(&diagram(node(&map, "component:billing"), LINKS)), own);
     assert_eq!(arrows(&diagram(node(&map, "component:mail"), LINKS)), [("mail", "depends on", "queue")]);
     assert_eq!(arrows(&diagram(node(&map, "summary"), LINKS)), [own[0], ("mail", "depends on", "queue"), own[1]]);
+}
+
+// spec: task-specs-screen/diagrams/boundary-and-state-without-mark
+#[test]
+fn a_boundary_or_a_state_that_changes_carries_no_mark_and_is_read_in_the_files() {
+    let mut ledger = ledger();
+    ledger["boundaries"][0]["operations"] = crossed(&["post", "close"]);
+    let mut machine = order(vec![pay(), edge("cancel", "placed", "cancelled", None, "new"), refund()]);
+    machine["states"].as_array_mut().unwrap().push(json!({ "id": "cancelled", "initial": false, "final": true }));
+    let mut views = rules();
+    views.push(machine);
+    let mut read = read_with(vec![component("billing", &["ledger"], json!([])), ledger], vec![], views, json!({ "new": 1 }));
+    let (entries, orders) = ("specs/ledger/entries.toml", "specs/billing/order.toml");
+    read.files = vec![file(orders, Some("states = 3\n"), Some("states = 4\n")), file(entries, Some("operations = 1\n"), Some("operations = 2\n"))];
+    let map = built(read, Lang::En);
+
+    let links = diagram(node(&map, "summary"), LINKS);
+    assert_eq!(links.boxes, ["billing", "ledger"]);
+    assert_eq!(arrows(&links), [("billing", "depends on", "ledger"), ("billing", "Entries: post, close, posted, entries", "ledger")]);
+    assert!(links.classes.is_empty(), "{:?}", links.classes);
+    let machine = diagram(node(&map, "machine:billing/Order"), MACHINE);
+    assert!(machine.boxes.contains(&"cancelled".to_owned()), "{:?}", machine.boxes);
+    assert!(machine.classes.is_empty(), "{:?}", machine.classes);
+    assert!(machine.list.contains(&"cancelled (end)".to_owned()), "{:?}", machine.list);
+    for (path, before, now) in [(entries, "operations = 1", "operations = 2"), (orders, "states = 3", "states = 4")] {
+        let changed = map.nodes.iter().find(|node| node.kind == MapKind::File && node.title == path).unwrap_or_else(|| panic!("{path} is not among the files"));
+        assert_eq!(changed.parent.as_deref(), Some("files"));
+        let text = serde_json::to_string(changed).unwrap();
+        assert!(text.contains(&format!("-{before}\\n+{now}")), "{text}");
+    }
 }
 
 // spec: task-specs-screen/diagrams/linked-components
