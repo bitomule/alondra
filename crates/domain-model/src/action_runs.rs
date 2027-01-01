@@ -12,8 +12,6 @@ pub const ID_MAX: usize = 40;
 pub const LABEL_MAX: usize = 40;
 pub const DOES_MAX: usize = 200;
 pub const TEXT_MAX: usize = 300;
-/// The outbox message of a notice about an ended press: this and the run's id.
-pub const NOTICE_PREFIX: &str = "action-ended:";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentAction {

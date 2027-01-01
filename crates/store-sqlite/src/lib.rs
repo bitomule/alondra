@@ -785,6 +785,7 @@ impl DomainStore {
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
+        repository::add_ended_run_column(&tx)?;
         repository::add_running_reason_columns(&tx)?;
         repository::allow_update_reason(&tx)?;
         repository::add_slot_column(&tx)?;
@@ -1149,7 +1150,7 @@ fn claim_in(tx: &rusqlite::Transaction<'_>, id: i64, expire_orchestrator: bool, 
     let row = tx.query_row(
         "SELECT m.id,CASE WHEN u.message_id IS NOT NULL THEN 'user' ELSE m.recipient_kind END,
             m.agent_id,m.task_id,m.interaction_id,m.message,o.state,a.at,m.recipient_kind,
-            u.message_id IS NOT NULL
+            u.message_id IS NOT NULL,u.ended_run
          FROM domain_messages m JOIN command_audit a ON a.revision=m.revision
          JOIN domain_outbox o ON o.message_id=m.id
          LEFT JOIN domain_message_user_targets u ON u.message_id=m.id
@@ -1157,7 +1158,7 @@ fn claim_in(tx: &rusqlite::Transaction<'_>, id: i64, expire_orchestrator: bool, 
         [id],
         |r| Ok((OutboxMessage {
             id: r.get(0)?, recipient_kind: r.get(1)?, agent_id: r.get(2)?,
-            task_id: r.get(3)?, interaction_id: r.get(4)?, message: r.get(5)?, state: r.get(6)?,
+            task_id: r.get(3)?, interaction_id: r.get(4)?, message: r.get(5)?, state: r.get(6)?, ended_run: r.get(10)?,
         }, r.get::<_, i64>(7)?, r.get::<_, String>(8)?, r.get::<_, bool>(9)?)),
     ).optional()?;
     let Some((message, created_at, actual_recipient, user_target)) = row else {
@@ -1776,7 +1777,7 @@ impl DomainStore {
     }
 
     pub fn pending_messages(&self) -> Result<Vec<OutboxMessage>> {
-        let mut q=self.conn.prepare("SELECT m.id,CASE WHEN u.message_id IS NOT NULL THEN 'user' ELSE m.recipient_kind END,m.agent_id,m.task_id,m.interaction_id,m.message,o.state FROM domain_messages m JOIN command_audit a ON a.revision=m.revision JOIN domain_outbox o ON o.message_id=m.id LEFT JOIN domain_message_user_targets u ON u.message_id=m.id WHERE o.state IN('pending','retryable') ORDER BY a.at,m.id")?;
+        let mut q=self.conn.prepare("SELECT m.id,CASE WHEN u.message_id IS NOT NULL THEN 'user' ELSE m.recipient_kind END,m.agent_id,m.task_id,m.interaction_id,m.message,o.state,u.ended_run FROM domain_messages m JOIN command_audit a ON a.revision=m.revision JOIN domain_outbox o ON o.message_id=m.id LEFT JOIN domain_message_user_targets u ON u.message_id=m.id WHERE o.state IN('pending','retryable') ORDER BY a.at,m.id")?;
         Ok(q.query_map([], |r| {
             Ok(OutboxMessage {
                 id: r.get(0)?,
@@ -1786,6 +1787,7 @@ impl DomainStore {
                 interaction_id: r.get(4)?,
                 message: r.get(5)?,
                 state: r.get(6)?,
+                ended_run: r.get(7)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)

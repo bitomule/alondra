@@ -2068,6 +2068,14 @@ pub(super) fn allow_several_prs_per_task(tx: &rusqlite::Transaction<'_>) -> rusq
     tx.execute_batch("INSERT INTO pull_requests SELECT * FROM pull_requests_copy; DROP TABLE pull_requests_copy;")?;
     attached.iter().try_for_each(|sql| tx.execute_batch(sql))
 }
+/// Which ended run a user notice is about; the other user notices name none.
+pub(super) fn add_ended_run_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('domain_message_user_targets') WHERE name='ended_run'", [], |row| row.get::<_, i64>(0))? == 1;
+    if present {
+        return Ok(());
+    }
+    tx.execute_batch("ALTER TABLE domain_message_user_targets ADD COLUMN ended_run TEXT")
+}
 pub(super) fn add_shortened_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
     let present = tx.query_row("SELECT count(*) FROM pragma_table_info('interactions') WHERE name='shortened'", [], |row| row.get::<_, i64>(0))? == 1;
     if present {

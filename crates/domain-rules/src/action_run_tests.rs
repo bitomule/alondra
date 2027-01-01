@@ -284,6 +284,19 @@ fn a_report_that_does_not_fit_leaves_the_run_as_it_was() {
     }
 }
 
+// spec: delivery-card/ActionRun/agent-reports-done
+// spec: delivery-card/ActionRun/agent-reports-failure
+#[test]
+fn a_press_no_turn_took_cannot_end_as_done_or_failed() {
+    let mut s = delivered(vec![install()]);
+    press(&mut s);
+    let run = last_run(&s).id;
+    for outcome in [ActionOutcome::Done, ActionOutcome::Failed] {
+        let error = refused(&mut s, node("a"), report_of(&run, outcome, "Installed", COMMIT, false));
+        assert_eq!((error.code.as_str(), last_run(&s).state), ("action_run_not_taken", ActionRunState::Requested));
+    }
+}
+
 // spec: delivery-card/agent-actions/an-action-done-on-other-code-is-not-done
 #[test]
 fn done_on_a_worktree_that_is_not_the_delivered_commit_is_refused() {

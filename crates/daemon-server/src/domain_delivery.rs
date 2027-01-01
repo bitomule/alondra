@@ -221,7 +221,7 @@ async fn deliver_user_runtime(
     // The read index's Waiting for You is the durable user inbox. APNs is only a generic wake
     // hint; the receipt never means a person read or accepted this interaction.
     // implements: delivery-card/agent-actions
-    let ended_run = message.message.strip_prefix(alondra_domain_model::action_runs::NOTICE_PREFIX);
+    let ended_run = message.ended_run.as_deref();
     let read = domain.read();
     // The notice of an ended press is news of its own: the card may be accepted by now, and it was
     // already told about.
@@ -320,7 +320,7 @@ fn quieted_by(domain: &dyn Runtime, read: &ReadSnapshot, message: &OutboxMessage
         .and_then(|id| read.state().interactions.get(&InteractionId::from(id)))
         .and_then(|card| card.resurfaced_at_revision);
     let at_desk = alondra_engine_ports::domain_api::DomainApi::of(domain.ports()).live.touched_since(domain, &AT_DESK_CLIENTS, now - AT_DESK_FOR_MS);
-    if message.message.starts_with(alondra_domain_model::action_runs::NOTICE_PREFIX) {
+    if message.ended_run.is_some() {
         return Ok(at_desk.then_some(Quieted::AtDesk));
     }
     Ok(quiet_reason(history, resurfaced_at, at_desk))
@@ -433,6 +433,7 @@ mod tests {
                 interaction_id: None,
                 message: String::new(),
                 state: "retryable".into(),
+                ended_run: None,
             })
             .collect();
         let backoff: HashMap<_, _> = (1..=64).map(|id| (id, Instant::now())).collect();
@@ -483,6 +484,7 @@ mod tests {
                 interaction_id: None,
                 message: String::new(),
                 state: "retryable".into(),
+                ended_run: None,
             })
             .collect();
         messages.push(OutboxMessage {
@@ -493,6 +495,7 @@ mod tests {
             interaction_id: None,
             message: String::new(),
             state: "pending".into(),
+            ended_run: None,
         });
         let ready = ready_by_recipient(messages, &HashMap::new());
         let ids: Vec<_> = ready.iter().map(|message| message.id).collect();
@@ -1363,7 +1366,7 @@ mod tests {
 
     fn action_messages(domain: &dyn Runtime) -> Vec<OutboxMessage> {
         domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
-            .filter(|message| message.message.starts_with(action_runs::NOTICE_PREFIX)).collect()
+            .filter(|message| message.ended_run.is_some()).collect()
     }
 
     // spec: delivery-card/agent-actions/the-phone-is-told-when-an-action-ends
@@ -1382,7 +1385,7 @@ mod tests {
             assert_eq!(quieted_by(&*domain, &domain.read(), &message, now).unwrap(), None);
             let read = domain.read();
             let payload = action_notice(super::user_push_payload(&read, Some("d1"), Lang::En), read.state(), Some("task-a"),
-                message.message.strip_prefix(action_runs::NOTICE_PREFIX).unwrap(), Lang::En);
+                message.ended_run.as_deref().unwrap(), Lang::En);
             assert_eq!((payload["aps"]["alert"]["title"].as_str(), payload["aps"]["alert"]["body"].as_str()), (Some(title), Some(text)));
             assert_eq!(payload["aps"]["sound"], "default");
             domain.live().touch("mac");
@@ -1417,6 +1420,28 @@ mod tests {
             drop((client, domain));
             std::fs::remove_dir_all(home).unwrap();
         }
+    }
+
+    // spec: delivery-card/agent-actions/the-phone-is-told-when-an-action-ends
+    #[tokio::test]
+    async fn the_phone_receives_how_the_action_ended_and_not_the_delivery_again() {
+        let (_service_directory, service, _) = crate::service::tests::push_fixture();
+        crate::service::tests::activate_push(&service);
+        let pushes = crate::push_transport::RecordedPushes::default();
+        let service = service.with_push_transport(crate::push_transport::Pushes::new(pushes.clone()));
+        let (_scratch, home, domain) = quiet_fixture("action-payload");
+        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+        let push = Push::open(&home).unwrap();
+        pressed(&domain);
+        reported(&*domain, ActionOutcome::Failed, "Your iPhone is locked");
+        let [notice] = action_messages(&*domain).try_into().unwrap();
+        deliver_from_runtime(&*domain, &home, &push, Some(&service), &client, notice, Duration::ZERO).await.unwrap();
+        let [sent] = pushes.take().try_into().unwrap();
+        assert_eq!(sent.payload["aps"]["alert"], json!({"title": "Failed: Install on my iPhone", "body": "Your iPhone is locked"}));
+        assert!(sent.with_sound && sent.payload["aps"]["sound"] == "default");
+        assert_eq!((&sent.payload["alondra"]["card"], &sent.payload["alondra"]["actions"]), (&json!("d1"), &json!([])));
+        drop((client, service, domain));
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     // spec: delivery-card/agent-actions/the-same-press-twice-starts-one-run

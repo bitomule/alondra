@@ -60,6 +60,10 @@ pub(crate) fn report(
     if !found.state.open() {
         return refuse("action_run_settled", "run", "That run already ended: there is nothing to report");
     }
+    if found.state == ActionRunState::Requested && outcome != ActionOutcome::NeedsChange {
+        return refuse("action_run_not_taken", "run",
+            "That press has not reached a turn of yours yet: report it after its message arrives and you did what it asks");
+    }
     let text = text.trim();
     if text.is_empty() || text.chars().count() > action_runs::TEXT_MAX {
         return refuse("action_text_invalid", "text", &format!("Say what happened in 1 to {} characters, for the user", action_runs::TEXT_MAX));
