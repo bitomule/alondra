@@ -16,6 +16,11 @@ Feature: Subagent worktrees nobody owns are cleaned
     And its branch is still in "repo"
     And the user gets no card
 
+  Scenario: The log names each clean orphan folder deleted
+    Given project "repo" with worktree "repo/.claude/worktrees/agent-a1" that no task holds, with nothing unsaved
+    When the daemon starts
+    Then the daemon's log has one line with "repo/.claude/worktrees/agent-a1", "which no task held" and the space it freed
+
   @id:unsaved-orphan-asks-once
   Scenario: Unsaved work in an orphan folder raises one card
     Given project "repo" with worktree "repo/.claude/worktrees/agent-a1" that no task holds and that has 8 uncommitted files

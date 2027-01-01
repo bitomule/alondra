@@ -10,6 +10,8 @@ pub mod admission {
     use super::*;
     pub use crate::admission::{Hold, Key, Waiting};
     pub use crate::machine_state::NoRoom;
+    pub use crate::turn_permit::{Permits, TurnPermit};
+    pub use alondra_engine_ports::hosts::{Carrier, Claim, ExecutionHold};
 
     /// What the screens and the log are told of one reading of the gate.
     pub struct Told {

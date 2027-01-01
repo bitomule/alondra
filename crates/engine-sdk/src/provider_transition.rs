@@ -231,6 +231,10 @@ pub(crate) fn holds_source_inputs(domain:&dyn Runtime,task:&TaskId,instance:&str
 pub(crate) fn owes_role_change(task:&alondra_domain_model::Task)->bool{
     task.stages.handover.as_ref().is_some_and(|handover|handover.owed_by(task.stages.role()))
 }
+/// Whether the change that holds `task` is a change of role whose new agent waits for the gate's word.
+pub(crate) fn waits_for_the_gate(domain:&dyn Runtime,task:&TaskId)->bool{
+    matches!(current(domain,task),Ok(Some(change)) if change.plan.kind==Kind::Stage && change.phase==Phase::ContextReady)
+}
 pub(crate) fn holds_execution(domain:&dyn Runtime,task:&TaskId)->bool{
     let read=domain.read();let instance=read.state().lifecycle_of(task).ok().and_then(|lifecycle|lifecycle.execution().map(|stamp|stamp.instance().as_str().to_owned()));
     instance.is_some_and(|instance|holds_source_inputs(domain,task,&instance))
@@ -1005,6 +1009,7 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,ow
         owner.provider_transition_phase(&plan.id,change.phase,Phase::Aborted,json!({"previous_phase":change.phase,"reason":reason}))
     }).map_err(store_failure)?;
     domain.selection_changes().fences.lock_or_recover("the provider transition fences").remove(&plan.id);
+    if !crate::sdk_owner::owned_now(domain,task){domain.gate().owner_ended(task,&||{});}
     if new_session_not_started{crate::sdk_owner::new_session_cancelled(domain,task,&reason);}
     Ok(())
 }

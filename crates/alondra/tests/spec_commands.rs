@@ -488,6 +488,34 @@ fn the_merge_driver_in_a_checkout_of_format_1_keeps_both_fingerprints() {
     assert_eq!(std::fs::read_to_string(&same[1]).unwrap(), one('b'));
 }
 
+// spec: spec-cli/declared-format/a-checkout-of-format-2-gets-its-entries-as-lists
+#[test]
+fn a_checkout_of_format_2_gets_its_entries_as_lists() {
+    let root = checkout_of_format_1();
+    committed(&root, &[("alondra.toml", FORMAT_2_SETTINGS.to_owned())], "Format 2");
+    let between = |entry: &str, start: &str, end: &str| {
+        let inputs = entry.strip_prefix(start).and_then(|rest| rest.strip_suffix(end)).unwrap_or_else(|| panic!("{entry}")).to_owned();
+        assert!(inputs.len() == fingerprint('a').len() && inputs.starts_with("sha256:"), "{entry}");
+    };
+
+    let (code, out) = alone(&root, &["run", "billing", "--suite", "unit"]);
+    assert_eq!(code, 0, "{out}");
+    between(&std::fs::read_to_string(root.join(LEDGER_ENTRY)).unwrap(), "inputs = [\"", "\"]\n");
+    assert_eq!(reported(&root, "billing/unit", "suite"), "valid");
+
+    let (written, out) = recorded(&root, &judgment("billing.refunds/full", RecordKind::Adequate));
+    assert!(written, "{out}");
+    let entry = std::fs::read_to_string(root.join("specs/ledger/billing/scenarios/billing.refunds/full.toml")).unwrap();
+    between(&entry, "[[adequate]]\ninputs = \"", "\"\nverdict = \"met\"\n");
+    assert_eq!(reported(&root, "billing.refunds/full", "adequate"), "valid");
+
+    let one = format!("inputs = \"{}\"\n", fingerprint('b'));
+    let (folder, files) = versions_in(FORMAT_2_SETTINGS, one.clone(), &one);
+    let (code, out) = merge_ledger(inside, &folder, &files);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b']));
+}
+
 /// A shell script that writes its targets on one line of `calls` and fails on a target that
 /// starts with `fail`.
 const SUITE_SCRIPT: &str = "for t; do printf '%s ' \"$t\" >> calls; done; echo >> calls; for t; do case \"$t\" in fail*) echo \"target $t failed in $*\"; exit 1;; esac; done";
@@ -609,6 +637,21 @@ fn a_suite_whose_entry_is_stale_runs_again() {
     assert_eq!(reported(&root, "billing/unit", "suite"), "valid");
 }
 
+// spec: spec-cli/lint/reading-the-specs-runs-none-of-their-suites
+#[test]
+fn lint_runs_none_of_the_suites_it_reads() {
+    let root = repository(&suites_boundary(&[("unit", &["unit"])]));
+
+    let (code, out) = inside(&root, &["lint", "--max-owned-files", "1"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("catch_all_suite: billing/unit: "), "{out}");
+    assert_eq!(calls(&root), Vec::<String>::new());
+    assert!(!ledger_of(&root, "unit").exists());
+    assert_eq!(inside(&root, &["run"]).0, 0);
+    assert_eq!(calls(&root), ["unit"], "the suite leaves a line when it runs");
+}
+
 /// The bytes of every file of the checkout, and what git lists as changed or new.
 fn state_of(root: &Path) -> (Vec<(String, Vec<u8>)>, String) {
     let listed = git(root, &["ls-files", "--cached", "--others"]);
@@ -638,6 +681,36 @@ fn measuring_what_a_change_re_opens_writes_no_file() {
         assert!(out.contains(printed), "{words:?}: {out}");
         assert_eq!(state_of(&root), before, "{words:?}");
     }
+}
+
+// spec: spec-cli/replay/a-merge-in-the-range-counts-once-against-its-first-parent
+#[test]
+fn a_replay_counts_a_merge_once_against_its_first_parent() {
+    let root = repository(&boundary(""));
+    let (code_file, test_file) = ("crates/billing/src/lib.rs", "crates/billing/tests/full.rs");
+    let head = || git(&root, &["rev-parse", "HEAD"]).trim().to_owned();
+    git(&root, &["init", "--quiet", "--initial-branch=main"]);
+    committed(&root, &[], "c0");
+    let c0 = head();
+    git(&root, &["switch", "--quiet", "--create", "side"]);
+    committed(&root, &[(code_file, "pub fn refund() { todo!() }\n".to_owned())], "s1");
+    committed(&root, &[(code_file, "pub fn refund() { unimplemented!() }\n".to_owned())], "s2");
+    git(&root, &["switch", "--quiet", "main"]);
+    let test = std::fs::read_to_string(root.join(test_file)).unwrap();
+    committed(&root, &[(test_file, test.replace("fn refunds_in_full() {}", "fn refunds_in_full() { assert_eq!(30, 30); }"))], "c1");
+    let c1 = head();
+    git(&root, &["merge", "--quiet", "--no-ff", "-m", "m1", "side"]);
+
+    let (code, out) = inside(&root, &["replay", &format!("{c0}..HEAD"), "--json"]);
+
+    assert_eq!(code, 0, "{out}");
+    let replay: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let commits = replay["commits"].as_array().unwrap();
+    let listed: Vec<_> = commits.iter().map(|commit| (commit["title"].as_str().unwrap(), commit["parent"].as_str().unwrap())).collect();
+    assert_eq!(listed, [("c1", c0.as_str()), ("m1", c1.as_str())], "{out}");
+    let suite = commits[1]["reopened"].as_array().unwrap().iter().find(|item| item["subject"] == "billing/unit").unwrap();
+    let changed: Vec<_> = suite["changes"].as_array().unwrap().iter().map(|change| change["name"].as_str().unwrap()).collect();
+    assert_eq!(changed, [code_file], "{out}");
 }
 
 // spec: spec-cli/migrate/writes-no-commit
@@ -1166,6 +1239,21 @@ fn running_shares_the_pass_with_the_remote_and_leaves_the_branch_alone() {
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), head);
 }
 
+// spec: spec-cli/probata-projects/the-standalone-program-reads-and-runs-a-probata-project-too
+#[test]
+fn the_standalone_program_reads_and_runs_a_probata_project() {
+    let root = probata_repository("ok");
+
+    let (code, out, error) = spec_binary_printing(&root, &["run", "billing"], &[]);
+
+    assert_eq!(code, 0, "{out}{error}");
+    assert_eq!(passed_components(&root), ["billing"]);
+    let (code, out, error) = spec_binary_printing(&root, &["validate", "--json"], &[]);
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|why| panic!("{why}: {out}"));
+    assert_eq!((code, &report["engine"]["name"], &report["status"]), (0, &"probata".into(), &"clean".into()), "{out}{error}");
+    assert!(probata_items(&report).is_empty(), "{report}");
+}
+
 /// What `alondra-spec <args>` printed on its own and its exit code, with these variables added.
 fn spec_binary_printing(folder: &Path, args: &[&str], envs: &[(&str, &str)]) -> (i32, String, String) {
     let output = std::process::Command::new(spec_binary_path()).args(args).current_dir(folder).env("PATH", inherited_path()).envs(envs.iter().copied()).output().unwrap();
@@ -1574,6 +1662,26 @@ fn an_exempt_file_that_carries_a_mark_is_refused() {
         let problems = report["problems"].as_array().unwrap();
         assert!(problems.iter().any(|problem| problem["code"] == "exempt_mark" && problem["path"] == file && problem["message"] == message.as_str()), "{report}");
     }
+}
+
+// spec: spec-cli/exempt-marks/a-file-gives-one-problem-for-each-component-that-exempts-it
+#[test]
+fn a_file_gives_one_problem_for_each_component_that_exempts_it() {
+    let file = "src/billing/legacy.rs";
+    let marks = format!("{LEGACY_IMPLEMENTS}{}", concat!("// implem", "ents: shipping/label-carries-address\n"));
+    let root = probata_repository_exempting("billing", file, &marks);
+    committed(&root, &[("specs/shipping/shipping.toml", format!("exempt = [\"{file}\"]\n"))], "exempt in shipping too");
+
+    let (code, report) = probata_report(&root);
+
+    assert_eq!(code, 2, "{report}");
+    let mut problems: Vec<_> = report["problems"].as_array().unwrap().iter().map(|problem| ["code", "path", "message"].map(|key| problem[key].as_str().unwrap().to_owned())).collect();
+    problems.sort();
+    let expected = ["billing", "shipping"].map(|component| {
+        let message = format!("{file} is exempt in the component `{component}`, so its marks count for no component: billing/refund-what-is-left, shipping/label-carries-address. Take it out of `exempt` or remove the mark");
+        ["exempt_mark".to_owned(), file.to_owned(), message]
+    });
+    assert_eq!(problems, expected, "{report}");
 }
 
 // spec: spec-cli/exempt-marks/run-and-record-refuse-too

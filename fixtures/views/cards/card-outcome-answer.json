@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:r-encrypt-answer",
   "client": "ios",
-  "version": "vebac838a9fca94e2",
+  "version": "vbd399ed842a01120",
   "cursor": "cursor-1",
   "title": "Sí: el iPhone ya cifra las imágenes antes de subirlas",
   "status": {
-    "version": "vef11a7f437e3f8e4",
+    "version": "v5347a54db57a19b1",
     "summary": "3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -24,7 +24,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 0,
+    "badge": 3,
     "counts": [
       {
         "id": "inbox",

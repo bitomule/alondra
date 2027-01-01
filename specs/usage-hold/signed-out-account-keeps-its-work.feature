@@ -66,6 +66,14 @@ Feature: Work that falls on a signed-out account waits for its sign-in instead o
     When a new task asks for an account to start on
     Then the task's start chooses "Work"
 
+  Scenario: A signed-out account whose last reading shows its session used up holds no work
+    Given the distribution between accounts follows the user's order, with "Personal" first
+    And a usage reading of "Personal" shows its 5-hour session 100 % used and not reset yet
+    And a usage reading of "Work" shows 28 % left
+    And the sign-in of "Personal" expired
+    When a new task asks for an account to start on
+    Then the task's start chooses "Work"
+
   @id:role-change-waits-for-the-sign-in
   Scenario: A change of role waits for the sign-in of its account
     Given a task in stages whose plan the user approved and whose implementer is to start on "Personal"

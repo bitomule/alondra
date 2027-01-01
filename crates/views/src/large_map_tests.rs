@@ -342,6 +342,50 @@ fn a_scenario_that_only_changes_how_it_is_checked_is_shortened() {
     assert!(has_steps(whole) && serde_json::to_string(&whole.blocks).unwrap().contains("it is read every hour"), "{whole:?}");
 }
 
+/// The scenario "Quiet pull requests are remembered" as Probata gives it when only what `was` holds
+/// was another before.
+fn remembered(change: &str, was: Value) -> Value {
+    let mut found = scenario("quiet/pull-requests/remembered", "Quiet pull requests are remembered", change, "it is read every hour");
+    found["examples"] = json!({ "columns": ["state"], "rows": [["waiting"], ["merged"]] });
+    found["properties"]["criteria"] = json!(["the reader sees when it was read"]);
+    found["properties"]["evidence"] = json!(["specs/quiet/read.png"]);
+    found["was"] = was;
+    found
+}
+
+// spec: task-specs-screen/large-maps/a-scenario-that-changes-in-any-part-of-what-it-promises-is-shown-whole
+#[test]
+fn a_scenario_that_changes_in_any_part_of_what_it_promises_is_shown_whole() {
+    let before = |part: &str, value: Value| {
+        let mut old = json!({
+            "given": "a task with a pull request that waits for its checks", "when": "Alondra reads GitHub", "then": "it is read every hour", "verify": "unit",
+            "examples": "| state |\n| waiting |\n| merged |", "criteria": ["the reader sees when it was read"], "evidence": ["specs/quiet/read.png"],
+        });
+        old[part] = value;
+        json!({ "properties": old })
+    };
+    for (part, change, was) in [
+        ("title", "renamed", json!({ "title": "Quiet pull requests are kept" })),
+        ("title", "changed", json!({ "title": "Quiet pull requests are kept" })),
+        ("steps", "changed", before("then", json!("it is read every minute"))),
+        ("examples", "changed", before("examples", json!("| state |\n| waiting |"))),
+        ("criteria", "changed", before("criteria", json!(["the reader sees nothing"]))),
+        ("evidence", "changed", before("evidence", json!(["specs/quiet/older.png"]))),
+    ] {
+        let found = remembered(change, was);
+        let mut all = rules();
+        all.push(found.clone());
+        let short = drawn(&waiting(large(all, files())), Lang::En);
+        assert!(!has_steps(node(&short, &format!("scenario:{}", moved_ref(0)))), "the map is shortened");
+        let whole = drawn(&waiting(large(vec![rule("part-00/subject-00", None, "A subject", "moved"), moved(0), rule("quiet/pull-requests", None, "Quiet", "unchanged"), found], vec![])), Lang::En);
+        assert!(has_steps(node(&whole, &format!("scenario:{}", moved_ref(0)))), "the map is whole");
+        let [shown, wanted] = [&short, &whole].map(|map| node(map, "scenario:quiet/pull-requests/remembered"));
+        assert_eq!((shown.title.as_str(), &shown.mark, &shown.blocks), (wanted.title.as_str(), &wanted.mark, &wanted.blocks), "{part}, {change}");
+        assert!(shown.blocks.iter().any(|block| matches!(block, MapBlock::Steps { .. })) && shown.blocks.iter().any(|block| matches!(block, MapBlock::Table { .. })), "{part}: {shown:?}");
+        assert!(!serde_json::to_string(&shown.blocks).unwrap().contains("it promises the same"), "{part}: {shown:?}");
+    }
+}
+
 // spec: task-specs-screen/large-maps/files-the-specs-already-say
 #[test]
 fn a_large_map_does_not_repeat_the_lines_of_the_spec_files() {

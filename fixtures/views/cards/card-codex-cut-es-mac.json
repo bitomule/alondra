@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
   "client": "mac",
-  "version": "vb7a2f686d4c9d0dd",
+  "version": "vec10af1da3efcd93",
   "cursor": "cursor-1",
   "title": "Codex ha cortado el turno 3 veces",
   "status": {
-    "version": "vdf605cd37542c318",
+    "version": "v09cd4b039ef2d2b2",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

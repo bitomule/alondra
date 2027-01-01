@@ -30,8 +30,8 @@ evidence, and none that is already proved.
 The user gets one card with the text of each point and its reason. **Close without doing it** ends
 the task with its accepted delivery and records the point as not done: the screen of the task says how
 much of its plan was done, for example 7 of 8, and why the point was left. **Go on with the task** sends the agent
-back to it with what the user wrote. The card leaves by itself if the point is proved, and the agent
-can ask again later. Reopening the task makes the point pending again.
+back to it with what the user wrote. The card leaves by itself if the point is proved or if
+another task takes it, which the agent is told so it can finish; the agent can ask again later. Reopening the task makes the point pending again.
 
 The card about a paused task whose work is merged records its points as not done in the same way
 when the user closes the task. A plan presented after the acceptance is still not reviewed; the

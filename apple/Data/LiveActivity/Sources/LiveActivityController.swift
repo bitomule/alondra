@@ -27,8 +27,8 @@ public protocol ActivityHost: AnyObject {
 
 /// Starts, updates and ends Alondra's one Live Activity from what the app knows of each Mac.
 ///
-/// A Mac is active while it has something in Waiting for You, waiting or working, and for
-/// `grace` after all three reach zero, so the Live Activity does not leave and come back between
+/// A Mac is active while it has something in Waiting for You or working, and for
+/// `grace` after both reach zero, so the Live Activity does not leave and come back between
 /// one task and the next. It shows while any Mac is active. iOS only lets the app start one in
 /// the foreground; it can update and end it from the background too.
 ///

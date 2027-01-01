@@ -19,6 +19,11 @@ Feature: The folder of an open task is locked against removal
     When "git worktree remove --force repo/.claude/worktrees/t-a" runs
     Then git refuses it and the folder "repo/.claude/worktrees/t-a" still exists
 
+  Scenario: Pruning keeps the record of a locked worktree whose folder is gone
+    Given open task "t-a" whose locked worktree folder "repo/.claude/worktrees/t-a" was deleted
+    When "git worktree prune" runs in "repo"
+    Then "git worktree list" of "repo" still lists "repo/.claude/worktrees/t-a"
+
   @id:existing-worktrees-locked
   Scenario: Worktrees of tasks already open when the update arrives are locked when the daemon starts
     Given open task "t-a" whose worktree was made by the previous version and is not locked

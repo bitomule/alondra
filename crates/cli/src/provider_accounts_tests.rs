@@ -59,7 +59,10 @@ fn fake_daemon(answers: Vec<Value>) -> (Client, std::thread::JoinHandle<Vec<Stri
             if let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
                 let headers = String::from_utf8_lossy(&bytes[..end]).into_owned();
                 let size: usize = headers.lines().find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(|size| size.trim().parse().unwrap())).unwrap_or(0);
-                if bytes.len() >= end + 4 + size { break headers.lines().next().unwrap().rsplit_once(' ').unwrap().0.to_owned(); }
+                if bytes.len() >= end + 4 + size {
+                    let line = headers.lines().next().unwrap().rsplit_once(' ').unwrap().0.to_owned();
+                    break if line.starts_with("POST ") { format!("{line} {}", String::from_utf8_lossy(&bytes[end + 4..end + 4 + size])) } else { line };
+                }
             }
         };
         let body = answer.to_string();
@@ -137,4 +140,41 @@ fn a_key_is_asked_on_a_terminal_only_when_asking_is_allowed_and_read_from_a_pipe
     assert_eq!(key_prompt(true, false), None, "--no-input never waits on a terminal");
     assert_eq!(key_prompt(false, false), Some(false), "a piped key needs nobody");
     assert_eq!(key_prompt(false, true), Some(false));
+}
+
+/// The accounts screen the daemon draws for the terminal, with "studio" and its key.
+fn accounts_view() -> Value {
+    use alondra_core::antigravity_account::{Access, Settings};
+    let mut state = alondra_domain_model::DomainState::new("epoch");
+    state.accounts = vec![AccountStatus {
+        antigravity: Some(alondra_core::accounts::AntigravityStatus::of(&Settings::of(Access::ApiKey), true)), provider: Provider::Antigravity,
+        id: AccountId::parse("studio").unwrap(), name: "Studio".into(), state: AccountState::SignedIn, native_identity: None, email: None, plan: None,
+        billing: AccountBilling::PayPerUse, sign_ins: 1, profile: None,
+    }];
+    let index = alondra_domain_model::ReadIndex::build(&state);
+    let live = alondra_view_model::LiveSnapshot::default();
+    let context = alondra_view_model::RenderContext { domain: &state, index: &index, live: &live, client: alondra_view_model::Client::Tui,
+        lang: alondra_view_model::Lang::En, transport: alondra_view_model::Transport::Loopback, cursor: "c", rendered_at: "" };
+    serde_json::to_value(alondra_views::build("accounts", context).unwrap()).unwrap()
+}
+
+// spec: antigravity-keys/key/removing-a-key-with-set-key-asks-for-no-key
+#[test]
+fn set_key_clear_sends_the_removal_and_no_key() {
+    use clap::Parser as _;
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    assert!(crate::args::Cli::try_parse_from(["alondra", "accounts", "set-key", "antigravity/studio", "--clear"]).is_ok());
+    let listing = |key_set: bool, state: &str| json!({"version": "v1", "supported_providers": ["claude", "antigravity"],
+        "config": {"distribution": {"policy": "margin", "reserve": 0.9, "move_when_exhausted": false}, "claude": []},
+        "accounts": [{"provider": "antigravity", "id": "studio", "name": "Studio", "enabled": true, "default": false, "state": state,
+            "antigravity": {"access": "api_key", "key_set": key_set}}]});
+    let (client, server) = fake_daemon(vec![listing(true, "signed_in"), accounts_view(), json!({"outcome": "applied"}), listing(false, "signed_out")]);
+
+    let said = set_key_with(&client, || client.clone(), Provider::Claude, "antigravity/studio", true, true).unwrap();
+
+    assert!(said.starts_with("Removed the key of Studio"), "{said}");
+    let requests = server.join().unwrap();
+    let sent: Value = serde_json::from_str(requests[2].strip_prefix("POST /actions ").expect("the action")).unwrap();
+    assert!(sent["action_id"].as_str().unwrap().starts_with("account_credential:studio@"), "{sent}");
+    assert_eq!((&sent["option_id"], &sent["input"]), (&json!("clear"), &json!({})), "no key goes with it");
 }

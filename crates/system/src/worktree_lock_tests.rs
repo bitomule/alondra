@@ -67,7 +67,7 @@ async fn a_locked_worktree_refuses_a_forced_removal_and_stays_on_disk() {
     assert!(shows_lock(&repository, "t-a"));
 }
 
-// spec: task-close/open-task-lock/lock-refuses-forced-remove
+// spec: task-close/open-task-lock/pruning-keeps-the-record-of-a-locked-worktree-whose-folder-is-gone
 #[tokio::test]
 async fn pruning_keeps_the_record_of_a_locked_worktree_whose_folder_is_gone() {
     let (_root, worktree) = locked_task_worktree("t-a").await;

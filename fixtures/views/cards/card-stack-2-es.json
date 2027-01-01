@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:pr-2",
   "client": "ios",
-  "version": "ve266c3136a605230",
+  "version": "vcc755e147b6e9850",
   "cursor": "cursor-1",
   "title": "Use the parser",
   "status": {
-    "version": "v490a1d0f519eae0e",
+    "version": "v6cf7106815bbd3f2",
     "summary": "2 preguntas · 4 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 5,
+    "badge": 6,
     "counts": [
       {
         "id": "inbox",

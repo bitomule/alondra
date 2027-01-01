@@ -26,6 +26,13 @@ Feature: An exempt file says nothing
       | shipping  | src/billing/legacy.rs | // implements: billing/refund-what-is-left       |
       | billing   | tests/legacy_test.rs  | // spec: billing/refund-what-is-left      |
 
+  Scenario: A file gives one problem for each component that exempts it
+    Given the components "billing" and "shipping" both exempt "src/billing/legacy.rs"
+    And that file carries "// implements: billing/refund-what-is-left" and "// implements: shipping/label-carries-address"
+    When "alondra spec validate --json" runs there
+    Then it ends with 2 and its problems are exactly two, both "exempt_mark" for "src/billing/legacy.rs"
+    And one names the component "billing" and the other "shipping", and each names "billing/refund-what-is-left, shipping/label-carries-address"
+
   @id:run-and-record-refuse-too
   Scenario Outline: What writes the ledger refuses it too
     Given the component "shipping" exempts "src/billing/legacy.rs", which carries "// implements: billing/refund-what-is-left"

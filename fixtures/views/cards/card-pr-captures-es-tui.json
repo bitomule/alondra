@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "tui",
-  "version": "v49ae58e4750efe2c",
+  "version": "v10b037a6424bc357",
   "cursor": "cursor-1",
   "title": "Qué cambia para ti",
   "status": {
-    "version": "vdeb0f87f1ac7ca66",
+    "version": "v1e50bcebda191222",
     "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

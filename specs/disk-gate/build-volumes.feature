@@ -35,6 +35,17 @@ Feature: A full disk that builds write to holds the tasks that write there
     Then "Echo" does not start
     And the gate names that link as the way to "Build"
 
+  Scenario Outline: A task waits when a link of another open worktree leads to a low volume
+    Given the worktree of another open task of "app" has a link <where> that leads to a folder on "Build"
+    When the gate looks at the queue
+    Then "Echo" does not start
+    And the gate names that link as the way to "Build"
+
+    Examples:
+      | where                                |
+      | at its root                          |
+      | inside its hidden folder ".bazel-links" |
+
   @id:other-projects-go-ahead
   Scenario: A task that does not write to the low volume goes ahead of the one that does
     Given only the project "app" writes to "Build"
@@ -64,6 +75,19 @@ Feature: A full disk that builds write to holds the tasks that write there
     And "Echo" does not start
     When "Build" has 7 GB free and the Mac is read
     Then "Echo" starts
+
+  Scenario Outline: A volume with little free right now is low even if macOS can free more
+    Given the checkout of "app" is on "Build"
+    And "Build" <before>
+    When "Build" has <free> free and 14 GB more that macOS can free, and the Mac is read
+    Then "Echo" <outcome>
+
+    Examples:
+      | before      | free   | outcome        |
+      | was not low | 1.9 GB | does not start |
+      | was not low | 2 GB   | starts         |
+      | was low     | 2.9 GB | does not start |
+      | was low     | 3 GB   | starts         |
 
   @id:unreadable-volume-never-holds
   Scenario: A volume that stops being readable stops holding

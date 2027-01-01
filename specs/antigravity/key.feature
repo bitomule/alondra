@@ -93,6 +93,23 @@ Feature: Setting, replacing and removing an account's key
       | is a pipe     | is not allowed | reads it from the pipe                              |
       | is a pipe     | is allowed     | reads it from the pipe                              |
 
+  Scenario: Removing a key with set-key asks for no key
+    Given the named "api_key" account "studio" with a key saved
+    When "alondra accounts set-key antigravity/studio --clear" runs
+    Then the daemon gets the account's credential action with the option "clear" and no key
+    And the command says "Removed the key of Studio"
+
+  Scenario: The TUI sends the key the user types for an account
+    Given Settings open in the TUI on the "api_key" account "Studio"
+    When the user presses "Replace key", types "AIza-typed" and presses Enter
+    Then the key is never drawn on the screen
+    And the account's credential action is sent with "AIza-typed" as its text
+
+  Scenario: The TUI removes the key of an account after asking
+    Given Settings open in the TUI on the "api_key" account "Studio" with a key set
+    When the user presses "Remove key" and confirms "Remove the key of Studio?"
+    Then the account's credential action is sent with the option "clear" and no text
+
   @id:each-change-is-the-next-generation
   Scenario: Saving, replacing and removing a key each record the next generation
     Given a named "api_key" account with no key

@@ -1,6 +1,7 @@
 //! When the worktrees open tasks have outside the configured folder move into it, and how their
 //! conversations go on there.
 use super::*;
+use alondra_store_sqlite::AsSqlite as _;
 use crate::worktree_moves::{Moves, pass};
 use alondra_core::options::WorktreesRoot;
 use alondra_domain_model::{TaskPriority, WorktreeEnd, WorktreeOrigin};
@@ -411,4 +412,267 @@ async fn the_trust_of_the_old_folder_is_given_to_the_new_one() {
     assert_eq!(world.look(&mut Moves::default()).await, 2);
     assert_eq!(accounts.untrusted(None, &world.there("t-a")), None);
     assert!(accounts.untrusted(None, &world.there("t-b")).is_some(), "no trust is made up");
+}
+
+/// The daemon's gate loop, running as the daemon runs it until dropped.
+struct GateLoop(tokio::task::JoinHandle<()>);
+
+impl GateLoop {
+    /// Ends the loop and waits for it, so nothing writes once the test removes its folder.
+    async fn stop(self) {
+        self.0.abort();
+        let _ = self.0.await;
+    }
+}
+
+/// The gate's loop with no periodic look, so only what wakes it makes it look again. Returns once
+/// it is quiet, before whatever the test does next.
+async fn gate_loop(slice: &Slice) -> GateLoop {
+    let (looked, mut looks) = tokio::sync::mpsc::unbounded_channel();
+    let running = GateLoop(tokio::spawn(crate::admission::run_every(slice.domain.clone(), slice.worktree.clone(), std::time::Duration::from_secs(86_400), move || {
+        let _ = looked.send(());
+    })));
+    looks.recv().await.expect("the gate looks when it starts");
+    while let Ok(look) = tokio::time::timeout(std::time::Duration::from_millis(500), looks.recv()).await {
+        look.expect("the gate's loop goes on");
+    }
+    running
+}
+
+fn handed(slice: &Slice) -> usize {
+    slice.prompts().iter().filter(|prompt| prompt.ends_with(TOLD)).count()
+}
+
+fn permit(domain: &DomainRuntime) -> bool {
+    domain.admission().gave_slot(&TASK.into())
+}
+
+/// One look of the gate, from a thread of its own so it may be asked for from anywhere.
+fn look_at_the_gate(domain: &std::sync::Arc<DomainRuntime>, home: &Path) {
+    let (domain, home) = (std::sync::Arc::clone(domain), home.to_path_buf());
+    std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+            .block_on(crate::admission::pass_at(&*domain, &home, alondra_core::now_millis())).unwrap();
+    }).join().unwrap();
+}
+
+async fn handed_once_when_the_hold_ends(slice: &Slice) {
+    let told = |prompts: &[String]| prompts.iter().any(|prompt| prompt.ends_with(TOLD));
+    let read = tokio::task::block_in_place(|| slice.hosts.model().until_prompts(std::time::Duration::from_secs(60), told));
+    assert!(read.is_ok(), "the message never reached the node: permit {}, {read:?}", permit(&slice.domain));
+    assert_eq!(handed(slice), 1);
+}
+
+// spec: turn-permit/turn-permit/a-turn-whose-execution-is-held-gets-no-permit-and-goes-on-when-the-hold-ends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_while_the_worktree_moves_waits_without_a_permit_and_arrives_once() {
+    for fails in [true, false] {
+        let mut world = with_folder();
+        let from = world.own_worktree();
+        resting_in(&mut world.slice, &from).await;
+        world.configure();
+        let (domain, home, task) = (world.slice.domain.clone(), world.slice.worktree.clone(), TaskId::from(TASK));
+        let before = world.slice.starts().len();
+        double::copying_fails(&from, fails.then_some("Input/output error"));
+        double::during_next_copy(&from, move || {
+            crate::domain_messages::tell_sdk_node(&*domain, &task, crate::node_push::ALONDRA, TOLD, "tell-during", false).unwrap();
+            look_at_the_gate(&domain, &home);
+            assert!(!permit(&domain), "no permit while its worktree moves");
+            assert!(!owned_now(&*domain, &task) && !being_retaken(&*domain, &task), "no host starts while its worktree moves");
+        });
+        let gate = gate_loop(&world.slice).await;
+        assert_eq!(world.look(&mut Moves::default()).await, usize::from(!fails));
+        handed_once_when_the_hold_ends(&world.slice).await;
+        assert_eq!(world.slice.starts().len(), before + 1, "move fails: {fails}");
+        gate.stop().await;
+        world.slice.domain.stop_sdk_owners();
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Held {
+    SessionChange,
+    AccountChange,
+    SignInCard,
+}
+
+// spec: turn-permit/turn-permit/a-turn-whose-execution-is-held-gets-no-permit-and-goes-on-when-the-hold-ends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_during_a_change_of_the_session_arrives_once_it_ends() {
+    arrives_once_when_the_hold_ends(Held::SessionChange).await;
+}
+
+// spec: turn-permit/turn-permit/a-turn-whose-execution-is-held-gets-no-permit-and-goes-on-when-the-hold-ends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_during_a_change_of_the_account_arrives_once_it_ends() {
+    arrives_once_when_the_hold_ends(Held::AccountChange).await;
+}
+
+// spec: turn-permit/turn-permit/a-turn-whose-execution-is-held-gets-no-permit-and-goes-on-when-the-hold-ends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_during_a_card_that_asks_to_sign_in_arrives_once_it_ends() {
+    arrives_once_when_the_hold_ends(Held::SignInCard).await;
+}
+
+async fn arrives_once_when_the_hold_ends(held: Held) {
+    let mut world = with_folder();
+    let from = world.own_worktree();
+    resting_in(&mut world.slice, &from).await;
+    let task = TaskId::from(TASK);
+    let domain = world.slice.domain.clone();
+    match held {
+        Held::SessionChange => {
+            let instance = domain.state().unwrap().lifecycle_of(&task).unwrap().execution().unwrap().instance().as_str().to_owned();
+            let folder = world.slice.backend.state_root.join(instance);
+            let scope = AuthorityScope::new(domain.state().unwrap().data_epoch.clone()).unwrap();
+            domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, &*domain, &task, folder, crate::provider_transition::Anew::CacheExpired { conversation_file: from.join("draft.txt") })).unwrap();
+        }
+        Held::AccountChange => {
+            let state = domain.state().unwrap();
+            let held = &state.tasks[&task];
+            let plan = crate::domain_store::AccountMovePlan {
+                from: held.account_key().account, to: AccountId::parse("work").unwrap(), card: "the-limit".into(), node: held.agent_id.clone().unwrap(),
+                instance: state.lifecycle_of(&task).unwrap().execution().unwrap().instance().as_str().to_owned(), session: "the-session".into(), cwd: from.to_str().unwrap().into(), until: 1,
+            };
+            // A move an older release left planned: only the journal can still hold one.
+            let store = domain.store().lock_or_exit("the domain store");
+            store.sqlite().conn_for_test().execute("INSERT INTO account_move_steps(task_id,number,step,at,facts) VALUES(?1,1,'planned',0,?2)",
+                rusqlite::params![TASK, serde_json::to_value(&plan).unwrap().to_string()]).unwrap();
+        }
+        Held::SignInCard => lost_on(&*domain, &task, "its Claude account is not signed in", true),
+    }
+    let before = world.slice.starts().len();
+    tell(&world.slice, TASK, TOLD).await;
+    look_at_the_gate(&domain, &world.slice.worktree);
+    assert!(!permit(&domain), "{held:?}");
+    assert_eq!((world.slice.starts().len(), handed(&world.slice)), (before, 0), "{held:?}");
+    let gate = gate_loop(&world.slice).await;
+    match held {
+        Held::SessionChange => crate::provider_transition::abort(&*domain, &task, "given up", false, false).unwrap(),
+        Held::AccountChange => {
+            let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = domain.clone();
+            assert_eq!(crate::account_move::advance(&runtime, &task).await.unwrap(), crate::domain_store::AccountMoveStep::Undone);
+        }
+        Held::SignInCard => {
+            let card = open_card(&domain, HOST_LOST_PREFIX).expect("the card that asks the user to sign in");
+            let state = domain.state().unwrap();
+            let answer = Command::AnswerQuestion { interaction_id: card.id, option_id: RETAKE.into(), inputs: Default::default(), attachments: vec![] };
+            domain.execute(&user(), &envelope(&state, "signed-in", answer), None, || Ok(())).unwrap();
+        }
+    }
+    handed_once_when_the_hold_ends(&world.slice).await;
+    assert_eq!(world.slice.starts().len(), before + 1, "{held:?}");
+    gate.stop().await;
+    world.slice.domain.stop_sdk_owners();
+}
+
+// spec: turn-permit/turn-permit/a-restart-of-alondra-starts-with-no-permits-and-loses-no-input
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_starts_with_no_permits_and_hands_the_input_once() {
+    let mut world = with_folder();
+    let from = world.own_worktree();
+    let mut driver = first_host_in(&mut world.slice, &from);
+    world.slice.settle(&mut driver);
+    crate::domain_messages::tell_sdk_node(&*world.slice.domain, &TASK.into(), crate::node_push::ALONDRA, TOLD, "tell-before", false).unwrap();
+    assert!(world.slice.domain.admission().may_take_turn(&*world.slice.domain, &TASK.into(), alondra_core::now_millis()));
+    assert!(permit(&world.slice.domain), "its turn had a permit when Alondra stopped");
+    world.slice.kill_host_and_daemon(driver);
+    let restarted = world.slice.restart();
+    assert!(!permit(&restarted), "a start of Alondra has no permits");
+    restarted.enable_sdk(world.slice.backend.clone());
+    look_at_the_gate(&restarted, &world.slice.worktree);
+    let read = tokio::time::timeout(std::time::Duration::from_secs(60), until_last_prompt_ends_with(&restarted, &world.slice.hosts, TOLD)).await;
+    assert!(read.is_ok(), "the message never reached the node");
+    assert_eq!(handed(&world.slice), 1);
+    restarted.stop_sdk_owners();
+}
+
+// spec: turn-permit/turn-permit/a-carrier-that-ends-before-handing-the-input-gives-the-turn-back
+#[tokio::test(flavor = "multi_thread")]
+async fn a_takeover_that_ends_with_no_host_gives_the_turn_back_to_the_next_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut world = with_folder();
+    let from = world.own_worktree();
+    resting_in(&mut world.slice, &from).await;
+    let task = TaskId::from(TASK);
+    let domain = world.slice.domain.clone();
+    let moving = WorktreeMoving::begin(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task).expect("the task rests");
+    tell(&world.slice, TASK, TOLD).await;
+    drop(moving);
+    let instance = domain.state().unwrap().lifecycle_of(&task).unwrap().execution().unwrap().instance().as_str().to_owned();
+    let folder = world.slice.backend.state_root.join(instance);
+    let carried = std::sync::Arc::new(AtomicBool::new(false));
+    let (gate, home, seen, closed) = (domain.clone(), world.slice.worktree.clone(), carried.clone(), folder.clone());
+    let failing = AtomicBool::new(true);
+    world.slice.hosts.hosts.refuse_startup_data(Some((alondra_engine_ports::agent_host::LaunchRefusal::StartupDataEmpty, Box::new(move |_: &[u8]| {
+        if failing.swap(false, Ordering::SeqCst) {
+            look_at_the_gate(&gate, &home);
+            seen.store(permit(&gate), Ordering::SeqCst);
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).unwrap();
+        }
+        false
+    }))));
+    let before = world.slice.starts().len();
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = domain.clone();
+    let taken = tokio::task::block_in_place(|| take_over_unowned(&runtime, &world.slice.backend, &task, Some(&world.slice.plugin)));
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(taken.is_err(), "the takeover ends with no host");
+    assert!(carried.load(Ordering::SeqCst), "the takeover under way carried the turn");
+    assert!(!permit(&domain), "its turn waits again");
+    assert_eq!((world.slice.starts().len(), handed(&world.slice)), (before, 0));
+    look_at_the_gate(&domain, &world.slice.worktree);
+    handed_once_when_the_hold_ends(&world.slice).await;
+    assert_eq!(world.slice.starts().len(), before + 1);
+    world.slice.domain.stop_sdk_owners();
+}
+
+// spec: turn-permit/turn-permit/a-carrier-that-ends-before-handing-the-input-gives-the-turn-back
+#[tokio::test(flavor = "multi_thread")]
+async fn a_takeover_the_gate_started_that_ends_with_no_host_gives_the_turn_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut world = with_folder();
+    let from = world.own_worktree();
+    resting_in(&mut world.slice, &from).await;
+    let task = TaskId::from(TASK);
+    let domain = world.slice.domain.clone();
+    let moving = WorktreeMoving::begin(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task).expect("the task rests");
+    tell(&world.slice, TASK, TOLD).await;
+    drop(moving);
+    let instance = domain.state().unwrap().lifecycle_of(&task).unwrap().execution().unwrap().instance().as_str().to_owned();
+    let folder = world.slice.backend.state_root.join(instance);
+    let closed = folder.clone();
+    let failing = AtomicBool::new(true);
+    world.slice.hosts.hosts.refuse_startup_data(Some((alondra_engine_ports::agent_host::LaunchRefusal::StartupDataEmpty, Box::new(move |_: &[u8]| {
+        if failing.swap(false, Ordering::SeqCst) {
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).unwrap();
+        }
+        false
+    }))));
+    // The takeover cannot record its failure, so it ends without trying another host.
+    domain.store().lock_or_exit("the domain store").sqlite().conn_for_test()
+        .execute_batch("CREATE TRIGGER lose_the_failure BEFORE INSERT ON command_audit WHEN NEW.command_id LIKE 'host-lost-%' BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END")
+        .unwrap();
+    let before = world.slice.starts().len();
+    let mut woken = domain.subscribe();
+    look_at_the_gate(&domain, &world.slice.worktree);
+    assert!(being_retaken(&*domain, &task), "the gate started a takeover");
+    loop {
+        if domain.sdk_owners().retakes.lock().unwrap().iter().all(|(_, retake)| retake.is_finished()) {
+            break;
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(60), woken.changed()).await.expect("the takeover ends").unwrap();
+    }
+    let ended = std::mem::take(&mut *domain.sdk_owners().retakes.lock().unwrap());
+    for (_, retake) in ended {
+        retake.join().expect("the takeover ends");
+    }
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(!owned_now(&*domain, &task), "the takeover ended with no host");
+    assert!(!permit(&domain), "its turn waits again");
+    assert_eq!((world.slice.starts().len(), handed(&world.slice)), (before, 0));
+    domain.store().lock_or_exit("the domain store").sqlite().conn_for_test().execute_batch("DROP TRIGGER lose_the_failure").unwrap();
+    look_at_the_gate(&domain, &world.slice.worktree);
+    handed_once_when_the_hold_ends(&world.slice).await;
+    assert_eq!(world.slice.starts().len(), before + 1);
+    world.slice.domain.stop_sdk_owners();
 }

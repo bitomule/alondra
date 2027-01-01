@@ -770,6 +770,34 @@ fn a_pull_requests_row_shows_its_title_and_its_state() {
     }
 }
 
+// spec: task-screens/pull-request-rows/the-row-shows-the-state-the-view-of-the-pull-request-shows
+#[test]
+fn a_pull_requests_row_and_its_own_view_show_the_same_state() {
+    let open = || read_pr("Fix the crash on launch", false);
+    let checked = |state| LivePullRequest { checks: vec![LiveCheck { name: "build".into(), state }], ..open() };
+    for (pr_state, live, shown) in [
+        (PrState::Merged, open(), "Mergeado"),
+        (PrState::Closed, open(), "Cerrado"),
+        (PrState::Open, read_pr("Fix the crash on launch", true), "Borrador"),
+        (PrState::Open, checked(CheckState::Fail), "Checks fallando"),
+        (PrState::Open, checked(CheckState::Pending), "Checks en marcha"),
+        (PrState::Open, LivePullRequest { conflicts: true, ..open() }, "Conflictos"),
+        (PrState::Open, LivePullRequest { blocked: true, ..open() }, "Bloqueado en GitHub"),
+        (PrState::Open, open(), "Listo para merge"),
+        (PrState::Open, LivePullRequest { fetched: false, ..open() }, "Consultando GitHub…"),
+    ] {
+        let mut state = quiet();
+        with_pr(&mut state, "t-1", 693, pr_state);
+        let live = LiveSnapshot { pull_requests: vec![live], ..LiveSnapshot::default() };
+        for client in CLIENTS {
+            let task = detail(&state, &live, client, Lang::Es);
+            assert_eq!(badges(rows_of(&task, "pull_requests")[0]), [shown], "{client:?}");
+            let own = render(&state, &live, client, Lang::Es, "pull_request:pr-693", "");
+            assert_eq!(values(&own, "Estado"), [shown], "{client:?}");
+        }
+    }
+}
+
 // spec: task-screens/pull-request-rows/title-not-read-yet
 #[test]
 fn a_pull_request_not_read_yet_is_named_by_its_number() {
