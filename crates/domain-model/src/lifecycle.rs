@@ -2452,9 +2452,11 @@ impl DomainState {
         let counted = end.filter(|_| moving.is_none() && !forced);
         let looped = resumes && moving.is_none() && counted.is_none() && keeps_closing(self.journal_of(task)?.iter(), by_alondra);
         let after_merge = self.work_after_merge(task, lifecycle);
-        let resumed_text = match &moving {
-            Some(account) => moved_instruction(account),
-            None => after_merge.as_deref().map_or_else(|| HOST_RESUMED_INSTRUCTION.to_owned(), post_merge_resumed_instruction),
+        let action = self.open_action_run(task).cloned();
+        let resumed_text = match (&moving, action.as_ref().filter(|run| run.state == crate::ActionRunState::Running)) {
+            (Some(account), _) => moved_instruction(account),
+            (None, Some(run)) => crate::action_runs::cut_message(run),
+            (None, None) => after_merge.as_deref().map_or_else(|| HOST_RESUMED_INSTRUCTION.to_owned(), post_merge_resumed_instruction),
         } + &ended_work_note(ended_work);
         for question in &kept {
             self.decide(lifecycles, task, LifecycleRecord::QuestionKept { card: question.clone() })?;
@@ -2472,7 +2474,7 @@ impl DomainState {
         let delivered = lifecycle.phase() == TaskPhase::Delivered && after_merge.is_none();
         let cut = matches!(lifecycle.activity(), ActivityView::Working | ActivityView::OwnWork | ActivityView::Continuation);
         let for_the_user = delivered && cut && self.task_handed_back(task).is_some();
-        let under_review = delivered && !for_the_user;
+        let under_review = delivered && !for_the_user && action.is_none();
         let resume = self.next_input(task);
         let resumed = resumes && !forced && !looped && available && !under_review && self.sends(lifecycles, task, &ended(Some(resume.clone())), &resume);
         self.decide(lifecycles, task, ended(resumed.then_some(resume)))?;
@@ -3162,7 +3164,7 @@ impl DomainState {
         let settled: Vec<TaskId> = self.open_tasks()
             .filter(|t| !t.archived)
             .filter(|t| self.finished(t) && !self.unanswered(&t.id) && !self.blockers(&t.id) && !self.wraps_up(t) && !self.works_after_merge(t))
-            .filter(|t| self.checklist_owed(t).is_empty())
+            .filter(|t| self.checklist_owed(t).is_empty() && self.open_action_run(&t.id).is_none())
             .map(|t| t.id.clone())
             .collect();
         for task in settled {

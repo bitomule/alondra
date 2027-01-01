@@ -15,6 +15,7 @@ mod account_settings;
 mod provider_access;
 #[path = "compaction.rs"]
 mod compaction;
+mod action_rules;
 mod continuation_rules;
 #[path = "decisions.rs"]
 mod decisions;
@@ -1409,7 +1410,7 @@ pub(crate) fn wrap_up_step(domain: &mut DomainState, effects: &mut Vec<DomainEff
     let revision = domain.revision + 1;
     let cards = TaskCards::new(domain);
     let ids: Vec<TaskId> = domain.open_tasks()
-        .filter(|t| !cards.blockers(&t.id) && !cards.unanswered(&t.id))
+        .filter(|t| !cards.blockers(&t.id) && !cards.unanswered(&t.id) && domain.open_action_run(&t.id).is_none())
         .map(|t| t.id.clone())
         .collect();
     let mut told = false;
@@ -1603,6 +1604,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
     github_wait_rules::drop_waits_nothing_ends(&mut next);
     next.end_lapsed_awaits(&mut effects, &mut lifecycles)?;
+    next.advance_action_runs(&mut effects, &mut lifecycles)?;
     if !matches!(envelope.command, Command::CompactEndedTasks { .. }) {
         retire_replaced_pr_records(&mut next, &mut effects, &mut lifecycles)?;
     }
@@ -2412,7 +2414,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, action_runs: Default::default(), cancelled_new_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -3702,6 +3704,7 @@ pub(crate) fn apply(
             }
             let targets = &domain.with_open_prs(task_id, targets);
             domain.node_has_run(task_id, lifecycles)?;
+            action_rules::check_offer(card, *is_final, *nothing_to_review)?;
             if *nothing_to_review && !domain.task(task_id)?.pending_user_inputs.is_empty() {
                 return fail("pending_user_message", "A user message requires a visible final result that addresses it or explains why the work cannot be done");
             }
@@ -3840,6 +3843,10 @@ pub(crate) fn apply(
                     interaction_id: interaction_id.clone(),
                 });
             }
+        }
+        Command::PressAction { presentation_id, action } => action_rules::press(domain, actor, presentation_id, action, lifecycles)?,
+        Command::ReportAction { task_id, run, outcome, text, head, dirty } => {
+            action_rules::report(domain, actor, task_id, run, *outcome, text, head.as_deref(), *dirty, effects, lifecycles)?;
         }
         Command::SubmitFeedback {
             attachments,

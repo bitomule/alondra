@@ -46,6 +46,7 @@ pub fn resource_target(name: &str, command: &Value) -> Result<(&'static str, Str
         "set_dependencies" => ("PUT", format!("/tasks/{}/dependencies", id("task_id")?)),
         "set_relations" => ("PUT", format!("/tasks/{}/relations", id("task_id")?)),
         "set_priority" => ("PUT", format!("/tasks/{}/priority", id("task_id")?)),
+        "report_action" => ("POST", format!("/tasks/{}/action-reports", id("task_id")?)),
         "record_verdict" => ("POST", format!("/tasks/{}/verdict", id("task_id")?)),
         "propose_specs" => ("POST", format!("/tasks/{}/specs", id("task_id")?)),
         "request_spec_change" => ("POST", format!("/tasks/{}/spec-changes", id("task_id")?)),

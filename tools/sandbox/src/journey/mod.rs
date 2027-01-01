@@ -7,6 +7,7 @@ mod crash_report;
 mod local;
 mod mcp;
 mod probata;
+mod actions;
 mod reopen;
 mod report;
 mod sdk;
@@ -45,7 +46,7 @@ fn spec_summary(headline: &str, why: &str, case: &str, before: &str, after: &str
 
 pub const NAMES: [&str; 7] = ["task-cycle", "session", "reopen", "mcp", "report", "local", "accounts"];
 /// Journeys that need a sandbox started for them, which `all` does not run.
-pub const OPT_IN: [&str; 6] = ["sdk", "specs", "specs-big", "specs-split", "validation", "probata"];
+pub const OPT_IN: [&str; 7] = ["sdk", "specs", "specs-big", "specs-split", "validation", "probata", "actions"];
 
 pub fn run(sandbox: &Sandbox, names: &[String]) -> Result<()> {
     if let Some(unknown) = names.iter().find(|name| *name != "all" && !NAMES.contains(&name.as_str()) && !OPT_IN.contains(&name.as_str())) {
@@ -77,6 +78,7 @@ pub fn run(sandbox: &Sandbox, names: &[String]) -> Result<()> {
             "specs-split" => specs_split::run(&mut report, sandbox, &fakes),
             "validation" => validation::run(&mut report, sandbox, &fakes),
             "probata" => probata::run(&mut report, sandbox, &fakes),
+            "actions" => actions::run(&mut report, sandbox, &fakes),
             _ => unreachable!(),
         }
     }

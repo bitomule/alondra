@@ -1861,6 +1861,10 @@ fn map_action(
             Some((Command::RequestClarification { interaction_id: interaction.id.clone(), reason, text },
                 stamp("Clarification requested", "Aclaración solicitada")))
         }
+        Verb::AgentAction => {
+            let interaction = state.interactions.get(&InteractionId(action.subject.clone()))?;
+            Some((Command::PressAction { presentation_id: interaction.id.clone(), action: action.extra.clone()? }, stamp("Asked", "Pedido")))
+        }
         Verb::Read => {
             let interaction = state.interactions.get(&InteractionId(action.subject.clone()))?;
             Some((Command::MarkRead { interaction_id: interaction.id.clone() }, stamp("Marked as read", "Marcada como leída")))

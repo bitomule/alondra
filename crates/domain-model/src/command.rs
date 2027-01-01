@@ -541,6 +541,23 @@ pub enum Command {
         checklist: Vec<ChecklistMark>,
         card: CardSpec,
     },
+    /// The user pressed a button of the open delivery `presentation_id`.
+    PressAction {
+        presentation_id: InteractionId,
+        action: String,
+    },
+    /// The agent says how a press ended. Alondra fills `head` and `dirty` from the task's worktree.
+    ReportAction {
+        task_id: TaskId,
+        run: String,
+        outcome: crate::ActionOutcome,
+        #[serde(default)]
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dirty: bool,
+    },
     SubmitFeedback {
         #[serde(default)]
         attachments: Vec<AttachmentRef>,
@@ -1587,6 +1604,12 @@ pub enum DomainEffect {
     },
     /// Something for the orchestrator's next batch: an interaction addressed to it, or a Request
     /// the user created.
+    /// A press ended: the phone is told again about its card, with sound.
+    NotifyAction {
+        task_id: TaskId,
+        interaction_id: InteractionId,
+        run: String,
+    },
     NotifyOrchestrator {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         interaction_id: Option<InteractionId>,

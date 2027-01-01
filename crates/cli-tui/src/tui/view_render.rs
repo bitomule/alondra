@@ -1079,6 +1079,32 @@ pub fn placeholders(view: &mut View) {
     }
     view.empty.iter_mut().chain(&mut view.notices).chain(&mut view.status.update).for_each(supported_notice);
     view.first_cards.iter_mut().for_each(placeholders);
+    number_agent_actions(view);
+}
+
+// implements: delivery-card/agent-actions
+/// The buttons an agent offers on its delivery answer to the card's own numbers, after Alondra's.
+fn number_agent_actions(view: &mut View) {
+    let buttons: Vec<Action> = view.sections.iter_mut().filter(|section| section.id == "agent_actions")
+        .flat_map(|section| {
+            let (bars, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut section.items).into_iter().partition(|item| matches!(item, Item::Actions(_)));
+            section.items = rest;
+            bars
+        })
+        .flat_map(|item| match item {
+            Item::Actions(bar) => bar.actions,
+            _ => vec![],
+        })
+        .collect();
+    let card = view.sections.iter_mut().filter(|section| section.id == "detail" || section.id == "card")
+        .flat_map(|section| section.items.iter_mut())
+        .find_map(|item| match item {
+            Item::Card(card) => Some(card),
+            _ => None,
+        });
+    if let Some(card) = card {
+        card.actions.extend(buttons.into_iter().map(alondra_view_model::CardAction::from));
+    }
 }
 
 fn unknown_row(n: usize) -> Row {

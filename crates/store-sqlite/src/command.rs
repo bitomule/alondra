@@ -340,6 +340,13 @@ pub(super) fn stage(
                     Some(interaction_id.0.as_str()),
                     "A domain interaction is ready for your review.".to_owned(),
                 ),
+                DomainEffect::NotifyAction { task_id, interaction_id, run } => (
+                    "orchestrator",
+                    None,
+                    Some(task_id.0.as_str()),
+                    Some(interaction_id.0.as_str()),
+                    format!("{}{run}", alondra_domain_model::action_runs::NOTICE_PREFIX),
+                ),
                 DomainEffect::NotifyAgent {
                     agent_id,
                     task_id,
@@ -432,7 +439,7 @@ pub(super) fn stage(
                     message
                 ],
             )?;
-            if matches!(effect, DomainEffect::NotifyUser { .. }) {
+            if matches!(effect, DomainEffect::NotifyUser { .. } | DomainEffect::NotifyAction { .. }) {
                 repository::exec(
                     conn,
                     "INSERT INTO domain_message_user_targets(message_id) VALUES(?1)",

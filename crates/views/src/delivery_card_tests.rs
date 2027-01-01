@@ -915,3 +915,151 @@ fn the_card_of_a_pull_request_shows_only_what_was_said_of_it() {
         assert!(texts.contains(own) && !texts.contains(other), "{pr}: {texts}");
     }
 }
+
+fn offering(state: &mut DomainState, reaches_others: bool, runs: &[(&str, alondra_domain_model::ActionRunState, Option<&str>)]) {
+    let button = |id: &str, label: &str| alondra_domain_model::AgentAction {
+        id: id.into(), label: label.into(), does: format!("{label} from this commit"), reaches_others: Some(reaches_others),
+    };
+    state.interactions.get_mut(&"i-3".into()).unwrap().card.actions = Some(Box::new(alondra_domain_model::DeliveryActions {
+        list: vec![button("install", "Install on my iPhone"), button("open-web", "Open the web")], commit: None,
+    }));
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.final_presentation = Some("i-3".into());
+    task.action_runs = runs.iter().enumerate().map(|(n, (action, run, text))| alondra_domain_model::ActionRun {
+        id: format!("i-3-a{n}"), delivery: "i-3".into(), action: (*action).into(), label: "Install on my iPhone".into(), state: *run,
+        text: text.map(Into::into), input: format!("input-{n}"), reminded: false, seen: 0,
+    }).collect();
+}
+
+fn agent_actions(view: &View) -> &crate::Section {
+    view.sections.iter().find(|section| section.id == "agent_actions").unwrap_or_else(|| panic!("no buttons: {:?}", order(view)))
+}
+
+fn buttons(view: &View) -> Vec<crate::Action> {
+    agent_actions(view).items.iter().flat_map(|item| match item { Item::Actions(bar) => bar.actions.clone(), _ => vec![] }).collect()
+}
+
+// spec: delivery-card/agent-actions/the-card-shows-each-button-with-what-it-does
+#[test]
+fn the_buttons_come_after_what_the_agent_decided_each_with_what_it_does() {
+    for (lang, title) in [(Lang::En, "What the agent can do for you"), (Lang::Es, "Lo que el agente puede hacer")] {
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let mut state = saying(Some(two()));
+            offering(&mut state, false, &[]);
+            let mut text_only = text_only_saying(Some(two()));
+            offering(&mut text_only, false, &[]);
+            for view in [card(&state, client, lang), pull_request_card(&state, "", client, lang), card(&text_only, client, lang)] {
+                let sections = order(&view);
+                assert_eq!(position(&sections, "agent_actions"), position(&sections, "own_decisions") + 1, "{sections:?}");
+                let section = agent_actions(&view);
+                assert_eq!((section.title.as_deref(), section.collapsed), (Some(title), false));
+                assert!(section_texts(section).join("\n").contains("Install on my iPhone from this commit"));
+                let labels: Vec<String> = buttons(&view).into_iter().map(|button| button.label).collect();
+                assert_eq!(labels, ["Install on my iPhone", "Open the web"]);
+                assert!(buttons(&view).iter().all(|button| button.enabled && button.confirm.is_none()));
+            }
+        }
+    }
+}
+
+// spec: delivery-card/agent-actions/a-delivery-without-buttons-keeps-the-card-it-had
+#[test]
+fn a_delivery_without_buttons_has_no_section_for_them() {
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let without = saying(None);
+        let mut empty = saying(None);
+        empty.interactions.get_mut(&"i-3".into()).unwrap().card.actions = Some(Default::default());
+        let ids = order(&card(&without, client, Lang::En));
+        assert!(!ids.iter().any(|id| id == "agent_actions"), "{ids:?}");
+        assert_eq!(order(&card(&empty, client, Lang::En)), ids);
+    }
+}
+
+// spec: delivery-card/agent-actions/each-pull-request-of-a-delivery-shows-the-same-buttons
+#[test]
+fn every_pull_request_of_a_delivery_shows_the_same_run() {
+    let mut state = saying(None);
+    offering(&mut state, false, &[("install", alondra_domain_model::ActionRunState::Requested, None)]);
+    let mut second = state.pull_requests[&"pr-1".into()].clone();
+    (second.id, second.number) = ("pr-9".into(), 9);
+    let head = second.head.clone();
+    state.pull_requests.insert("pr-9".into(), second);
+    let InteractionPayload::Delivery { targets, .. } = &mut state.interactions.get_mut(&"i-3".into()).unwrap().payload else { unreachable!() };
+    targets.push(alondra_domain_model::DeliveryTarget::PullRequest { pr_id: "pr-9".into(), head });
+    for pr in ["pr-1", "pr-9"] {
+        let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, &format!("card:{pr}"), "");
+        assert!(serde_json::to_string(agent_actions(&view)).unwrap().contains("Waiting for the agent to start"), "{pr}");
+    }
+}
+
+// spec: delivery-card/agent-actions/a-button-that-reaches-other-people-asks-before-it-starts
+#[test]
+fn a_button_that_reaches_other_people_carries_its_confirmation() {
+    for (lang, message, confirm) in [
+        (Lang::En, "This reaches other people with work you have not accepted yet. It may not be possible to undo.", "Do it"),
+        (Lang::Es, "Esto llega a otras personas con un trabajo que aún no has aceptado. Puede que no se pueda deshacer.", "Hacerlo"),
+    ] {
+        let mut state = saying(None);
+        offering(&mut state, true, &[]);
+        let asked = buttons(&card(&state, Client::Ios, lang))[0].confirm.clone().expect("it asks first");
+        assert_eq!((asked.title.as_str(), asked.message.as_str(), asked.button.as_str()), ("Install on my iPhone", message, confirm));
+    }
+}
+
+// spec: delivery-card/agent-actions/one-action-runs-at-a-time
+#[test]
+fn every_button_is_off_while_one_runs() {
+    use alondra_domain_model::ActionRunState;
+    for run in [ActionRunState::Requested, ActionRunState::Running] {
+        let mut state = saying(None);
+        offering(&mut state, false, &[("install", run, None)]);
+        let found = buttons(&card(&state, Client::Tui, Lang::En));
+        assert_eq!(found.len(), 2);
+        for button in found {
+            assert_eq!((button.enabled, button.disabled_reason.as_deref()), (false, Some("The agent is busy with “Install on my iPhone”")));
+        }
+    }
+}
+
+// spec: delivery-card/agent-actions/the-agent-reports-how-the-action-ended
+// spec: delivery-card/agent-actions/an-agent-that-never-reports-leaves-a-failure
+// spec: delivery-card/agent-actions/a-press-waits-while-the-mac-has-no-room-for-the-agent
+#[test]
+fn the_card_says_how_the_last_press_went() {
+    use alondra_domain_model::ActionRunState;
+    for (run, text, lang, said) in [
+        (ActionRunState::Requested, None, Lang::En, "Waiting for the agent to start"),
+        (ActionRunState::Done, Some("Installed"), Lang::En, "Done: Installed"),
+        (ActionRunState::Failed, Some("Your iPhone is locked"), Lang::Es, "Ha fallado: Your iPhone is locked"),
+        (ActionRunState::Failed, None, Lang::En, "The agent stopped without saying how it ended. Check it before pressing again."),
+        (ActionRunState::Failed, None, Lang::Es, "El agente paró sin decir cómo acabó. Compruébalo antes de volver a pulsar."),
+    ] {
+        let mut state = saying(None);
+        offering(&mut state, false, &[("install", run, text)]);
+        let view = card(&state, Client::Mac, lang);
+        let notices: Vec<&str> = agent_actions(&view).items.iter().filter_map(|item| match item { Item::Notice(notice) => Some(notice.text.as_str()), _ => None }).collect();
+        assert_eq!(notices, [said]);
+    }
+}
+
+// spec: delivery-card/agent-actions/accepting-while-an-action-runs-says-so-first
+#[test]
+fn accepting_while_an_action_runs_says_so_first() {
+    for (lang, warning) in [
+        (Lang::En, "“Install on my iPhone” has not finished. Accepting does not stop it."),
+        (Lang::Es, "«Install on my iPhone» no ha terminado. Aceptar no lo para."),
+    ] {
+        let said = |running: bool| {
+            let mut state = text_only_saying(None);
+            with_summary(&mut state);
+            state.interactions.get_mut(&"i-3".into()).unwrap().author = alondra_domain_model::Author::Agent { agent_id: "a-1".into() };
+            let runs = [("install", alondra_domain_model::ActionRunState::Running, None)];
+            offering(&mut state, false, if running { &runs } else { &[] });
+            let accept = decidable_card(&state, lang, "i-3").actions.into_iter().find(|action| action.id.starts_with("accept:")).expect("it can be accepted");
+            assert!(accept.enabled);
+            accept.confirm.as_ref().map(|confirm| confirm.message.clone()).unwrap_or_default()
+        };
+        assert!(said(true).contains(warning), "{}", said(true));
+        assert!(!said(false).contains(warning));
+    }
+}

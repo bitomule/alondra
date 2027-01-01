@@ -152,7 +152,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, action_runs: Default::default(), cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -3348,9 +3348,11 @@ fn variant_index(c: &Command) -> usize {
         Command::ApplySpecEdit { .. } => 202,
         Command::DiscardSpecEdit { .. } => 203,
         Command::DiscardingSpecEdit { .. } => 204,
+        Command::PressAction { .. } => 205,
+        Command::ReportAction { .. } => 206,
     }
 }
-const COMMAND_KINDS: usize = 205;
+const COMMAND_KINDS: usize = 207;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3638,6 +3640,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             base: "main".into(), mergeable: crate::PrMergeable::Clean, checks: crate::PrChecks::Passed } }, false),
         (Command::SettleOpenPr { task_id: ids.task.into(), status: crate::OpenPrStatus { state: PrState::Open, head: "a".repeat(40),
             base: "main".into(), mergeable: crate::PrMergeable::Clean, checks: crate::PrChecks::Passed } }, false),
+        (Command::PressAction { presentation_id: ids.interaction.into(), action: "beta".into() }, false),
+        (Command::ReportAction { task_id: ids.task.into(), run: "run".into(), outcome: crate::ActionOutcome::Done, text: "Done".into(), head: None, dirty: false }, false),
     ];
     let mut covered = vec![false; COMMAND_KINDS];
     for (command, _) in &list {

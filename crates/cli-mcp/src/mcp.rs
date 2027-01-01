@@ -95,6 +95,12 @@ fn own_decisions_schema(user: &str) -> Value {
         "items":{"type":"object","properties":{"what":{"type":"string","maxLength":160},"why":{"type":"string","maxLength":300},"departs_from_plan":{"type":"boolean"}},"required":["what","why"],"additionalProperties":false}})
 }
 
+/// The buttons a final result offers.
+fn actions_schema(user: &str) -> Value {
+    json!({"type":"array","maxItems":3,"description":format!("Buttons {user} can press to try or use the delivered commit, never to accept, merge or ask. Final results only"),
+        "items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string","maxLength":40},"does":{"type":"string","maxLength":200,"description":"What it will do"},"reaches_others":{"type":"boolean","description":"true to publish or deploy, TestFlight too"}}}})
+}
+
 /// The summary a final result opens with.
 fn result_summary_schema(user: &str) -> Value {
     let mut schema = summary_schema();
@@ -411,7 +417,7 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
         tools.push(domain_tool(
             "present_result",
             &format!("Finishing is always present_result, never an ask. Use is_final true for final review, false for progress. A final pull_request target takes all open registered PRs, or none stacked above the commit in head; Alondra merges them. A final result needs summary and content: the report written out in its body, never a path or a pasted document: {user} cannot open files from the app. Say what the result means for {user} in plain words, never script names, task ids or internal steps. Commit and push first; answer or withdraw pending cards. Ask any open choices before delivering: acceptance does not answer them. Prove all approved checklist points with evidence. With an open PR and declared post_merge_work, omitted points remain pending; prove every point after merge before ending that work or cleanup_done. {rule}"),
-            json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes it and ignores yours. A decision is an ask, never a result"},"why":why_schema(),"summary":result_summary_schema(user),"own_decisions":own_decisions_schema(user),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"With is_final true and only text targets: the work found nothing for the user to look at (a scheduled check with nothing open, nothing changed). The task closes in silence, without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes that something should be built: that plan, in Markdown, with one checklist line (- [ ] ...) per thing the implementation will deliver, and the report in content. title names the plan subject; plan holds only its content, never an opening heading repeating title. The result is then a plan card: Approve creates the tasks that build exactly this plan. Ask every decision the plan leaves open with ask before, never inside the plan. With nothing to build, leave plan out. A plan for your own task goes through ExitPlanMode instead"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
+            json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes it. A decision is an ask, never a result"},"why":why_schema(),"summary":result_summary_schema(user),"own_decisions":own_decisions_schema(user),"actions":actions_schema(user),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"Final, text targets only: nothing for the user to look at (a check with nothing open or changed). Closes without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes something should be built: that plan in Markdown, a checklist line (- [ ] ...) per deliverable, the report in content. title names its subject, not repeated as a heading. Approving creates the tasks that build it, so ask open decisions first. Your own task's plan goes through ExitPlanMode"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
             &["task_id", "interaction_id", "targets", "is_final", "language"],
         ));
     }
@@ -469,6 +475,13 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
             "Start the Task the orchestrator assigned you after your previous one ended, once its dependencies allow.",
             json!({"task_id":{"type":"string"}}),
             vec!["task_id"],
+        ),
+        (
+            "report_action",
+            "report_action",
+            "End a pressed button's run. needs_change: code must change.",
+            json!({"task_id":{"type":"string"},"run":{"type":"string"},"outcome":{"type":"string","enum":["done","failed","needs_change"]},"text":{"type":"string","maxLength":300}}),
+            vec!["task_id", "run", "outcome", "text"],
         ),
         (
             "cleanup_done",
@@ -870,6 +883,7 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "cleanup_done"
         | "open_cards"
         | "post_merge_work"
+        | "report_action"
         | "wait_for_tasks"
         | "run_command"
         | "spec_run"
@@ -1134,6 +1148,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "reopen_task"
         | "cleanup_done"
         | "post_merge_work"
+        | "report_action"
         | "wait_for_tasks"
         | "run_command"
         | "spec_run" => submit(client, &domain_bearer()?, name, args)?,
@@ -1589,6 +1604,7 @@ fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str)
         "set_relations" => "set_relations",
         "set_priority" => "set_priority",
         "record_verdict" => "record_verdict",
+        "report_action" => "report_action",
         "propose_specs" => "propose_specs",
         "request_spec_change" => "request_spec_change",
         "propose_amendment" => "propose_amendment",
@@ -1851,10 +1867,13 @@ fn attach_card(name: &str, command: &mut serde_json::Map<String, Value>) -> Resu
     let mut why = take_text(command, "why");
     let mut content = command.remove("content").filter(|v| !v.is_null()).map(unplan_content);
     let mut card = serde_json::Map::new();
-    for key in ["recommended", "blocks", "replaces", "verify", "cause", "summary", "own_decisions"] {
+    for key in ["recommended", "blocks", "replaces", "verify", "cause", "summary", "own_decisions", "actions"] {
         if let Some(value) = command.remove(key).filter(|v| !v.is_null()) {
             card.insert(key.into(), value);
         }
+    }
+    if let Some(list) = card.remove("actions") {
+        card.insert("actions".into(), json!({"list": list}));
     }
     let steps = command.remove("steps");
     match name {

@@ -1793,6 +1793,7 @@ impl DomainState {
             | Command::RetitleTask { task_id, .. }
             | Command::SetDependencies { task_id, .. }
             | Command::WaitForTasks { task_id, .. }
+            | Command::ReportAction { task_id, .. }
             | Command::RunCommands { task_id, .. }
             | Command::RunSpecs { task_id, .. }
             | Command::StartTask { task_id }
@@ -1929,6 +1930,10 @@ impl DomainState {
                 ..
             }
             | Command::AuthorizeMerge {
+                presentation_id: interaction_id,
+                ..
+            }
+            | Command::PressAction {
                 presentation_id: interaction_id,
                 ..
             } => interaction(interaction_id),

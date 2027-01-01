@@ -3193,3 +3193,26 @@ fn a_tasks_validation_survives_a_reopen_and_a_task_stored_without_it_was_never_v
     assert_eq!(state.tasks[&TaskId::from("task-1")].validation.delivered, [delivered]);
     assert!(state.tasks.values().filter(|task| task.id.0 != "task-1").all(|task| task.validation.is_default()), "a task without a row was never validated");
 }
+
+// spec: delivery-card/agent-actions/a-cut-never-repeats-an-action
+#[test]
+fn an_action_that_is_running_is_still_there_after_a_restart() {
+    use alondra_domain_model::action_runs::{ActionRun, ActionRunState};
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let before = store.load().unwrap();
+    let mut after = DomainState::clone(&before);
+    after.tasks.get_mut(&"task-1".into()).unwrap().action_runs.push(ActionRun {
+        id: "delivery-1-a1".into(), delivery: "delivery-1".into(), action: "install".into(), label: "Install".into(),
+        state: ActionRunState::Running, text: None, input: "input-1".into(), reminded: false, seen: 0,
+    });
+    let tx = rusqlite::Transaction::new_unchecked(&store.conn, TransactionBehavior::Immediate).unwrap();
+    let scope = alondra_store::AuthorityScope::new(epoch_of(&store.conn).unwrap()).unwrap();
+    let mut journal = alondra_store::LifecycleTransaction::attach(tx, scope).unwrap();
+    repository::save_changes(&store.conn, &mut journal, &before, &after).unwrap();
+    journal.commit().unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(store.load().unwrap().tasks[&"task-1".into()].action_runs, after.tasks[&"task-1".into()].action_runs);
+}

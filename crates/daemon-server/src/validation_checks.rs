@@ -144,6 +144,10 @@ pub(crate) fn stamp(domain: &dyn Runtime, readings: &CommitReadings, command: &m
         let registrable = |path: &std::path::Path| rules.registrable(path).map_err(|why| why.to_string());
         return stamp_named_worktree(&*port, &registrable, &domain.state(), command);
     }
+    if reads_the_worktree_for_actions(command) {
+        let Some(port) = domain.ports().spec_worktrees() else { return Ok(()) };
+        return stamp_actions(&*port, &domain.state(), command);
+    }
     if !matches!(command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. } | Command::AskJudgment { .. }) {
         return Ok(());
     }
@@ -151,6 +155,32 @@ pub(crate) fn stamp(domain: &dyn Runtime, readings: &CommitReadings, command: &m
     let Some(port) = domain.ports().spec_worktrees() else { return Ok(()) };
     stamp_judgment(&*port, readings, &HomeImages::new(domain.home()), &state, command, tips)?;
     stamp_with(&*port, readings, &state, command, tips)
+}
+
+/// Whether `command` needs the commit of the task's worktree for the buttons of a delivery.
+pub(crate) fn reads_the_worktree_for_actions(command: &Command) -> bool {
+    matches!(command, Command::PresentResult { card, .. } if card.actions.is_some()) || matches!(command, Command::ReportAction { .. })
+}
+
+/// Fills in the commit a delivery with buttons delivers, and the state of the worktree when a
+/// press is reported, in place of whatever the sender put there.
+pub(crate) fn stamp_actions(port: &dyn SpecWorktrees, state: &DomainState, command: &mut Command) -> Result<(), DomainError> {
+    match command {
+        Command::PresentResult { task_id, card, .. } => {
+            let root = port.own(state, task_id);
+            let Some(offer) = card.actions.as_deref_mut() else { return Ok(()) };
+            offer.commit = root.and_then(|root| port.head_commit(&root).ok());
+        }
+        Command::ReportAction { task_id, head, dirty, .. } => {
+            *head = None;
+            *dirty = false;
+            let Some(root) = port.own(state, task_id) else { return Ok(()) };
+            *head = Some(port.head_commit(&root).map_err(unreadable)?);
+            *dirty = !port.uncommitted(&root).map_err(unreadable)?.is_empty();
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Fills in the question of a judgment the rule Probata reads of the commit the round validates,

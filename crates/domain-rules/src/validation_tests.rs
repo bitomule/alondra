@@ -316,6 +316,12 @@ fn a_validation_survives_a_round_trip_through_its_stored_form() {
 
 /// A validator delivered round 1 in pull request `pr`, and the pull request then received `head2`.
 fn delivered_then_moved() -> DomainState {
+    let mut s = delivered_by_validator();
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: HEAD2.into(), base: "main".into(), state: PrState::Open, merged_head: None });
+    s
+}
+/// The validator of the task delivered its pull request as "r1" and rests.
+pub(super) fn delivered_by_validator() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
         number: 1, head: HEAD1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
@@ -332,7 +338,6 @@ fn delivered_then_moved() -> DomainState {
     must(&mut s, node("c"), delivery);
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn: "turn-v".into(), failure: None, failed: None });
     assert_eq!(validation(&s).current().unwrap().state, RoundState::Delivered);
-    must(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: HEAD2.into(), base: "main".into(), state: PrState::Open, merged_head: None });
     s
 }
 

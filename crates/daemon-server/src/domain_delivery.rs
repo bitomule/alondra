@@ -220,14 +220,20 @@ async fn deliver_user_runtime(
 ) -> std::result::Result<(), (State, &'static str)> {
     // The read index's Waiting for You is the durable user inbox. APNs is only a generic wake
     // hint; the receipt never means a person read or accepted this interaction.
+    // implements: delivery-card/agent-actions
+    let ended_run = message.message.strip_prefix(alondra_domain_model::action_runs::NOTICE_PREFIX);
     let read = domain.read();
+    // The notice of an ended press is news of its own: the card may be accepted by now, and it was
+    // already told about.
     let gate = crate::push_gate::check(&read, client, message.interaction_id.as_deref(), waited);
-    match alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::PushGate, gate).await {
-        crate::push_gate::Gate::Send => {}
-        crate::push_gate::Gate::Wait(reason) => return Err((State::Retryable, reason)),
-        crate::push_gate::Gate::Drop(reason) => return Err((State::Discarded, reason)),
+    if ended_run.is_none() {
+        match alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::PushGate, gate).await {
+            crate::push_gate::Gate::Send => {}
+            crate::push_gate::Gate::Wait(reason) => return Err((State::Retryable, reason)),
+            crate::push_gate::Gate::Drop(reason) => return Err((State::Discarded, reason)),
+        }
     }
-    if let Some(id) = message.interaction_id.as_deref() {
+    if ended_run.is_none() && let Some(id) = message.interaction_id.as_deref() {
         let copies = crate::push_gate::earlier_copies(read.state(), &InteractionId::from(id));
         let told = !copies.is_empty() && domain.store().lock_or_exit("the domain store").user_push_handed(&copies)
             .map_err(|_| (State::Retryable, "domain_read_failed"))?;
@@ -246,6 +252,10 @@ async fn deliver_user_runtime(
         Lang::Es => &spanish,
     }.get_or_init(|| {
         let payload = user_push_payload(&read, interaction_id, lang);
+        let payload = match ended_run {
+            Some(run) => action_notice(payload, read.state(), message.task_id.as_deref(), run, lang),
+            None => payload,
+        };
         if quieted.is_some() { quiet(payload) } else { payload }
     }).clone();
     let with_sound = payload(Lang::En)["aps"].get("sound").is_some();
@@ -310,6 +320,9 @@ fn quieted_by(domain: &dyn Runtime, read: &ReadSnapshot, message: &OutboxMessage
         .and_then(|id| read.state().interactions.get(&InteractionId::from(id)))
         .and_then(|card| card.resurfaced_at_revision);
     let at_desk = alondra_engine_ports::domain_api::DomainApi::of(domain.ports()).live.touched_since(domain, &AT_DESK_CLIENTS, now - AT_DESK_FOR_MS);
+    if message.message.starts_with(alondra_domain_model::action_runs::NOTICE_PREFIX) {
+        return Ok(at_desk.then_some(Quieted::AtDesk));
+    }
     Ok(quiet_reason(history, resurfaced_at, at_desk))
 }
 
@@ -331,6 +344,24 @@ fn quiet(mut payload: Value) -> Value {
     if let Some(aps) = payload["aps"].as_object_mut() {
         aps.insert("interruption-level".into(), json!("passive"));
         aps.remove("sound");
+    }
+    payload
+}
+
+/// The notice of an ended press: what its button says and how it went, with sound, about the card
+/// of its delivery.
+fn action_notice(mut payload: Value, state: &alondra_domain_model::DomainState, task: Option<&str>, run: &str, lang: Lang) -> Value {
+    let found = task.and_then(|task| state.tasks.get(&TaskId::from(task.to_owned())))
+        .and_then(|task| task.action_runs.iter().find(|found| found.id == run));
+    let Some((title, body)) = found.and_then(|run| alondra_domain_model::action_runs::notice(run, lang)) else { return payload };
+    payload["aps"]["alert"] = json!({"title": title, "body": body});
+    payload["aps"]["sound"] = json!("default");
+    payload["aps"]["interruption-level"] = json!("active");
+    if let Some(alondra) = payload["alondra"].as_object_mut() {
+        alondra.insert("actions".into(), json!([]));
+    }
+    if let Some(aps) = payload["aps"].as_object_mut() {
+        aps.remove("category");
     }
     payload
 }
@@ -384,6 +415,7 @@ pub(crate) fn user_push_payload(read: &ReadSnapshot, interaction_id: Option<&str
 mod tests {
     use super::*;
     use alondra_domain_model::*;
+    use alondra_domain_model::action_runs::{self, ActionOutcome, AgentAction, DeliveryActions};
     use std::collections::BTreeSet;
 
     fn user_push_payload(state: &DomainState, interaction_id: Option<&str>, lang: Lang) -> Value {
@@ -938,7 +970,7 @@ mod tests {
             started: true, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None,
             later_prs: vec![],
             opened_prs: Default::default(),
-            dependencies: BTreeSet::new(), stack: None, documents: Default::default(), archived: false, model: None, ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, allowed: Default::default(), project: None,
+            dependencies: BTreeSet::new(), stack: None, documents: Default::default(), archived: false, model: None, ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, action_runs: Default::default(), cancelled_new_session: None, allowed: Default::default(), project: None,
         });
         let options = vec![
             QuestionOption {
@@ -1265,7 +1297,7 @@ mod tests {
         assert_eq!((&quieted["aps"]["alert"], &quieted["aps"]["badge"]), (&notice["aps"]["alert"], &notice["aps"]["badge"]));
     }
 
-    fn quiet_fixture(name: &str) -> (crate::test_support::Directory, std::path::PathBuf, Arc<dyn Runtime>) {
+    fn quiet_fixture(name: &str) -> (crate::test_support::Directory, std::path::PathBuf, Arc<crate::domain_runtime::DomainRuntime>) {
         let scratch_directory = crate::test_support::Directory::new();
         let home = scratch_directory.parent().unwrap().join(format!("alondra-{name}-{}", crate::auth::random_hex(8)));
         std::fs::create_dir_all(&home).unwrap();
@@ -1284,6 +1316,75 @@ mod tests {
         domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some(card) && message.recipient_kind == "user")
             .unwrap()
+    }
+
+    /// Task "task-a" delivered with one button, pressed and taken by its agent.
+    fn pressed(domain: &crate::domain_runtime::DomainRuntime) {
+        crate::domain_store::admit_through_sdk(domain, &"task-a".into(), "agent-a");
+        let lifecycle = || replay(&"task-a".into(), &domain.state().unwrap().lifecycle_journal[&TaskId::from("task-a")]).unwrap();
+        let generation = lifecycle().execution().expect("admitted").generation();
+        let takes = |id: &str, turn: &str| {
+            let input = lifecycle().pending_inputs()[0].as_str().to_owned();
+            apply_command(domain, Actor::System, id, Command::RecordRuntimeFacts { task_id: "task-a".into(), generation,
+                facts: vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: turn.into(), input }] });
+        };
+        takes("turn-1", "turn-1");
+        let mut card = CardSpec::delivery("Review the result", &[], true);
+        card.actions = Some(Box::new(DeliveryActions { commit: None, list: vec![AgentAction { id: "install".into(),
+            label: "Install on my iPhone".into(), does: "Installs this commit".into(), reaches_others: Some(false) }] }));
+        apply_command(domain, Actor::Agent { agent_id: "agent-a".into() }, "result", Command::PresentResult { attachments: vec![],
+            task_id: "task-a".into(), interaction_id: "d1".into(), body: "Done".into(), is_final: true, nothing_to_review: false,
+            targets: vec![DeliveryTarget::Text { text: "Done".into() }], checklist: vec![], card });
+        apply_command(domain, Actor::System, "end", Command::RecordTurnBoundary { task_id: "task-a".into(), generation, turn: "turn-1".into(), failure: None, failed: None });
+        apply_command(domain, Actor::User { user_id: "u".into() }, "press", Command::PressAction { presentation_id: "d1".into(), action: "install".into() });
+        takes("turn-2", "turn-2");
+    }
+
+    fn reported(domain: &dyn Runtime, outcome: ActionOutcome, text: &str) {
+        apply_command(domain, Actor::Agent { agent_id: "agent-a".into() }, "report", Command::ReportAction { task_id: "task-a".into(),
+            run: "d1-a1".into(), outcome, text: text.into(), head: None, dirty: false });
+    }
+
+    fn action_messages(domain: &dyn Runtime) -> Vec<OutboxMessage> {
+        domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
+            .filter(|message| message.message.starts_with(action_runs::NOTICE_PREFIX)).collect()
+    }
+
+    // spec: delivery-card/agent-actions/the-phone-is-told-when-an-action-ends
+    // spec: delivery-card/agent-actions/the-notice-of-an-action-keeps-the-user-s-quiet
+    #[test]
+    fn an_ended_action_sends_one_notice_that_sounds_unless_the_user_is_at_the_mac() {
+        for (outcome, title, text) in [(ActionOutcome::Done, "Done: Install on my iPhone", "Open Quill"),
+            (ActionOutcome::Failed, "Failed: Install on my iPhone", "Your iPhone is locked")] {
+            let (_scratch, home, domain) = quiet_fixture("action-notice");
+            pressed(&*domain);
+            assert!(action_messages(&*domain).is_empty());
+            reported(&*domain, outcome, text);
+            let [message] = action_messages(&*domain).try_into().unwrap();
+            assert_eq!(message.interaction_id.as_deref(), Some("d1"), "opening it shows the delivery");
+            let now = alondra_core::now_millis();
+            assert_eq!(quieted_by(&*domain, &domain.read(), &message, now).unwrap(), None);
+            let read = domain.read();
+            let payload = action_notice(super::user_push_payload(&read, Some("d1"), Lang::En), read.state(), Some("task-a"),
+                message.message.strip_prefix(action_runs::NOTICE_PREFIX).unwrap(), Lang::En);
+            assert_eq!((payload["aps"]["alert"]["title"].as_str(), payload["aps"]["alert"]["body"].as_str()), (Some(title), Some(text)));
+            assert_eq!(payload["aps"]["sound"], "default");
+            domain.live().touch("mac");
+            assert_eq!(quieted_by(&*domain, &domain.read(), &message, alondra_core::now_millis()).unwrap(), Some(Quieted::AtDesk));
+            drop((read, domain));
+            std::fs::remove_dir_all(home).unwrap();
+        }
+    }
+
+    // spec: delivery-card/agent-actions/the-notice-of-an-action-keeps-the-user-s-quiet
+    #[test]
+    fn a_withdrawn_action_sends_no_notice() {
+        let (_scratch, home, domain) = quiet_fixture("action-withdrawn");
+        pressed(&*domain);
+        reported(&*domain, ActionOutcome::NeedsChange, "The build has no signing profile");
+        assert!(action_messages(&*domain).is_empty());
+        drop(domain);
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[tokio::test]

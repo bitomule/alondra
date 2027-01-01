@@ -155,3 +155,30 @@ fn the_detail_scrollbar_covers_no_character() {
     assert!(rows.iter().any(|row| row.contains('┃')), "{}", rows.join("\n"));
     assert_eq!(widths.len(), 1, "{widths:?}\n{}", rows.join("\n"));
 }
+
+// spec: delivery-card/agent-actions/the-card-shows-each-button-with-what-it-does
+#[test]
+fn an_agents_buttons_answer_to_the_cards_numbers_and_the_reader_says_how_they_went() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let (_, mut view) = catalog("en").into_iter().find(|(name, _)| name == "host_lost").unwrap();
+    let card = view_render::typed_card(&view).unwrap();
+    let numbered = card.actions.len();
+    let mut button = serde_json::to_value(&card.actions[0]).unwrap();
+    button["id"] = "v1:agent_action:i-3:1:open-web".into();
+    button["label"] = "Open the web".into();
+    view.sections.push(serde_json::from_value(serde_json::json!({
+        "id": "agent_actions", "title": "What the agent can do for you", "collapsed": false,
+        "items": [
+            {"type": "markdown", "id": "does", "text": "**Open the web** · Starts it on this Mac", "truncated": false, "commentable": false},
+            {"type": "actions", "id": "bar", "actions": [button]},
+            {"type": "notice", "text": "Failed: port 3000 is taken", "tone": "critical"}
+        ]
+    })).unwrap());
+    view_render::placeholders(&mut view);
+    let mut app = reader(view);
+    let rows = screen(&mut app, 120, TALL).join("\n");
+    assert!(rows.contains(&format!(" {}  Open the web", numbered + 1)), "{rows}");
+    assert!(rows.contains("Failed: port 3000 is taken"), "{rows}");
+    let key = char::from_digit(numbered as u32 + 1, 10).unwrap();
+    assert!(app.bindings().find(&KeyEvent::from(KeyCode::Char(key))).is_some(), "{rows}");
+}

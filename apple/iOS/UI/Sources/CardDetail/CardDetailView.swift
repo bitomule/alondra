@@ -237,7 +237,7 @@ public struct CardDetailView: View {
                     PRDescription(markdown: markdown)
                 } else if section.id == "documents", case .facts(let facts) = item {
                     DocumentLinks(facts: facts, tint: kind.tint, open: follow)
-                } else if section.id == "specs", case .actions(let bar) = item {
+                } else if section.id == "specs" || section.id == "agent_actions", case .actions(let bar) = item {
                     ForEach(Array(bar.actions.enumerated()), id: \.offset) { _, action in barButton(action) }
                 } else {
                     itemView(item)

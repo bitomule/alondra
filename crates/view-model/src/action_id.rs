@@ -113,9 +113,11 @@ pub enum Verb {
     /// Ask the agent for a change on an element of the plan or delivery named as the subject, or
     /// edit, remove or send the changes waiting: `extra` says which.
     RequestedChange,
+    /// Press a button the agent offers with its delivery, named in extra.
+    AgentAction,
 }
 impl Verb {
-    pub const ALL: [Self; 74] = [
+    pub const ALL: [Self; 75] = [
         Self::Ans,
         Self::Read,
         Self::Accept,
@@ -190,6 +192,7 @@ impl Verb {
         Self::SpecText,
         Self::SpecDiscard,
         Self::RequestedChange,
+        Self::AgentAction,
     ];
     pub fn as_str(self) -> &'static str {
         match self {
@@ -267,6 +270,7 @@ impl Verb {
             Self::SpecText => "spec_text",
             Self::SpecDiscard => "spec_discard",
             Self::RequestedChange => "requested_change",
+            Self::AgentAction => "agent_action",
         }
     }
     fn parse(value: &str) -> Option<Self> {
