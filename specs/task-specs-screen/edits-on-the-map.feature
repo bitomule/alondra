@@ -45,6 +45,18 @@ Feature: The specs of a Probata project are edited, previewed and applied from t
     When «Añadir», with the key "a", is chosen on the spec "Refunds" by a client that has the sheet
     Then it offers «Algo que funciona», «Algo que se rechaza», «Lo mismo con varios datos», «Un límite», «Algo que se mira» and «En blanco», asks for no title, and the edit stays as it was until something is written in the sheet
 
+  Scenario Outline: A new scenario is written inside the spec that was chosen
+    Given the spec "Refunds" with the specs "Paid orders" and "Open orders" inside it, in that order, each a "Rule:" of its file with a scenario of its own
+    When «Añadir» is chosen on the spec <chosen> by a client that has the sheet, and «En blanco» is picked
+    Then the line over the sheet reads <above> before anything is written
+    And once the title "Refund twice" is written, the edit holds that scenario <place>
+
+    Examples:
+      | chosen        | above                             | place                                                          |
+      | "Refunds"     | "billing › Refunds"               | in "Refunds" itself, before the "Rule:" of "Paid orders"       |
+      | "Paid orders" | "billing › Refunds › Paid orders" | at the end of "Paid orders", before the "Rule:" of "Open orders" |
+      | "Open orders" | "billing › Refunds › Open orders" | at the end of "Open orders", the last of the file              |
+
   @id:rename
   Scenario Outline: Renaming changes the name and every reference to it in the specs
     When the user chooses «Renombrar», with the key "R", on <node> and writes <name>
