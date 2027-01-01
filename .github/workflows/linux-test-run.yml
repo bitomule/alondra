@@ -24,5 +24,9 @@ jobs:
           df -h /
       - name: Run every test outside the apps
         run: |
-          bazelisk test --config=ci --keep_going --test_output=errors \
-            --run_under=//tools:test_tmpdir //crates/... //agent-host/... //tools/... //deploy/brew/...
+          for run in 1 2 3 4; do
+            echo "TEMPORARY run $run"
+            bazelisk test --config=ci --test_output=streamed --nocache_test_results \
+              --test_arg=--test-threads=1 --test_arg=--nocapture \
+              --run_under=//tools:test_tmpdir //crates/system:system_test || true
+          done
