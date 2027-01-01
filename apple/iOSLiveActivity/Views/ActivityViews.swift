@@ -13,11 +13,10 @@ public enum ActivityPalette {
     public static let lockScreenBackground = Color(light: 0xF6F3EE, dark: 0x1C1C1E)
     static let outdatedOpacity = 0.55
     static let inboxSymbol = "tray.full.fill"
-    static let waitingSymbol = "hourglass"
     static let workingSymbol = "gearshape.2.fill"
 }
 
-/// The lock screen: the three numbers, and a line under them when something needs saying.
+/// The lock screen: the two numbers, and a line under them when something needs saying.
 public struct ActivityLockScreenView: View {
     let summary: ActivitySummary
 
@@ -31,7 +30,6 @@ public struct ActivityLockScreenView: View {
             }
             HStack(alignment: .firstTextBaseline) {
                 CountColumn(value: summary.shown(\.inbox), label: Text("Inbox", tableName: "LiveActivity"))
-                CountColumn(value: summary.shown(\.waiting), label: Text("Waiting", tableName: "LiveActivity"))
                 CountColumn(value: summary.shown(\.working), label: Text("Working", tableName: "LiveActivity"))
             }
             .opacity(summary.isOutdated ? ActivityPalette.outdatedOpacity : 1)
@@ -61,9 +59,6 @@ private extension ActivitySummary {
 
     var inboxLabel: Text {
         isKnown ? Text("Inbox \(totals.inbox)", tableName: "LiveActivity") : Text("Inbox", tableName: "LiveActivity")
-    }
-    var waitingLabel: Text {
-        isKnown ? Text("Waiting \(totals.waiting)", tableName: "LiveActivity") : Text("Waiting", tableName: "LiveActivity")
     }
     var workingLabel: Text {
         isKnown ? Text("Working \(totals.working)", tableName: "LiveActivity") : Text("Working", tableName: "LiveActivity")
@@ -198,7 +193,7 @@ public struct ActivityExpandedCenter: View {
     }
 }
 
-/// Under the expanded island: what waits and when it was updated, or the line that needs saying.
+/// Under the expanded island: when it was updated, or the line that needs saying.
 public struct ActivityExpandedBottom: View {
     let summary: ActivitySummary
 
@@ -209,10 +204,7 @@ public struct ActivityExpandedBottom: View {
             switch summary.notice {
             case .some(.allCaughtUp), nil:
                 if let updatedAt = summary.updatedAt {
-                    Text("Waiting \(summary.totals.waiting) · updated \(updatedAt, format: .dateTime.hour().minute())",
-                         tableName: "LiveActivity")
-                } else {
-                    Text("Waiting \(summary.totals.waiting)", tableName: "LiveActivity")
+                    Text("Updated \(updatedAt, format: .dateTime.hour().minute())", tableName: "LiveActivity")
                 }
             case .some(let notice):
                 NoticeLine(notice: notice)
@@ -223,7 +215,7 @@ public struct ActivityExpandedBottom: View {
     }
 }
 
-/// CarPlay and the Apple Watch: the three numbers in one line.
+/// CarPlay and the Apple Watch: the two numbers in one line.
 public struct ActivitySmallView: View {
     let summary: ActivitySummary
 
@@ -233,8 +225,6 @@ public struct ActivitySmallView: View {
         HStack(spacing: 10) {
             SymbolCount(symbol: ActivityPalette.inboxSymbol, value: summary.shown(\.inbox))
                 .accessibilityLabel(summary.inboxLabel)
-            SymbolCount(symbol: ActivityPalette.waitingSymbol, value: summary.shown(\.waiting))
-                .accessibilityLabel(summary.waitingLabel)
             SymbolCount(symbol: ActivityPalette.workingSymbol, value: summary.shown(\.working))
                 .accessibilityLabel(summary.workingLabel)
         }

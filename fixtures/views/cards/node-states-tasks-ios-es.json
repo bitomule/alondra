@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "vd9d2ccb6d8d94a91",
+  "version": "vb485270251b1d65d",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "vce77f188d9d4ebd1",
+    "version": "v0bf84f50426f13c6",
     "summary": "2 preguntas · 3 por leer · 3 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

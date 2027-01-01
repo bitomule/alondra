@@ -2,10 +2,6 @@
   "client": "ios",
   "cursor": "<cursor>",
   "data_epoch": "<data_epoch>",
-  "empty": {
-    "text": "Nada espera tu respuesta",
-    "tone": "neutral"
-  },
   "first_cards": [
     {
       "client": "ios",
@@ -85,7 +81,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -192,7 +188,7 @@
         "read"
       ],
       "collapsed": false,
-      "count": 0,
+      "count": 1,
       "id": "queue",
       "items": [],
       "title": "Te espera"
@@ -215,7 +211,7 @@
     }
   },
   "status": {
-    "badge": 0,
+    "badge": 1,
     "counts": [
       {
         "id": "inbox",

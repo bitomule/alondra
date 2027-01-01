@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:i-3",
   "client": "ios",
-  "version": "ve445da1c05eb5fab",
+  "version": "v1fa59a823a2978c7",
   "cursor": "cursor-1",
   "title": "Body 2",
   "status": {
-    "version": "v05b16b48acf5e020",
+    "version": "vf2bec3aa1233204b",
     "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

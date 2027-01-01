@@ -4,11 +4,11 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "v8fda372d120c5dec",
+  "version": "v7ecf1b586b8d5d82",
   "cursor": "cursor-1",
   "title": "Specs de «Partial refunds»",
   "status": {
-    "version": "v05b16b48acf5e020",
+    "version": "vf2bec3aa1233204b",
     "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "tui",
-  "version": "v7e40166da8f27b38",
+  "version": "vada3903c93b6ea3d",
   "cursor": "cursor-1",
   "title": "What changes for you",
   "status": {
-    "version": "v373eae28b1bd0fe8",
+    "version": "v1436268c54d02ddb",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

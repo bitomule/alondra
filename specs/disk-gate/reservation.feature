@@ -6,6 +6,12 @@ Feature: What a node reserves on the disk
   a minimum, not the worst case: most nodes take little. One task never reserves more than one
   estimate.
 
+  Scenario: The peaks of a project are what its own nodes took while they ran
+    Given three nodes of "app" ran and ended, whose work took 1 GB, 2 GB and 6 GB of the disk at most
+    And three nodes of "web" ran and ended, whose work took 5 GB each
+    When a task of "app" waits to start
+    Then the gate reserves 3.0 GB for it
+
   @id:average-of-its-project
   Scenario: A project measured three times or more reserves the average of its peaks
     Given the project "app" kept peaks of 1 GB, 2 GB and 6 GB

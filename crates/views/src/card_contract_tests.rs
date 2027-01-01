@@ -68,14 +68,13 @@ fn a_result_stored_with_a_decision_in_its_need_asks_to_review_it() {
     assert_eq!(card_of(&s, "result").need.as_deref(), Some("Revisa el resultado"));
 }
 
-/// Case 3 of the audit: seven «He creado la tarea…» cards counted on the icon and in «Te espera».
 #[test]
-fn a_card_that_is_only_read_is_listed_apart_and_never_counts_on_the_icon() {
+fn a_card_that_is_only_read_is_apart_in_the_terminal_and_counts_on_the_phone() {
     let mut s = fixture();
     ok(&mut s, Actor::System, Command::AnnounceRequestTasks);
     let index = alondra_domain_model::ReadIndex::build(&s);
     assert_eq!(index.waiting().len(), 1, "the notice is still in the inbox to read");
-    assert_eq!(inbox_badge(&index), 0);
+    assert_eq!(inbox_badge(&index), 1);
     let live = LiveSnapshot::default();
     let tui = build("home", context(&s, &index, &live, Client::Tui)).unwrap();
     let sections: Vec<(&str, Option<u32>)> = tui.sections.iter().map(|section| (section.id.as_str(), section.count)).collect();
@@ -83,10 +82,11 @@ fn a_card_that_is_only_read_is_listed_apart_and_never_counts_on_the_icon() {
     assert!(sections.iter().all(|(id, _)| *id != "waiting"), "{sections:?}");
     let ios = build("home", context(&s, &index, &live, Client::Ios)).unwrap();
     let queue = &ios.sections[0];
-    assert_eq!((queue.count, queue.card_ids.len(), queue.card_waits.as_slice()), (Some(0), 1, ["read".to_owned()].as_slice()));
-    assert_eq!(ios.status.badge, 0);
+    assert_eq!((queue.count, queue.card_ids.len(), queue.card_waits.as_slice()), (Some(1), 1, ["read".to_owned()].as_slice()));
+    assert_eq!(ios.status.badge, 1);
+    assert!(ios.empty.is_none(), "a queue with a card to read is not empty");
 
     present(&mut s, "Review it");
     let index = alondra_domain_model::ReadIndex::build(&s);
-    assert_eq!(inbox_badge(&index), 1, "the result asks for something");
+    assert_eq!(inbox_badge(&index), 2, "the notice and the result");
 }

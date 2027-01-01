@@ -4,11 +4,11 @@
   "view": "machine",
   "key": "machine",
   "client": "mac",
-  "version": "v568d6ce0d79e5765",
+  "version": "vafc279d2422af1fd",
   "cursor": "cursor-1",
   "title": "Machine",
   "status": {
-    "version": "v0fc19f081a9ec39a",
+    "version": "v54f3f380cb8e83ce",
     "summary": "2 questions · 3 to read · 1 task working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

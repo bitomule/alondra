@@ -232,8 +232,8 @@ private struct ApprovedServiceScene: View {
     /// What this Mac adds to the Live Activity, once its queue has loaded.
     private var activityCounts: ReportedCounts? {
         guard let triage = context.store?.triage, let inbox = triage.iconBadge else { return nil }
-        let count = { (id: String) in Int(triage.status?.counts.first { $0.id == id }?.value ?? 0) }
-        return ReportedCounts(counts: ActivityCounts(inbox: inbox, waiting: count("needs_you"), working: count("working")),
+        let working = Int(triage.status?.counts.first { $0.id == "working" }?.value ?? 0)
+        return ReportedCounts(counts: ActivityCounts(inbox: inbox, working: working),
                               live: context.store?.showsCurrentQueue == true)
     }
 

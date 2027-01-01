@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:g-q2",
   "client": "ios",
-  "version": "va88c7528b548fe98",
+  "version": "v16dfbba7fa3eee23",
   "cursor": "cursor-1",
   "title": "Ship it today?",
   "status": {
-    "version": "v3c449e71dad6fd68",
+    "version": "v48a4eb890ed799b7",
     "summary": "3 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 4,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

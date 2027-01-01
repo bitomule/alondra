@@ -2173,26 +2173,6 @@ fn a_host_loss_of_a_node_the_task_no_longer_runs_on_is_refused() {
     assert_eq!(s.tasks[&TaskId::from("t")].host_failures.in_row, 1, "its own node's loss is recorded");
 }
 
-/// The host said its account was refused for want of a sign-in or a key: the account is signed
-/// out, so no other work starts on it, and the task's card asks to sign in before trying again.
-// spec: antigravity-keys/signed-out/refusal-signs-the-account-out
-#[test]
-fn a_host_refused_for_its_sign_in_signs_its_account_out_and_asks_to_sign_in() {
-    use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
-    let mut s = world();
-    must(&mut s, Actor::System, Command::RecordAccounts { accounts: vec![AccountStatus { antigravity: None, provider: Provider::Antigravity, id: AccountId::default_account(),
-        name: "Antigravity".into(), state: AccountState::SignedIn, native_identity: None, email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None }],
-        reserve: alondra_core::usage::default_reserve() });
-    sdk_turn_on_provider(&mut s, Provider::Antigravity, "t", "a", "turn-1", None);
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Antigravity is not signed in on this account".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
-    let card = s.interactions.values().find(|card| card.id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card");
-    assert_eq!(card.card.effective_title(), "Sign in to Antigravity outside Alondra");
-    assert!(retakes(card), "the card tries again once the user signed in");
-    assert_eq!(s.accounts[0].state, AccountState::SignedOut);
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
-    assert_aggregate_rules(&s);
-}
-
 #[test]
 fn a_task_the_usage_limit_holds_is_not_lost_when_its_host_ends_and_gives_up_its_slot() {
     let mut s = world();

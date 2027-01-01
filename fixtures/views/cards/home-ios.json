@@ -4,10 +4,10 @@
   "view": "home",
   "key": "home",
   "client": "ios",
-  "version": "v76fae05e6416164b",
+  "version": "vc6016b9f3660767a",
   "cursor": "cursor-1",
   "status": {
-    "version": "vc639bc370a5a1eed",
+    "version": "v9df27bb1f834d4a6",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -29,7 +29,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",
@@ -82,7 +82,7 @@
     {
       "id": "queue",
       "title": "Waiting for You",
-      "count": 3,
+      "count": 5,
       "collapsed": false,
       "items": [],
       "card_ids": [
@@ -108,11 +108,11 @@
       "view": "card",
       "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
       "client": "ios",
-      "version": "v6a345a046a9165cb",
+      "version": "ve73c4b00533b071e",
       "cursor": "cursor-1",
       "title": "Choose the welcome copy",
       "status": {
-        "version": "vc639bc370a5a1eed",
+        "version": "v9df27bb1f834d4a6",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -134,7 +134,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",
@@ -340,11 +340,11 @@
       "view": "card",
       "key": "card:8fa4034b-249e-4487-a89b-57de38c26372",
       "client": "ios",
-      "version": "vf72524196255d32d",
+      "version": "v5be629c6ff51239c",
       "cursor": "cursor-1",
       "title": "Ship the compact schedule editor with this beta?",
       "status": {
-        "version": "vc639bc370a5a1eed",
+        "version": "v9df27bb1f834d4a6",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -366,7 +366,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",
@@ -542,11 +542,11 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "ios",
-      "version": "v382a6ad39510b9ee",
+      "version": "va30f7ba4bc67a2e8",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
-        "version": "vc639bc370a5a1eed",
+        "version": "v9df27bb1f834d4a6",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -568,7 +568,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",

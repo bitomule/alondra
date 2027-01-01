@@ -88,10 +88,10 @@ pub fn wire(registry: &alondra_engine_ports::Registry) {
     registry.provide::<dyn Screens>(Arc::new(Views));
 }
 
-/// The app icon badge: the cards of the Waiting for You queue that ask the user for something, as
-/// `Status::badge` counts them; a card that is only read never counts.
+/// The app icon badge: every card of the Waiting for You queue, the ones that are only read
+/// included, so the icon, the tab and the Live Activity show one number.
 pub fn inbox_badge(index: &alondra_domain_model::ReadIndex) -> u32 {
-    index.cards().into_iter().filter(|item| home::asks(item)).count() as u32
+    index.activity().inbox
 }
 /// The counts the status header and the phone's Live Activity show, so they never differ: the index's.
 pub fn activity_counts(context: &RenderContext<'_>) -> alondra_domain_model::ActivityCounts {
