@@ -3196,7 +3196,7 @@
         }
       ],
       "status": {
-        "badge": 1,
+        "badge": 2,
         "counts": [
           {
             "id": "inbox",
@@ -3250,7 +3250,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v5089fd3b578aaf7c"
+        "version": "v1baf4185ab201621"
       },
       "title": "You no longer need to answer",
       "version": "v96a5caedc7f26375",
@@ -6099,7 +6099,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -6147,7 +6147,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1c3efb04e15c870f"
+        "version": "vd67e0ea9b36d3c78"
       },
       "title": "Subida la versión 1.2 a TestFlight",
       "version": "v28e0af037d4f0f48",
@@ -6250,7 +6250,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -6298,7 +6298,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1c3efb04e15c870f"
+        "version": "vd67e0ea9b36d3c78"
       },
       "title": "I created the task for your request",
       "version": "v1c97a96edc434103",
@@ -7289,7 +7289,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7343,7 +7343,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Run bazelisk test",
       "version": "v6e963d5fe11e7cfd",
@@ -7500,7 +7500,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7554,7 +7554,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Discard the uncommitted changes of its folder",
       "version": "v2291d5bc127ec99f",

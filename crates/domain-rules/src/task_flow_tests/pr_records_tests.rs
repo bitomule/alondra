@@ -21,7 +21,7 @@ fn the_round_of_a_pull_request_closed_without_merging_ends_and_holds_no_later_de
     assert_aggregate_rules(&s);
 }
 
-// spec: pr-records/round-of-a-closed-pr/round-ends
+// spec: pr-records/round-of-a-closed-pr/the-round-on-an-earlier-commit-of-the-last-open-pull-request-ends-too
 #[test]
 fn the_round_on_an_earlier_commit_of_the_last_open_pull_request_ends_when_it_closes() {
     let mut s = approved();
@@ -29,7 +29,9 @@ fn the_round_on_an_earlier_commit_of_the_last_open_pull_request_ends_when_it_clo
     must(&mut s, node("a"), ready());
     s.pull_requests.get_mut(&closed).unwrap().head = C2.into();
     ends(&mut s, &closed, PrState::Closed);
-    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!(round.state, RoundState::Blocked);
+    assert!(round.findings.as_deref().is_some_and(|findings| findings.contains("owner/repo#8")), "{:?}", round.findings);
 }
 
 // spec: pr-records/round-of-a-closed-pr/validator-hands-back

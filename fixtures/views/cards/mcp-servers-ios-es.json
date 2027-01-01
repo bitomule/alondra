@@ -9,7 +9,7 @@
   "title": "Servidores MCP",
   "summary": "9 servidores · 3 piden iniciar sesión",
   "status": {
-    "version": "vf945d18f6e38b31d",
+    "version": "v13e3de0de30f4d71",
     "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
     "summary_parts": [
       {
@@ -31,7 +31,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

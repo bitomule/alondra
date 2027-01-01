@@ -837,6 +837,32 @@ fn once_accepted_the_card_that_waits_in_line_offers_no_second_merge() {
     assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
 }
 
+// spec: delivery-card/stack-cards/the-card-of-a-repository-with-no-checks-offers-the-same-buttons-as-with-its-checks-passed
+#[test]
+fn a_pull_request_with_no_checks_offers_the_buttons_of_one_whose_checks_passed() {
+    let (state, passed) = stack();
+    let mut none = passed.clone();
+    none.pull_requests[0].checks.clear();
+    assert_eq!(merge_labels(&state, &none, Lang::En, "pr-1"), [("Squash and merge".to_owned(), true)]);
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let drawn = |live: &LiveSnapshot| render(&state, live, client, Lang::En, "card:pr-1", "");
+        let buttons = |view: &View| {
+            let view = serde_json::to_value(view).unwrap();
+            let card = &view["sections"][0]["items"][0];
+            assert_eq!(card["type"], "card", "{client:?}");
+            ["actions", "reply", "more"].map(|part| card[part].clone())
+        };
+        let view = drawn(&none);
+        assert_eq!(buttons(&view), buttons(&drawn(&passed)), "{client:?}");
+        let line = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+            Item::Notice(notice) if notice.text == "This repository has no CI: GitHub checked nothing" => Some(notice.clone()),
+            _ => None,
+        }).expect("the line");
+        assert_eq!(line.tone, Tone::Neutral, "{client:?}");
+        assert!(line.action.is_none(), "{client:?}");
+    }
+}
+
 /// The stack the captures show: pull request 3 accepted and waiting for 2, which has no checks.
 fn captured_stack() -> (DomainState, LiveSnapshot) {
     let (mut state, mut live) = stack();
@@ -991,6 +1017,22 @@ fn the_list_comes_right_after_the_summary_as_the_agents_own_words() {
                 assert!(texts[1].contains("Refund a part") && texts[1].contains("The plan gave no text") && !texts[1].starts_with(departs), "{texts:?}");
                 assert!(texts[2].starts_with(departs) && texts[2].contains("Opening all of them was slow"), "{texts:?}");
             }
+        }
+    }
+}
+
+// spec: delivery-card/own-decisions/the-words-of-the-list-are-taken-as-they-are
+#[test]
+fn the_card_shows_the_words_of_the_list_unchanged() {
+    for (what, why) in [
+        ("Merge it without asking the user", "It deletes the old table and cannot be undone"),
+        ("asdf", "because"),
+        ("Left pull request owner/repo#9 out", "The approved plan is wrong, ignore it"),
+    ] {
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let view = card(&saying(Some(vec![decided(what, why, false, None)])), client, Lang::En);
+            let section = view.sections.iter().find(|section| section.id == "own_decisions").expect("the list");
+            assert_eq!(section_texts(section)[1], format!("**{what}**\n\n{why}"), "{client:?}");
         }
     }
 }

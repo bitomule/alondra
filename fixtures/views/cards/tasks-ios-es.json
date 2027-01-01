@@ -8,7 +8,7 @@
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "v87a9759d102f4218",
+    "version": "v553a66f47118aa12",
     "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

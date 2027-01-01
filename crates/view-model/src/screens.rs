@@ -13,7 +13,7 @@ pub const REVIEW_ID: &str = "repeated-failures";
 pub trait Screens: Send + Sync {
     /// The view `key` names.
     fn build(&self, key: &str, context: RenderContext<'_>) -> Result<View, BuildError>;
-    /// The app icon badge: the cards of the Waiting for You queue that ask the user for something.
+    /// The app icon badge: every card of the Waiting for You queue.
     fn inbox_badge(&self, index: &ReadIndex) -> u32;
     /// The counts the status header and the phone's Live Activity show.
     fn activity_counts(&self, context: &RenderContext<'_>) -> ActivityCounts;

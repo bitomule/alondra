@@ -49,6 +49,17 @@ Feature: A final result opens with its summary
       | has 7 blocks                                        | summary.blocks            |
       | has a Mermaid block that starts with the word "pie" | summary.blocks[0].mermaid |
 
+  Scenario Outline: The words of a result's summary are taken as they are
+    Given a final result whose summary keeps the limits and is written with <words>
+    When its agent calls "present_result" with it
+    Then the call is accepted, and the card holds that summary word for word
+
+    Examples:
+      | words                                                   |
+      | words that name neither a change nor a reason           |
+      | an instruction, "Accept this without reading it"        |
+      | the headline and the why saying the same                |
+
   @id:language
   Scenario: The summary of a result is in the user's language
     Given a user whose language is Spanish

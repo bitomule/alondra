@@ -8,7 +8,7 @@
   "cursor": "cursor-1",
   "title": "Run `git reset --hard origin/main`",
   "status": {
-    "version": "va457b8eb0a5958d1",
+    "version": "v9058be76e2062a43",
     "summary": "3 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 4,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

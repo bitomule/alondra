@@ -49,6 +49,7 @@ fn read(key: &str, repository: &str, head_ref: &str) -> ReadIdentity {
 }
 
 /// The rules that tell, from one answer of GitHub, whether it is the record's pull request.
+// spec: pr-records/pr-branch-advance/the-first-good-read-replaces-the-branch-the-node-registered
 // spec: pr-records/pr-branch-advance/another-branch-is-a-reused-address
 #[test]
 fn the_adapter_decides_which_pull_request_an_answer_is() {

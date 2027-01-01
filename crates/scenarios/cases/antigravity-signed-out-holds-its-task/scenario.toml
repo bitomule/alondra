@@ -1,4 +1,5 @@
 # spec: antigravity-keys/signed-out/no-other-host-while-signed-out
+# spec: antigravity-keys/signed-out/the-card-says-how-to-sign-in
 name = "an antigravity account that is not signed in holds its task on a card that says how to sign in, and starts no other host"
 max_virtual = "30m"
 
@@ -30,3 +31,8 @@ check = "transcripts_played"
 check = "view_shows"
 screen = "home"
 text = "Sign in to Antigravity outside Alondra"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Sign in with the command Accounts shows for it, or set its key, then press Try again."

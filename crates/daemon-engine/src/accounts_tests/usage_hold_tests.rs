@@ -77,3 +77,13 @@ fn a_signed_out_account_whose_week_is_used_up_holds_no_work() {
     record_account_command(&domain, Command::RecordDistribution { policy: Policy::Chain, move_when_exhausted: false });
     assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key(), "Personal comes first in the user's order");
 }
+
+// spec: usage-hold/signed-out-account-keeps-its-work/a-signed-out-account-whose-last-reading-shows-its-session-used-up-holds-no-work
+#[test]
+fn a_signed_out_account_whose_session_is_used_up_holds_no_work() {
+    let f = fixture(); let domain = personal_and_work(&f);
+    left(&domain, &personal(), 0.0); left(&domain, &work_key(), 0.28);
+    sign_in_of_personal(&domain, AccountState::SignedOut);
+    record_account_command(&domain, Command::RecordDistribution { policy: Policy::Chain, move_when_exhausted: false });
+    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key(), "Personal comes first in the user's order");
+}

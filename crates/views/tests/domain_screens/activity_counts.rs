@@ -44,6 +44,26 @@ proptest! {
     }
 }
 
+// spec: phone-push/live-activity-counts/the-mac-counts-every-card-of-waiting-for-you
+#[test]
+fn a_question_of_a_task_one_of_no_task_and_a_card_to_read_are_an_inbox_of_three() {
+    let mut s = three_tasks();
+    let options = vec![QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }];
+    must(&mut s, Actor::System, Command::AnnounceRequestTasks);
+    run(&mut s, &Step::Start(0), 0).expect("the task starts");
+    run(&mut s, &Step::Ask(0), 1).expect("its node asks");
+    must(&mut s, orchestrator(), Command::AskQuestion {
+        attachments: vec![], interaction_id: "no-task".into(), scope: Scope::Orchestrator { request_id: None },
+        recipient: Recipient::User, body: "Which project first?".into(), blocking: true, options: options.clone(),
+        card: CardSpec::question("Choose the project", &options),
+    });
+    let index = ReadIndex::build(&s);
+    let kinds: Vec<&str> = index.cards().iter().map(|card| card.kind.as_str()).collect();
+    assert_eq!((kinds.len(), kinds.iter().filter(|kind| **kind == "information").count()), (3, 1), "{kinds:?}");
+    let (activity, _, badge) = surfaces(&s, &index);
+    assert_eq!((activity.inbox, views::inbox_badge(&index), badge), (3, 3, 3));
+}
+
 #[test]
 fn the_generated_domains_reach_every_count() {
     use Step;
@@ -73,6 +93,7 @@ pub(super) enum Step {
     Cancel(usize),
     NodeEnded(usize),
     Tell,
+    Notice,
     TakeInput,
     TurnEnded,
     Stale,
@@ -91,6 +112,7 @@ pub(super) fn step() -> impl Strategy<Value = Step> {
         any_task.clone().prop_map(Step::Cancel),
         any_task.prop_map(Step::NodeEnded),
         Just(Step::Tell),
+        Just(Step::Notice),
         Just(Step::TakeInput),
         Just(Step::TurnEnded),
         Just(Step::Stale),
@@ -162,6 +184,7 @@ pub(super) fn run(s: &mut DomainState, step: &Step, n: usize) -> Result<CommandO
         Step::Cancel(at) => exec(s, user(), Command::CancelTask { task_id: of(at).0.into(), reason: None }),
         Step::NodeEnded(at) => exec(s, Actor::System, Command::RecordNodeEnd { task_id: of(at).0.into(), end: NodeEnd::Closed, agent_id: Some(of(at).1.into()) }),
         Step::Tell => exec(s, Actor::System, Command::TellNode { task_id: SDK.into(), text: format!("Notice {n}"), from_user: false, answers: None }),
+        Step::Notice => exec(s, Actor::System, Command::AnnounceRequestTasks),
         Step::TakeInput => {
             let lifecycle = s.lifecycle_of(&SDK.into())?;
             let input = lifecycle.pending_inputs().first().map_or_else(|| "input:none".into(), |input| input.as_str().to_owned());

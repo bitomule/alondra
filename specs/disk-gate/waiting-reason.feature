@@ -20,6 +20,15 @@ Feature: The waiting reason names the tasks that hold the disk
     When the user reads "Echo" in Tasks in Spanish
     Then its waiting line reads "1.º de 1 · Disco · 12,0 GB libres de 18,0 GB necesarios · reservado por «Alpha» 4,0 GB, «Beta» 3,0 GB, «Gamma» 2,0 GB y 1 más"
 
+  Scenario Outline: The detail of the task names the three that reserve most
+    When the user opens the detail of "Echo" in <language>
+    Then its state ends with "<line>"
+
+    Examples:
+      | language | line |
+      | English  | 1st of 1 · Disk · 12.0 GB free of 18.0 GB needed · reserved by “Alpha” 4.0 GB, “Beta” 3.0 GB, “Gamma” 2.0 GB and 1 more |
+      | Spanish  | 1.º de 1 · Disco · 12,0 GB libres de 18,0 GB necesarios · reservado por «Alpha» 4,0 GB, «Beta» 3,0 GB, «Gamma» 2,0 GB y 1 más |
+
   @id:orchestrator-gets-every-one
   Scenario: The orchestrator reads every task that holds the disk
     When the orchestrator reads where "Echo" waits

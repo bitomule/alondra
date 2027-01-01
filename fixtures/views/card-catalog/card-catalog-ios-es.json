@@ -3160,7 +3160,7 @@
         }
       ],
       "status": {
-        "badge": 1,
+        "badge": 2,
         "counts": [
           {
             "id": "inbox",
@@ -3214,7 +3214,7 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v20e166b9ddf54eec"
+        "version": "v0f540eae96c07a9f"
       },
       "title": "Ya no hace falta que contestes",
       "version": "vbd436f3e49bc890f",
@@ -6042,7 +6042,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -6090,7 +6090,7 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v30f6c6b272e0f87c"
+        "version": "v3fd356042e08b963"
       },
       "title": "Subida la versión 1.2 a TestFlight",
       "version": "v77bf339740d3fe84",
@@ -6191,7 +6191,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -6239,7 +6239,7 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v30f6c6b272e0f87c"
+        "version": "v3fd356042e08b963"
       },
       "title": "He creado la tarea de tu petición",
       "version": "v6f3d8c8468ebb6ff",
@@ -7226,7 +7226,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7280,7 +7280,7 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Ejecutar bazelisk test",
       "version": "v949b8ace2415c980",
@@ -7433,7 +7433,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7487,7 +7487,7 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Borrar los cambios sin guardar de su carpeta",
       "version": "vba4124fa148bc8a5",

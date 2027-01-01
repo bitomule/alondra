@@ -415,8 +415,7 @@ fn orchestrator_questions_to_the_user_wait_in_home() {
         "2026-09-30T10:00:00Z",
     );
     assert!(view.sections[0].card_ids.contains(&"i-4".to_owned()));
-    let asking = view.sections[0].card_waits.iter().filter(|wait| *wait != "read").count();
-    assert_eq!(view.status.badge, asking as u32, "a card that is only read never counts on the icon");
+    assert_eq!(view.status.badge as usize, view.sections[0].card_ids.len(), "the icon counts every card the queue lists");
     assert_eq!(
         view.status.summary,
         "2 questions · 2 to read · 0 tasks working"
@@ -453,9 +452,9 @@ fn the_header_says_tasks_working_never_nodes() {
 fn icon_badge_counts_what_waits_in_home() {
     let state = fixture();
     let home = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "home", "2026-09-30T10:00:00Z");
-    assert_eq!(inbox_badge(&state), 3, "the orchestrator's question to the user is the user's; the notice is only read");
+    assert_eq!(inbox_badge(&state), 4, "the orchestrator's question to the user is the user's, and the notice counts too");
     assert_eq!(inbox_badge(&state), home.status.badge);
-    assert_eq!(inbox_badge(&state), home.sections[0].card_waits.iter().filter(|wait| *wait != "read").count() as u32);
+    assert_eq!(inbox_badge(&state) as usize, home.sections[0].card_ids.len());
     assert_eq!(inbox_badge(&DomainState::new("empty")), 0);
 }
 #[test]
@@ -1982,12 +1981,12 @@ fn without_a_claude_session_the_banner_and_the_queue_say_so_and_never_that_usage
     assert_eq!(status(&waiting, Lang::En).session_wait.map(|notice| notice.text).as_deref(),
         Some("No provider account is available · check Accounts"));
     assert_eq!(status(&waiting, Lang::Es).usage_exhausted, None, "no quota banner");
-    assert_eq!(task_line(&state, &waiting, Lang::Es), "En espera · Esperando una sesión de proveedor · arranca cuando una cuenta la tenga");
-    assert_eq!(task_line(&state, &waiting, Lang::En), "Waiting · Waiting for a provider session · starts once an account has one");
+    assert_eq!(task_line(&state, &waiting, Lang::Es), "En espera · No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
+    assert_eq!(task_line(&state, &waiting, Lang::En), "Waiting · No provider account is available · check Accounts");
     let mut refused = waiting.clone();
     refused.start_waits.clear();
     refused.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "usage_exhausted".into(), detail: None });
-    assert_eq!(task_line(&state, &refused, Lang::Es), "En espera · Esperando una sesión de proveedor");
+    assert_eq!(task_line(&state, &refused, Lang::Es), "En espera · No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
 }
 
 #[test]
@@ -6513,8 +6512,8 @@ fn an_answer_waits_in_every_inbox_after_its_request_closes() {
     let live = LiveSnapshot::default();
     let ios = render(&state, &live, Client::Ios, Lang::Es, "home", "");
     assert_eq!(ios.sections[0].card_ids, vec!["a7efd99d-answer".to_owned()]);
-    assert_eq!(ios.status.badge, 0, "the answer is only read: it never counts on the icon");
-    assert_eq!(inbox_badge(&state), 0);
+    assert_eq!(ios.status.badge, 1, "the answer counts on the icon, as the queue lists it");
+    assert_eq!(inbox_badge(&state), 1);
     let tui = render(&state, &live, Client::Tui, Lang::En, "home", "");
     let waiting = tui.sections.iter().find(|section| section.id == "to_read").unwrap();
     assert!(matches!(waiting.items.as_slice(), [Item::Card(card)] if card.id == "a7efd99d-answer"));
@@ -7035,7 +7034,7 @@ fn the_waiting_header_counts_exactly_the_cards_the_inbox_lists_and_each_one_open
             assert_eq!(queue.card_waits.len(), queue.card_ids.len(), "{name}: every card says what it waits for");
             let questions = queue.card_waits.iter().filter(|wait| *wait == "question").count();
             assert_eq!(home.status.summary.starts_with(&format!("{questions} ")), questions > 0, "{name}: {}", home.status.summary);
-            assert_eq!(home.status.badge as usize, queue.card_waits.iter().filter(|wait| *wait != "read").count(), "{name}");
+            assert_eq!(home.status.badge as usize, queue.card_ids.len(), "{name}");
             for id in &queue.card_ids {
                 let domain = with_cards(state);
                 let index = alondra_domain_model::ReadIndex::build(&domain);

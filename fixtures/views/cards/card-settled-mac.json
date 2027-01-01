@@ -7,7 +7,7 @@
   "version": "v8e4c4547a43bb499",
   "cursor": "cursor-1",
   "status": {
-    "version": "v9d11dc352e108840",
+    "version": "v0413d30f0f754eb6",
     "summary": "1 question · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -29,7 +29,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 2,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

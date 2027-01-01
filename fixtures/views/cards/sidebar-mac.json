@@ -4,10 +4,10 @@
   "view": "sidebar",
   "key": "sidebar",
   "client": "mac",
-  "version": "v8a7cdf79152c66d6",
+  "version": "v5d35c5565fbed72a",
   "cursor": "cursor-1",
   "status": {
-    "version": "vcce27471134a8c96",
+    "version": "v0be7f2791018cae9",
     "summary": "1 in inbox · 0 working · 0 queued",
     "summary_parts": [
       {
@@ -29,7 +29,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",
@@ -285,7 +285,7 @@
       "cursor": "cursor-1",
       "title": "Choose the welcome copy",
       "status": {
-        "version": "vc639bc370a5a1eed",
+        "version": "v9df27bb1f834d4a6",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -307,7 +307,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",
@@ -520,7 +520,7 @@
       "cursor": "cursor-1",
       "title": "Ship the compact schedule editor with this beta?",
       "status": {
-        "version": "vc639bc370a5a1eed",
+        "version": "v9df27bb1f834d4a6",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -542,7 +542,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",
@@ -725,7 +725,7 @@
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
-        "version": "vc639bc370a5a1eed",
+        "version": "v9df27bb1f834d4a6",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -747,7 +747,7 @@
             "other": "{count} tasks working"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",

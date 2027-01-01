@@ -374,16 +374,16 @@ final class TriageSnapshotTests: XCTestCase {
                     var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
                     sections[0]["card_ids"] = [id]
                     sections[0]["card_waits"] = ["read"]
-                    sections[0]["count"] = 0
+                    sections[0]["count"] = 1
                     object["sections"] = sections
                     var status = try XCTUnwrap(object["status"] as? [String: Any])
-                    status["badge"] = 0
+                    status["badge"] = 1
                     status["summary"] = spanish ? "1 por leer · 0 tareas trabajando" : "1 to read · 0 tasks working"
                     status["summary_parts"] = nil
                     object["status"] = status
                 }
                 let store = try ScreenStores.triage(queue: [id], cards: [document], home: home)
-                XCTAssertEqual(store.withState(\.badge), 0)
+                XCTAssertEqual(store.withState(\.badge), 1)
                 assertScreen([.light, .dark], language: spanish ? .spanish : .english, inWindow: true,
                              testName: "\(#function)_\(name)") { Harness(store: store) }
             }

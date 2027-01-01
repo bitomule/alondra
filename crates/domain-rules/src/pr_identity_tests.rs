@@ -521,6 +521,7 @@ fn confirmed_on(branch: &str) -> PrAddressVerdict {
     PrAddressVerdict::Confirmed { key, locator, current_repository, branch: Some(branch.to_owned()) }
 }
 
+// spec: pr-records/pr-branch-advance/the-first-good-read-replaces-the-branch-the-node-registered
 // spec: pr-records/pr-branch-advance/registered-branch-is-a-hint
 #[test]
 fn a_branch_a_node_registers_is_kept_until_a_read_says_otherwise() {

@@ -24,6 +24,12 @@ Feature: A task whose work is merged ends by itself
       | waiting for the user's answer to its question |
       | queued with no agent                          |
 
+  Scenario: A paused task that had presented its final result ends too
+    Given task "t-a" paused by the user, which presented its final result with pull request "example/repo#7" open
+    When Alondra observes "example/repo#7" merged
+    Then "t-a" is done with the final result it presented
+    And its pause card is withdrawn
+
   @id:waits-for-the-last-pull-request
   Scenario: A task with several pull requests ends only when none is open
     Given task "t-a" paused by the user, with pull requests "example/repo#7" and "example/other#3" open

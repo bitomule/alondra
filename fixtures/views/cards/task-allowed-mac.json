@@ -8,7 +8,7 @@
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "vbfc61854afba7374",
+    "version": "v8f3a70e314174c49",
     "summary": "3 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 4,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

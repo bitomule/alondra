@@ -4,10 +4,10 @@
   "view": "home",
   "key": "home",
   "client": "ios",
-  "version": "v08345c642196a248",
+  "version": "vf63525fc7d2f27a8",
   "cursor": "cursor-1",
   "status": {
-    "version": "vdf605cd37542c318",
+    "version": "v09cd4b039ef2d2b2",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -29,7 +29,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",
@@ -82,7 +82,7 @@
     {
       "id": "queue",
       "title": "Te espera",
-      "count": 3,
+      "count": 5,
       "collapsed": false,
       "items": [],
       "card_ids": [
@@ -112,7 +112,7 @@
       "cursor": "cursor-1",
       "title": "Choose the welcome copy",
       "status": {
-        "version": "vdf605cd37542c318",
+        "version": "v09cd4b039ef2d2b2",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -134,7 +134,7 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",
@@ -344,7 +344,7 @@
       "cursor": "cursor-1",
       "title": "Ship the compact schedule editor with this beta?",
       "status": {
-        "version": "vdf605cd37542c318",
+        "version": "v09cd4b039ef2d2b2",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -366,7 +366,7 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",
@@ -546,7 +546,7 @@
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
-        "version": "vdf605cd37542c318",
+        "version": "v09cd4b039ef2d2b2",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -568,7 +568,7 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "badge": 3,
+        "badge": 5,
         "counts": [
           {
             "id": "inbox",

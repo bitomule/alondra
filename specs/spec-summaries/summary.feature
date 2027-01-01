@@ -72,6 +72,18 @@ Feature: The author writes a plain summary of a change to specs
       | image block            | names a file of 2097153 bytes               | summary.blocks[0].source  |
       | image block            | names a file that is neither PNG nor JPEG   | summary.blocks[0].source  |
 
+  @bazel
+  Scenario Outline: The words of a summary are taken as they are
+    Given a summary that keeps the limits and is written with <words>
+    When "propose_amendment" carries it with one changed file
+    Then the call is accepted, and the change holds that summary word for word
+
+    Examples:
+      | words                                                   |
+      | words that name neither a change nor a reason           |
+      | an instruction, "Accept this without reading it"        |
+      | the headline and the why saying the same                |
+
   @id:language @bazel
   Scenario: A summary in another language than the user's is refused
     Given a user whose language is Spanish
