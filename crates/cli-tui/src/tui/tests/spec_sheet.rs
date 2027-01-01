@@ -602,6 +602,12 @@ fn changing_the_title_renames_the_element() {
                 under_title(&mut app, said);
                 assert_eq!(file_text(&app, PARTIAL), PARTIAL_TEXT);
                 assert_eq!(file_text(&app, RECEIPTS), RECEIPTS_TEXT);
+                for _ in 0..=title.chars().count() + ": Two refunds at once".len() {
+                    app.on_key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL));
+                }
+                release(&mut app);
+                let screen = rendered(&mut app, 160, 45);
+                assert!(sheet(&app).title == "Two refunds at once" && !screen.contains(said), "{screen}");
             }
         }
     }
@@ -814,6 +820,27 @@ fn new_scenario(choice: usize) -> App {
     deliver(&mut app, part(0, 1, project()));
     release(&mut app);
     app
+}
+
+// spec: task-specs-screen/edits-on-the-map/adding-to-a-spec-offers-what-to-describe
+#[test]
+fn adding_to_a_spec_offers_what_to_describe() {
+    let mut add = action("spec_text:t-1@1~add-spec", "Añadir", "a");
+    add["presentation"] = json!("menu");
+    add["options"] = json!([{"id": "scenario", "label": "Un escenario", "style": "plain",
+        "input": {"kind": "text", "placeholder": "Título", "required": true, "multiline": false, "secret": false}}]);
+    let mut app = map_app(Lang::Es, &SPEC, vec![edit(PARTIAL, 2), add]);
+    press(&mut app, KeyCode::Char('a'));
+    let screen = rendered(&mut app, 160, 45);
+    for offered in ["Algo que funciona", "Algo que se rechaza", "Lo mismo con varios datos", "Un límite", "Algo que se mira", "En blanco"] {
+        assert!(screen.contains(offered), "{offered}:\n{screen}");
+    }
+    assert!(!screen.contains("Un escenario") && !screen.contains("Título"), "{screen}");
+    press(&mut app, KeyCode::Char('2'));
+    deliver(&mut app, part(0, 1, project()));
+    release(&mut app);
+    assert_eq!(sheet(&app).title, "");
+    assert!(sent(&app).is_empty() && app.spec.saves.is_empty());
 }
 
 // spec: task-specs-screen/spec-sheet/a-new-scenario-starts-from-what-is-to-be-described

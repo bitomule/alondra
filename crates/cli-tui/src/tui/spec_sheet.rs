@@ -1215,6 +1215,7 @@ impl Sheet {
         self.key = found.key;
         self.col = found.col;
         self.coalescing = None;
+        self.name_error = None;
         Some((found.text, found.title))
     }
 
