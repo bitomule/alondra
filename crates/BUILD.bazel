@@ -56,6 +56,7 @@ WORKSPACE_MEMBERS = [
     "language",
     "spec-help",
     "spec-help-apple",
+    "spec-sheet",
     "process-group",
     "provider-antigravity",
     "provider-claude",
