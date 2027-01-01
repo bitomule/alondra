@@ -844,10 +844,11 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         """
         let markdown = try JSONDecoder().decode(
             Markdown.self, from: JSONSerialization.data(withJSONObject: ["text": text, "truncated": false, "commentable": false]))
+        let onGitHub = try XCTUnwrap(URL(string: "https://github.com/user-attachments/assets/1"))
         assertWindow(size: CGSize(width: 620, height: 600), spanish: true, variants: [.light]) {
             VStack(alignment: .leading, spacing: 8) {
                 MarkdownView(markdown: markdown)
-                ImageFailureBox(label: "después.png", failure: .web(host: "github.com"))
+                WebImagePhase(phase: .failure(URLError(.fileDoesNotExist)), url: onGitHub, label: "después.png")
             }
             .padding()
             .environment(\.storedFiles, files)

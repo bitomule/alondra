@@ -86,12 +86,16 @@ final class DesignSnapshotTests: XCTestCase {
     // spec: node-content/apps/an-image-that-could-not-be-loaded-says-why
     func test_markdownImagesNotLoaded() async throws {
         let gone = FailedImagesSample.gone
-        let files = StoredFiles(fetch: { throw $0.fetch == gone ? URLError(.fileDoesNotExist) : URLError(.timedOut) },
-                                isGone: { ($0 as? URLError)?.code == .fileDoesNotExist })
-        for reference in [gone, FailedImagesSample.unanswered] {
+        let unreadable = FailedImagesSample.unreadable
+        let files = StoredFiles(fetch: { attachment in
+            guard attachment.fetch != unreadable else { return Data("not an image".utf8) }
+            throw attachment.fetch == gone ? URLError(.fileDoesNotExist) : URLError(.timedOut)
+        }, isGone: { ($0 as? URLError)?.code == .fileDoesNotExist })
+        for reference in [gone, FailedImagesSample.unanswered, unreadable] {
             _ = try? await files.fetch(try stored(reference))
         }
-        assertAppSnapshot(of: screen { FailedImagesSample().padding().environment(\.storedFiles, files) }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
+        let sample = try FailedImagesSample()
+        assertAppSnapshot(of: screen { sample.padding().environment(\.storedFiles, files) }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
     }
 
     private func stored(_ reference: String) throws -> Attachment {
@@ -362,6 +366,9 @@ private struct TableImagesSample: View {
 private struct FailedImagesSample: View {
     static let gone = "files/images/\(String(repeating: "d", count: 64)).png"
     static let unanswered = "files/images/\(String(repeating: "e", count: 64)).png"
+    static let unreadable = "files/images/\(String(repeating: "f", count: 64)).png"
+    private let onGitHub: URL
+    private let stored: URL
     private let segments = MarkdownParser.segments(from: """
     ![after.png](/files?path=\(unanswered))
 
@@ -372,11 +379,16 @@ private struct FailedImagesSample: View {
     | ![before.png](/files?path=\(unanswered)) | ![after.png](/files?path=\(gone)) |
     """)
 
+    init() throws {
+        onGitHub = try XCTUnwrap(URL(string: "https://github.com/user-attachments/assets/1"))
+        stored = try XCTUnwrap(URL(string: "/files?path=\(Self.unreadable)"))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(segments) { MarkdownSegmentView(segment: $0) }
-            ImageFailureBox(label: "after.png", failure: .web(host: "github.com"))
-            ImageFailureBox(label: "after.png", failure: .unreadable)
+            WebImagePhase(phase: .failure(URLError(.fileDoesNotExist)), url: onGitHub, label: "after.png")
+            MarkdownImage(url: stored, alt: "after.png")
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

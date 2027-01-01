@@ -68,22 +68,7 @@ public struct MarkdownImage: View {
 
     @ViewBuilder private var image: some View {
         if MarkdownParser.isWeb(url) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    ViewThatFits(in: [.horizontal, .vertical]) {
-                        image
-                        image.resizable().scaledToFit()
-                    }
-                    .describedAsImage(label)
-                case .failure:
-                    ImageFailureBox(label: label, failure: .web(host: url.host() ?? ""))
-                default:
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 60)
-                        .describedAsImage(label)
-                }
-            }
+            AsyncImage(url: url) { WebImagePhase(phase: $0, url: url, label: label) }
         } else if let attachment = StoredImage.attachment(url) {
             if let storedFiles {
                 StoredImageView(attachment: attachment, files: storedFiles, label: label, alignment: alignment)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-public enum ImageFailure: Equatable, Sendable {
+enum ImageFailure: Equatable, Sendable {
     /// A copy Alondra stores that the Mac did not give.
     case stored(CardAttachmentFiles.Failure)
     /// An image its web server did not give.
@@ -10,19 +10,19 @@ public enum ImageFailure: Equatable, Sendable {
 }
 
 /// Stands in the place of an image that could not be loaded, with its name and why.
-public struct ImageFailureBox: View {
+struct ImageFailureBox: View {
     private let label: String
     private let failure: ImageFailure
     private let retry: () -> Void
 
-    public init(label: String, failure: ImageFailure, retry: @escaping () -> Void = {}) {
+    init(label: String, failure: ImageFailure, retry: @escaping () -> Void = {}) {
         self.label = label
         self.failure = failure
         self.retry = retry
     }
 
     // implements: node-content/apps/an-image-that-could-not-be-loaded-says-why
-    public var body: some View {
+    var body: some View {
         if failure == .stored(.unreachable) {
             Button(action: retry) { box }
                 .buttonStyle(.plain)
