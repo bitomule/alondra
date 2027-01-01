@@ -1,0 +1,2 @@
+//crates/engine-sdk:engine_sdk_engine_test fc32f7da2ba5162c477a2168
+//crates/provider-claude:sdk_worker_test 7d070acd77b1a5884c9b4096

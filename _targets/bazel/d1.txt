@@ -1,0 +1,2 @@
+//crates/provider-claude:owner_facade_test 4256cb44c3e8eb5625a16cb4
+//deploy/apple:version_guard_test 84518ade3e6070a452e7d438
