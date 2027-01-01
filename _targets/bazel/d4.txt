@@ -1,2 +1,0 @@
-//tools:build_files_by_folder_test e6b7ac31483952de95354c0d
-//tools:connection_measurements_test 700b322a9840943051cb250c

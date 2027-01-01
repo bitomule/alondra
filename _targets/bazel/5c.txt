@@ -1,4 +1,0 @@
-//crates/alondra:cli_api_test a4265b4e2ce43de0b4bb85e6
-//crates/provider-claude:provider_claude_test 7feb42ec18ca89da01014237
-//crates/provider-codex:provider_codex_layer_test 0a743957e4e92bed3c6fb044
-//tools:state_inventory_test 00e02d1a2d804d68391b4d14
