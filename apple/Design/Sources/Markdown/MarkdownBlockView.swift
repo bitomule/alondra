@@ -148,7 +148,7 @@ public struct TableBlock<Cell: View, Below: View, Card: View>: View {
     }
 
     private var grid: some View {
-        Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+        Grid(alignment: rows.gridAlignment, horizontalSpacing: 0, verticalSpacing: 0) {
             ForEach(rows) { block in
                 if let row = block.tableRow {
                     GridRow {
@@ -200,7 +200,7 @@ public struct TableCell: View {
     }
 
     public var body: some View {
-        Text(text)
+        TableCellContent(text, alignment: alignment)
             .font(isHeader ? .subheadline.weight(.semibold) : .subheadline)
             .multilineTextAlignment(textAlignment)
             .frame(maxWidth: Self.widestText, alignment: Alignment(horizontal: horizontalAlignment, vertical: .top))

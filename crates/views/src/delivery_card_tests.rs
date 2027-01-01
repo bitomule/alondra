@@ -1060,16 +1060,41 @@ fn the_list_never_changes_what_the_user_can_do() {
     assert_eq!(actions(&saying(Some(ten))), actions(&saying(None)));
 }
 
-// spec: delivery-card/own-decisions/each-pull-request-its-own
-#[test]
-fn the_card_of_a_pull_request_shows_only_what_was_said_of_it() {
-    let mut state = saying(Some(vec![decided("A", "Why", false, Some("pr-1")), decided("B", "Why", false, Some("pr-9"))]));
+/// The delivery carries `pr-9`, number 9, besides `pr-1`: each has a card of its own.
+fn with_a_second_pull_request(mut state: DomainState) -> DomainState {
     let mut second = state.pull_requests[&"pr-1".into()].clone();
     (second.id, second.number) = ("pr-9".into(), 9);
     let head = second.head.clone();
     state.pull_requests.insert("pr-9".into(), second);
     let InteractionPayload::Delivery { targets, .. } = &mut state.interactions.get_mut(&"i-3".into()).unwrap().payload else { unreachable!() };
     targets.push(alondra_domain_model::DeliveryTarget::PullRequest { pr_id: "pr-9".into(), head });
+    state
+}
+
+#[test]
+fn the_card_of_a_pull_request_without_a_title_is_named_by_its_delivery() {
+    let state = with_a_second_pull_request(saying(None));
+    let title = |read: Option<&str>| {
+        let mut live = LiveSnapshot::default();
+        live.pull_requests.push(alondra_view_model::LivePullRequest { id: "pr-9".into(), title: read.map(Into::into), ..Default::default() });
+        let view = render(&state, &live, Client::Ios, Lang::En, "card:pr-9", "");
+        let card = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Card(card) => Some(card.clone()), _ => None }).expect("a card");
+        assert!(card.need.is_some_and(|need| !need.trim().is_empty()), "{read:?}");
+        card.title
+    };
+    assert_eq!(title(Some("Keep the buttons clear")), "Keep the buttons clear");
+    let repository = &state.pull_requests[&"pr-9".into()].repository;
+    let name = format!(" · {}#9", repository.rsplit('/').next().unwrap());
+    for unread in [None, Some(""), Some("  ")] {
+        let title = title(unread);
+        assert!(title.strip_suffix(&name).is_some_and(|delivery| !delivery.trim().is_empty()), "{unread:?}: {title}");
+    }
+}
+
+// spec: delivery-card/own-decisions/each-pull-request-its-own
+#[test]
+fn the_card_of_a_pull_request_shows_only_what_was_said_of_it() {
+    let state = with_a_second_pull_request(saying(Some(vec![decided("A", "Why", false, Some("pr-1")), decided("B", "Why", false, Some("pr-9"))])));
     for (pr, own, other) in [("pr-1", "**A**", "**B**"), ("pr-9", "**B**", "**A**")] {
         let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, &format!("card:{pr}"), "");
         let section = view.sections.iter().find(|section| section.id == "own_decisions").expect("a list");

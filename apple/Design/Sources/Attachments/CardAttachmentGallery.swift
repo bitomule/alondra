@@ -66,10 +66,21 @@ struct AttachmentFailureNote: View {
     var body: some View {
         switch failure {
         case .unreachable:
-            Button(action: retry) {
-                Label("Couldn’t download it from your Mac · Retry", systemImage: "arrow.clockwise")
-            }
-            .buttonStyle(.plain)
+            Button(action: retry) { AttachmentFailureText(failure: failure) }
+                .buttonStyle(.plain)
+        case .gone:
+            AttachmentFailureText(failure: failure)
+        }
+    }
+}
+
+struct AttachmentFailureText: View {
+    let failure: CardAttachmentFiles.Failure
+
+    var body: some View {
+        switch failure {
+        case .unreachable:
+            Label("Couldn’t download it from your Mac · Retry", systemImage: "arrow.clockwise")
         case .gone:
             Label("This file is no longer on your Mac as the card names it", systemImage: "exclamationmark.triangle")
         }
