@@ -4,8 +4,9 @@ Feature: A pull request is checked against its specs
   The check GitHub requires before a pull request merges into main is one job named "CI". It
   compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration,
   from the tree of the pull request itself. It then runs every test Linux can run with
-  "bazelisk test --config=ci --build_tests_only //...": a pattern, so Bazel skips each test that
-  declares it needs an Apple platform and names it as skipped. Last it runs "alondra-spec validate",
+  "bazelisk test --config=ci --build_tests_only //...": a pattern, so Bazel skips each target whose
+  BUILD file declares with "target_compatible_with" that it needs macOS or another Apple platform,
+  and every test that depends on one, and names those tests as skipped. Last it runs "alondra-spec validate",
   which runs no test and writes nothing: it ends with 0 only when every run and judgment the specs
   list is valid for that tree and every file the pull request changes is covered by a spec. With
   Probata 0.14 that includes a green run of every test at the content of the tree, Apple tests
