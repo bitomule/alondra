@@ -313,8 +313,8 @@ const SUITES_FIRST: &str = "Before ready_for_validation, call spec_run without a
     and a suite that fails writes no entry.";
 
 /// The same when Probata reads the specs: its results live outside every branch.
-const TESTS_FIRST: &str = "Before ready_for_validation, call spec_run without a component on the final commit you hand over: it runs every test without a pass and shares the results, \
-    so there is nothing to commit. ready_for_validation is refused while a test holds no pass on that commit.";
+const TESTS_FIRST: &str = "Before ready_for_validation, call spec_run without a component on the final commit you hand over: it runs every test of the project together \
+    when no green run of that content is recorded, and shares the result, so there is nothing to commit. ready_for_validation is refused while that run is not green on that commit.";
 
 /// Whether Probata reads the specs of `task`, as its approved specs or its validation say.
 fn by_probata(task: &Task) -> bool {

@@ -451,8 +451,9 @@ fn ready_with_probata(commit: &str, found: &ProbataReading) -> Result<(), Domain
     let left = found.not_passed();
     if !left.is_empty() {
         return Err(DomainError::new("suites_not_passed", format!(
-            "No round of validation opened: these tests hold no pass at their current fingerprint on {commit}. Call spec_run on this commit and then ready_for_validation again: \
-             spec_run shares the results, so there is nothing to commit. A test that fails has no pass, and a file it rests on that changed after its run leaves it stale.\n{}",
+            "No round of validation opened: these runs or tests are not green on {commit}. Call spec_run without a component on this commit and then ready_for_validation again: \
+             spec_run shares the results, so there is nothing to commit. `complete` is one run of every test of the project at the content of the commit: \
+             a single test that fails keeps it red, and every rule with a test waits for it.\n{}",
             left.iter().map(|check| format!("- {check}")).collect::<Vec<_>>().join("\n"))));
     }
     Ok(())
@@ -699,14 +700,13 @@ fn shown_by_probata(found: &ProbataReading, files: &dyn Files, images: &dyn Kept
         let checks: Vec<_> = found.checks.iter().filter(|check| check.rule == rule.id && check.kind != ProbataKind::Manual).collect();
         let method = |subject: &str| subject.strip_prefix(&rule.id).map(|rest| rest.trim().trim_matches(['[', ']']).to_owned()).unwrap_or_default();
         let states = checks.iter().map(|check| (match check.kind {
-            ProbataKind::Composition => "composition".to_owned(),
             ProbataKind::Judgment => format!("judged:{}", method(&check.subject)),
             _ => format!("check:{}", method(&check.subject)),
         }, match (check.state, check.kind) {
             (ProbataState::Valid, _) => "valid",
             (ProbataState::Unmet, _) => "unmet",
             (ProbataState::Pending, ProbataKind::Untested) => "uncovered",
-            (ProbataState::Pending, _) => "missing",
+            (ProbataState::Pending | ProbataState::Waiting, _) => "missing",
         }.to_owned())).collect();
         let judgments: Vec<_> = checks.iter().filter(|check| check.kind == ProbataKind::Judgment).collect();
         let verdicts = checks.iter().filter_map(|check| {

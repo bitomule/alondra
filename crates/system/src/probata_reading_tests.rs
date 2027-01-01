@@ -18,13 +18,14 @@ mod task_specs_screen_tests;
 mod validation_verdicts_tests;
 
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['Cargo.lock']\n";
-const METHODS: &str = "[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n";
+const METHODS: &str = "[runner.unit]\npath = \"tools/runner.sh\"\nselectors = [\"state/\"]\n";
 const BILLING: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
 const REFUND_TWICE: &str = "\n  @unit\n  Scenario: Refund twice\n    When the rest is refunded\n    Then nothing is left\n";
 const TEST_MARK: &str = concat!("// ", "spec: billing/refund-what-is-left\nfn refunds() {}\n");
 const CODE_MARK: &str = concat!("// ", "implements: billing\nfn refund() {}\n");
 const CHECK: &str = "billing/refund-what-is-left [unit]";
-const COMPONENT: &str = "billing";
+/// The run of every test of the project, which proves each rule with a test.
+const COMPLETE: &str = "complete";
 const LEDGER: &str = "refs/probata/ledger";
 /// The worktree, commit and base a reading in a process of its own reads, set only by the test
 /// that starts that process.
@@ -118,23 +119,23 @@ fn found(reading: &ProbataReading) -> ProbataCheck {
     reading.checks.iter().find(|check| check.subject == CHECK).cloned().unwrap_or_else(|| panic!("{reading:?}"))
 }
 
-/// The state of the component of the fixture in the clone at `root`.
-fn state_at(root: &Path) -> String {
+/// The content the complete run rests on in the clone at `root`.
+fn content_at(root: &Path) -> String {
     let workspace = probata::read(&Source::Folder, &[root.join("specs")], root).unwrap();
-    workspace.checks(root).unwrap().into_iter().find(|check| named(check) == CHECK).unwrap().fingerprint.unwrap()
+    workspace.checks(root).unwrap().into_iter().find(|check| check.kind == "run" && check.subject == COMPLETE).unwrap().fingerprint.unwrap()
 }
 
 /// Records in the clone at `root` that the tests of the fixture pass as they are there.
 pub(crate) fn record(root: &Path) {
     let store = ledger::store::open(root).unwrap();
-    ledger::lines::add(&store, COMPONENT, &state_at(root), None).unwrap();
+    ledger::runs::add(&store, None, &content_at(root)).unwrap();
     store.save().unwrap();
 }
 
 /// Records in the clone at `root` that a test of the fixture fails as it is there.
 fn record_failure(root: &Path) {
     let store = ledger::store::open(root).unwrap();
-    ledger::lines::remove(&store, COMPONENT, &state_at(root)).unwrap();
+    ledger::runs::remove(&store, None, &content_at(root)).unwrap();
     store.save().unwrap();
 }
 
@@ -160,8 +161,10 @@ fn the_service_reads_a_check_at_the_fingerprint_the_command_records() {
 
     assert_eq!(check.state, ProbataState::Valid);
     assert_eq!(check.kind, ProbataKind::Test);
-    let line = git(&project.root, &["show", &format!("{LEDGER}:{}", ledger::lines::key(COMPONENT))]);
-    assert_eq!(line, format!("{COMPONENT} {}", check.fingerprint.unwrap()));
+    let listed = git(&project.root, &["ls-tree", "-r", "--name-only", LEDGER]);
+    let runs = listed.lines().find(|path| path.starts_with("_runs/")).unwrap_or_else(|| panic!("{listed}"));
+    let line = git(&project.root, &["show", &format!("{LEDGER}:{runs}")]);
+    assert_eq!(line, check.fingerprint.unwrap(), "one line for the run, at the content the test is read at");
 }
 
 // spec: spec-reading/probata-commits/only-the-commit-of-the-worktree
@@ -259,7 +262,7 @@ fn a_failure_recorded_in_another_clone_takes_away_the_pass_of_this_one() {
     git(&other, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
     ledger::store::close(&other);
 
-    assert_eq!(project.check().state, ProbataState::Pending);
+    assert_eq!(project.check().state, ProbataState::Waiting);
 }
 
 #[test]
@@ -308,7 +311,7 @@ fn reading_starts_no_runner_and_moves_no_reference() {
     let before = (references(project.root.as_path()), references(origin.as_path()));
     assert_ne!(git(&project.root, &["rev-parse", LEDGER]), git(&origin, &["rev-parse", LEDGER]), "the two ledgers differ");
 
-    assert_eq!(project.check().state, ProbataState::Pending);
+    assert_eq!(project.check().state, ProbataState::Waiting);
 
     assert!(!tree(&project.dir).keys().any(|path| path.ends_with("ran.txt")));
     assert_eq!((references(project.root.as_path()), references(origin.as_path())), before);
@@ -318,7 +321,7 @@ fn reading_starts_no_runner_and_moves_no_reference() {
 #[test]
 fn a_result_recorded_after_a_reading_is_seen_by_the_next_one() {
     let project = Project::new();
-    assert_eq!(project.check().state, ProbataState::Pending);
+    assert_eq!(project.check().state, ProbataState::Waiting);
     project.run();
     assert_eq!(project.check().state, ProbataState::Valid);
 }
@@ -368,7 +371,7 @@ fn a_proposal_is_read_over_the_commit_and_nothing_is_written() {
 
 const OLD_DECISION: &str = "+++\ntitle = \"Refund everything\"\ncomponent = \"billing\"\n+++\n\n## Context\n\nOrders are small.\n\n## Decision\n\nA refund gives everything back.\n\n## Consequences\n\nNo partial refunds.\n\n## Confirmation\n\nA test.\n";
 
-const JUDGED: &str = "[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n\n[judge.capture]\nby = \"person\"\n";
+const JUDGED: &str = "[runner.unit]\npath = \"tools/runner.sh\"\nselectors = [\"state/\"]\n\n[judge.capture]\nby = \"person\"\n";
 const PARTS: &str = "@spec:billing.parts\nFeature: Refunds in parts\n\n  @unit @agent @id:part\n  Scenario: Part of an order\n    Criteria: it is polite\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @capture @id:sheet\n  Scenario: The refund sheet\n    Criteria: the total shows\n    Evidence: shots/sheet.png\n    When 10 EUR are refunded\n    Then the sheet shows 10 EUR\n";
 
 #[test]
@@ -380,7 +383,7 @@ fn an_updated_branch_gives_back_the_checks_the_base_reopened() {
     assert_eq!(expired(), Default::default());
     write(&project.root, "src/refund.rs", &format!("{CODE_MARK}fn rates() {{}}\n"));
     commit(&project.root, "What the base changed");
-    assert_eq!(expired().tests, [CHECK]);
+    assert_eq!(expired().tests, [COMPLETE]);
 }
 
 fn computed_for(root: &Path) -> usize {
@@ -401,7 +404,7 @@ fn the_same_commit_base_and_ledger_are_read_once() {
 #[test]
 fn a_result_recorded_between_two_readings_makes_the_second_read_again() {
     let project = Project::new();
-    assert_eq!(project.check().state, ProbataState::Pending);
+    assert_eq!(project.check().state, ProbataState::Waiting);
 
     project.run();
 

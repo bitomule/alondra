@@ -87,7 +87,7 @@ impl BranchRefresher for GitBranchRefresher {
             if !read.problems.is_empty() {
                 return Err(read.problems_text());
             }
-            let (tests, judgments): (Vec<_>, Vec<_>) = read.checks.iter().filter(|check| check.owed()).partition(|check| check.kind == ProbataKind::Test);
+            let (tests, judgments): (Vec<_>, Vec<_>) = read.checks.iter().filter(|check| check.owed()).partition(|check| matches!(check.kind, ProbataKind::Run | ProbataKind::Test));
             let subjects = |checks: Vec<&ProbataCheck>| checks.into_iter().map(|check| check.subject.clone()).collect();
             return Ok(Owed { tests: subjects(tests), judgments: subjects(judgments), unshared: read.shared_ledger().unshared });
         }

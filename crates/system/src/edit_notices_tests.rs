@@ -264,7 +264,7 @@ fn a_part_that_fits_is_listed_whole() {
     let tests = [concat!("// ", "spec: refunds/rules/limit\n"), concat!("// ", "spec: refunds/rules/twice\n")].concat();
     write(&project.root, "tests/refunds_test.rs", &tests);
     let notice = project.edit("src/refunds.rs").unwrap();
-    for held in ["src/refunds.rs", "\"refunds\": 3 rules", "A refund never exceeds what is left", "A second refund takes the rest", "A refund says its reason", "Refund what is left", "re-opens 3 checks: 2 unit, 1 agent", "spec_rules with the file or a rule"] {
+    for held in ["src/refunds.rs", "\"refunds\": 3 rules", "A refund never exceeds what is left", "A second refund takes the rest", "A refund says its reason", "Refund what is left", "re-opens 2 checks: 1 unit, 1 agent", "spec_rules with the file or a rule"] {
         assert!(notice.contains(held), "{held} is missing from {notice}");
     }
 }

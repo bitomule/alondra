@@ -19,7 +19,7 @@
     "CI": {
       "name": "CI",
       "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 60,
+      "timeout-minutes": 150,
       "environment": {
         "name": "pull-request",
         "deployment": false
@@ -50,6 +50,13 @@
             "COMMIT_SHA": "${{ github.event.pull_request.head.sha || github.sha }}"
           },
           "run": "python3 tools/ci/check_build.py //crates/alondra:alondra-spec"
+        },
+        {
+          "name": "Run every test of this tree once when the ledger holds no green run of it, and share nothing",
+          "env": {
+            "PROBATA_NO_SHARE": "1"
+          },
+          "run": ".bazel-links/bazel-bin/crates/alondra/alondra-spec run"
         },
         {
           "name": "Require every suite and judgment validated for this tree and a spec for every changed file",

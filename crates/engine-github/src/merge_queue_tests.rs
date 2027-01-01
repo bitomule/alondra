@@ -1128,7 +1128,8 @@ async fn what_it_and_main_change_is_read_although_the_folder_of_its_task_is_gone
     }
 }
 
-const COMPOSITION: &str = "orders/checkout";
+/// A judgment that reads a file each side changed.
+const ACROSS: &str = "orders/checkout/paid-and-sent [agent]";
 
 // spec: merge-queue/queue/an-accepted-pull-request-that-does-not-clash-with-main-is-brought-up-to-date-when-merging-it-would-leave-something-to-validate
 #[tokio::test]
@@ -1136,10 +1137,10 @@ async fn a_pull_request_whose_merge_would_leave_something_to_validate_is_brought
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
     world.main_changes(&[SHIPPING]);
-    world.merging_leaves(HEAD, Some(&[COMPOSITION]));
+    world.merging_leaves(HEAD, Some(&[ACROSS]));
     world.accept_first();
     world.update_to("t", UPDATED);
-    world.git.owes("t", UPDATED, owes_judgment(COMPOSITION));
+    world.git.owes("t", UPDATED, owes_judgment(ACROSS));
 
     rounds(&world, &mut now(), ROUNDS).await;
 
@@ -1148,7 +1149,7 @@ async fn a_pull_request_whose_merge_would_leave_something_to_validate_is_brought
     assert_eq!(publications.iter().map(|(request, refresh)| (request.head.as_str(), refresh.new_head.as_str())).collect::<Vec<_>>(), [(HEAD, UPDATED)]);
     assert!(world.merged().is_empty(), "{:?}", world.merged());
     let told = feedback(&world.domain);
-    assert!(told.len() == 1 && told[0].contains(COMPOSITION) && told[0].contains(UPDATED), "{told:?}");
+    assert!(told.len() == 1 && told[0].contains(ACROSS) && told[0].contains(UPDATED), "{told:?}");
     assert!(world.suites.requests().is_empty(), "no test ran");
 }
 
@@ -1167,16 +1168,16 @@ async fn a_head_alondra_updated_is_not_merged_when_what_main_gained_since_leaves
     until(&world, &mut merger, |world| world.suites.requests().len() == 1).await;
 
     world.main_changes(&[SHIPPING]);
-    world.merging_leaves(UPDATED, Some(&[COMPOSITION]));
+    world.merging_leaves(UPDATED, Some(&[ACROSS]));
     world.update_to("t", OTHER);
-    world.git.owes("t", OTHER, owes_judgment(COMPOSITION));
+    world.git.owes("t", OTHER, owes_judgment(ACROSS));
     gate.open();
     until(&world, &mut merger, |world| !world.merged().is_empty() || !feedback(&world.domain).is_empty()).await;
 
     assert!(world.merged().is_empty(), "{:?}", world.merged());
     assert_eq!(world.git.publications().last().map(|(_, refresh)| refresh.new_head.clone()).as_deref(), Some(OTHER));
     let told = feedback(&world.domain);
-    assert!(told.len() == 1 && told[0].contains(COMPOSITION) && told[0].contains(OTHER), "{told:?}");
+    assert!(told.len() == 1 && told[0].contains(ACROSS) && told[0].contains(OTHER), "{told:?}");
 }
 
 // spec: merge-queue/queue/what-a-merge-would-leave-to-validate-is-read-once-while-neither-side-moves
@@ -1322,7 +1323,7 @@ fn the_line_names_what_the_merge_would_leave_to_validate() {
     let many: Vec<String> = (0..12).map(|number| format!("orders/rule-{number}")).collect();
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
     for (left, why) in [
-        (&[COMPOSITION][..], "merging it into main would leave orders/checkout to validate".to_owned()),
+        (&[ACROSS][..], "merging it into main would leave orders/checkout/paid-and-sent [agent] to validate".to_owned()),
         (&many[..], format!("merging it into main would leave {} and 2 more to validate", many[..10].join(", "))),
     ] {
         alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
@@ -1818,7 +1819,7 @@ async fn a_failed_test_goes_back_at_once_although_another_was_left_without_a_res
 // spec: merge-queue/expired-suites/expired-judgment-goes-back
 #[tokio::test]
 async fn what_someone_has_to_judge_goes_back_to_the_node_after_the_tests_ran() {
-    for named in ["billing/refund-in-part [agent]", "billing/refund-screen [capture]", "billing/refunds"] {
+    for named in ["billing/refund-in-part [agent]", "billing/refund-screen [capture]"] {
         let (world, told) = back_to_the_node(passed(), owes_judgment(named)).await;
         assert_eq!(world.suites.requests().len(), 1, "the test ran before the judgment went back");
         assert!(told.contains(named) && told.contains(UPDATED) && told.contains("there is nothing to commit") && !told.contains(UNIT), "{told}");

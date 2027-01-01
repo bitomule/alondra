@@ -35,12 +35,12 @@ Feature: An exempt file says nothing
 
     Examples:
       | writer                                                               |
-      | "alondra spec run billing" runs                                      |
+      | "alondra spec run" runs                                              |
       | record_validation writes a judgment of "billing/refund-what-is-left" |
 
   @id:exempt-file-without-marks
   Scenario: An exempt file that carries no mark is left as it was
     Given the component "billing" exempts "docs/billing.md", which carries no mark
     When "alondra spec validate --json" runs there
-    Then it ends with 1 and lists the check of "billing/refund-what-is-left" as "missing"
+    Then it ends with 1 and lists the run "complete" as "missing"
     And its report holds no problem "exempt_mark"

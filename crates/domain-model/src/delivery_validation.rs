@@ -368,7 +368,7 @@ pub enum DeliveryCheck {
     /// (`owner/repo#N`): of the task's own repository, or of another one whose commit turns specs on.
     /// With `shared_ledger` they are tests Probata lists there.
     SuitesNotPassed { pr: String, suites: Vec<String>, shared_ledger: bool },
-    /// Judgments and compositions Probata lists as not validated on the commit of a delivered pull
+    /// Judgments Probata lists as not validated on the commit of a delivered pull
     /// request of another repository, named `pr` (`owner/repo#N`).
     JudgmentsNotRecorded { pr: String, items: Vec<String> },
     /// What the spec engine lists as not validated on a delivered commit, or cannot read.
@@ -441,7 +441,7 @@ impl DeliveryCheck {
             Self::RoundOwed(items) => ("validation_pending", format!(
                 "These validations of the round are not recorded yet: {}. Run each and record the results of each spec or suite together in one call of record_validation with `results` before delivering", listed(items))),
             Self::SuitesNotPassed { pr, suites, shared_ledger: true } => ("suites_not_passed", format!(
-                "Nothing was presented: these tests hold no pass at their current fingerprint on the commit of pull request {pr}: {}. Call spec_run on that commit, \
+                "Nothing was presented: these runs or tests are not green on the commit of pull request {pr}: {}. Call spec_run without a component on that commit, \
                  with `worktree` when it is not your task's own, and present the result again: spec_run shares the results, so there is nothing to commit.", listed(suites))),
             Self::SuitesNotPassed { pr, suites, .. } => ("suites_not_passed", format!(
                 "Nothing was presented: these suites hold no pass at their current fingerprint on the commit of pull request {pr}: {}. Call spec_run on that commit, \
