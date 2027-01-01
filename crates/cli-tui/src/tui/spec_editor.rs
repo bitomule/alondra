@@ -334,12 +334,11 @@ impl Editor {
     /// The component and the spec the sheet belongs to.
     pub(super) fn breadcrumbs(&self) -> String {
         let Some(sheet) = self.sheet.as_deref() else { return String::new() };
-        let text = self.file().map(SpecFile::text).unwrap_or_default();
+        let text = sheet.element().map(alondra_spec_sheet::feature::Element::render).unwrap_or_default();
         let line = sheet.title_line_in(&text);
         let mut parts = vec![sheet.component.clone()];
         if sheet.element().is_some() {
-            parts.extend(alondra_spec_sheet::feature::outline(&text).into_iter()
-                .filter(|(at, kind, _)| *at < line && *kind == alondra_spec_sheet::feature::Kind::Spec).map(|(.., title)| title));
+            parts.extend(alondra_spec_sheet::feature::above(&text, line).into_iter().map(|(_, title)| title));
         }
         parts.retain(|part| !part.is_empty());
         parts.join(" › ")
@@ -366,7 +365,7 @@ impl Editor {
         let mut wanted = wanted;
         if wanted.start.is_some() {
             let original = text.clone();
-            let (appended, line) = alondra_spec_sheet::feature::append_scenario(&text, "");
+            let (appended, line) = alondra_spec_sheet::feature::append_scenario(&text, wanted.line, "");
             wanted.line = line;
             text = appended;
             return self.open_new_sheet(&path, &original, &text, wanted);
@@ -408,16 +407,14 @@ impl Editor {
 
     /// The tags of the features above the element, which it is proven by too.
     fn inherited(&self, sheet: &Sheet) -> Vec<String> {
-        let Some(file) = self.file() else { return vec![] };
         let Some(element) = sheet.element() else { return vec![] };
         if element.kind == alondra_spec_sheet::feature::Kind::Spec {
             return vec![];
         }
-        let text = file.text();
+        let text = element.render();
         let line = sheet.title_line_in(&text);
-        alondra_spec_sheet::feature::outline(&text).into_iter()
-            .filter(|(at, kind, _)| *at < line && *kind == alondra_spec_sheet::feature::Kind::Spec)
-            .filter_map(|(at, ..)| alondra_spec_sheet::feature::Element::open(&text, at))
+        alondra_spec_sheet::feature::above(&text, line).into_iter()
+            .filter_map(|(at, _)| alondra_spec_sheet::feature::Element::open(&text, at))
             .flat_map(|element| element.tags().into_iter().map(|tag| tag.trim_start_matches('@').to_owned()))
             .collect()
     }
@@ -444,6 +441,37 @@ impl Editor {
         file.buffer = buffer_of(&text);
         file.changed = text != file.loaded;
         self.generation += 1;
+    }
+
+    /// Puts back the files and the sheet as a step of the history holds them.
+    fn restore(&mut self, found: spec_sheet::Restored) {
+        for (path, text) in std::iter::once((found.path.clone(), Some(found.text.clone()))).chain(found.others) {
+            let at = self.position(&path);
+            match (at, text) {
+                (Some(at), Some(text)) => {
+                    let file = &mut self.files[at];
+                    file.removed = false;
+                    file.changed = text != file.loaded;
+                    file.buffer = buffer_of(&text);
+                }
+                (Some(at), None) => {
+                    let file = &mut self.files[at];
+                    file.removed = true;
+                    file.changed = !file.loaded.is_empty();
+                    file.buffer = buffer_of("");
+                }
+                (None, _) => {}
+            }
+        }
+        self.current = self.position(&found.path);
+        self.generation += 1;
+        let Some(sheet) = self.sheet.as_mut() else { return };
+        sheet.path = found.path;
+        let line = sheet.title_line_in(&found.text);
+        let cursor = (sheet.key, sheet.col);
+        sheet.reread(&found.text, line);
+        sheet.title = found.title;
+        (sheet.key, sheet.col) = cursor;
     }
 
     fn go_to_issue(&mut self, line: u32) {
@@ -870,20 +898,9 @@ impl App {
                 KeyCode::Char('z' | 'y') if control => {
                     let Some(editor) = self.spec.editor.as_mut() else { return Flow::Go };
                     let Some(sheet) = editor.sheet.as_mut() else { return Flow::Go };
-                    if let Some((text, title)) = sheet.back(key.code == KeyCode::Char('y')) {
-                        let path = sheet.path.clone();
-                        if let Some(at) = editor.position(&path) {
-                            editor.files[at].buffer = buffer_of(&text);
-                            editor.files[at].changed = text != editor.files[at].loaded;
-                            editor.generation += 1;
-                            let line = editor.sheet.as_ref().map_or(1, |sheet| sheet.title_line_in(&text));
-                            if let Some(sheet) = editor.sheet.as_mut() {
-                                let key = (sheet.key, sheet.col);
-                                sheet.reread(&text, line);
-                                sheet.title = title;
-                                (sheet.key, sheet.col) = key;
-                            }
-                        }
+                    let state = |path: &str| editor.files.iter().find(|file| file.path == path && !file.removed).map(SpecFile::text);
+                    if let Some(found) = sheet.back(key.code == KeyCode::Char('y'), &state) {
+                        editor.restore(found);
                         self.check_specs();
                     }
                     return Flow::Go;
@@ -944,7 +961,10 @@ impl App {
         let Some(sheet) = editor.sheet.as_mut() else { return };
         match done {
             Ok(done) => {
-                sheet.remember_rename();
+                let others = done.changes.keys().filter(|path| **path != sheet.path)
+                    .map(|path| (path.clone(), editor.files.iter().find(|file| &file.path == path && !file.removed).map(SpecFile::text)))
+                    .collect();
+                sheet.remember_rename(others);
                 let mut moved = None;
                 for (path, new) in done.changes {
                     match (editor.files.iter().position(|file| file.path == path), new) {

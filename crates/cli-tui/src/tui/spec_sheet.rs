@@ -196,6 +196,14 @@ impl Pick {
     }
 }
 
+/// What a step of the history puts back.
+pub struct Restored {
+    pub path: String,
+    pub text: String,
+    pub title: String,
+    pub others: Vec<(String, Option<String>)>,
+}
+
 #[derive(Clone)]
 struct Snapshot {
     text: String,
@@ -203,6 +211,9 @@ struct Snapshot {
     title: String,
     key: Key,
     col: usize,
+    path: String,
+    /// The other files a rename wrote, as they were; none for a file that did not exist.
+    others: Vec<(String, Option<String>)>,
 }
 
 pub(super) struct Sheet {
@@ -335,7 +346,7 @@ impl Sheet {
 
     /// A step back to the text as it was before what was written in the text view.
     pub fn remember_text(&mut self, text: String) {
-        self.undo.push(Snapshot { text, title: self.title.clone(), key: self.key, col: self.col });
+        self.undo.push(Snapshot { path: self.path.clone(), others: vec![], text, title: self.title.clone(), key: self.key, col: self.col });
         self.redo.clear();
         self.coalescing = None;
     }
@@ -1193,30 +1204,40 @@ impl Sheet {
     pub fn remember(&mut self, typed: bool) {
         let same = typed && self.coalescing == Some(self.key);
         if !same {
-            self.undo.push(Snapshot { text: self.text(), title: self.title.clone(), key: self.key, col: self.col });
+            self.undo.push(Snapshot { path: self.path.clone(), others: vec![], text: self.text(), title: self.title.clone(), key: self.key, col: self.col });
             self.redo.clear();
         }
         self.coalescing = typed.then_some(self.key);
     }
 
-    /// Keeps the text and the old name to go back to before a rename.
-    pub fn remember_rename(&mut self) {
-        self.undo.push(Snapshot { text: self.text(), title: self.title_was.clone(), key: self.key, col: self.col });
+    /// Keeps the files as they were before a rename, under the old name, as one step: what was
+    /// typed in the title goes with it.
+    pub fn remember_rename(&mut self, others: Vec<(String, Option<String>)>) {
+        while self.undo.last().is_some_and(|step| step.key == Key::Title && step.others.is_empty() && step.path == self.path) {
+            self.undo.pop();
+        }
+        let mut old = self.clone_doc();
+        old.set(Key::Title, self.title_was.clone());
+        self.undo.push(Snapshot { path: self.path.clone(), others, text: old.text(), title: self.title_was.clone(), key: Key::Title, col: chars(&self.title_was) });
         self.redo.clear();
         self.coalescing = None;
     }
 
-    /// The whole text and the title as they were before the last change, or after the one undone.
-    pub fn back(&mut self, redo: bool) -> Option<(String, String)> {
-        let now = Snapshot { text: self.text(), title: self.title.clone(), key: self.key, col: self.col };
+    /// The files and the title as they were before the last change, or after the one undone.
+    /// `state` is what a file holds now.
+    pub fn back(&mut self, redo: bool, state: &dyn Fn(&str) -> Option<String>) -> Option<Restored> {
+        let (text, title, path) = (self.text(), self.title.clone(), self.path.clone());
+        let (key, col) = (self.key, self.col);
         let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
         let found = from.pop()?;
-        to.push(now);
+        let others = found.others.iter().map(|(other, _)| other).chain([&found.path]).filter(|other| **other != path)
+            .map(|other| (other.clone(), state(other))).collect();
+        to.push(Snapshot { path, others, text, title, key, col });
         self.key = found.key;
         self.col = found.col;
         self.coalescing = None;
         self.name_error = None;
-        Some((found.text, found.title))
+        Some(Restored { path: found.path, text: found.text, title: found.title, others: found.others })
     }
 
     /// Reads the file again, after the text view or a command wrote it. The history stays.
@@ -1377,7 +1398,7 @@ impl Sheet {
         if matches!(outcome, Entered::Changed) {
             let same = typed && before.3 == Some(self.key);
             if !same {
-                self.undo.push(Snapshot { text: before.0, title: before.4, key: before.1, col: before.2 });
+                self.undo.push(Snapshot { path: self.path.clone(), others: vec![], text: before.0, title: before.4, key: before.1, col: before.2 });
                 self.redo.clear();
             }
             self.coalescing = typed.then_some(self.key);
@@ -1471,5 +1492,5 @@ pub(super) fn describe(editor: &Editor, sheet: &mut Sheet) {
         .chain(model.components.iter().filter(|(other, _)| *other != id).flat_map(|(other, component)| {
             component.decisions.iter().map(move |decision| (format!("{other}/{}", decision.id), decision.title.clone()))
         })).collect();
-    sheet.runners = model.runners.keys().cloned().collect();
+    sheet.runners = model.declared.keys().cloned().collect();
 }

@@ -55,53 +55,48 @@ fn every_sheet_holds_what_probata_reads_and_writes_the_file_back_as_it_was() {
                         .chain(value.as_array().into_iter().flatten().filter_map(|item| item.as_str().map(str::to_owned)))
                         .collect()
                 };
+                // A spec above gives its tags to the scenarios under it.
+                let above: Vec<Element> = if kind == Kind::Spec {
+                    vec![]
+                } else {
+                    feature::above(text, line).into_iter().filter_map(|(at, _)| Element::open(text, at)).collect()
+                };
+                let lines: Vec<&Element> = above.iter().chain([&element]).collect();
+                let table = |table: &feature::Table| table.rows.iter()
+                    .map(|row| format!("| {} |", row.cells.join(" | "))).collect::<Vec<_>>().join("\n");
                 for (phase, key) in [(Phase::Given, "given"), (Phase::When, "when"), (Phase::Then, "then")] {
                     if kind == Kind::Spec && phase != Phase::Given {
                         continue;
                     }
-                    let shown: Vec<&str> = element.steps_of(phase).into_iter().map(|step| element.steps[step].text.as_str()).collect();
-                    // Probata lists the table of a step as an entry of its own, after the step.
-                    let (tables, probata): (Vec<String>, Vec<String>) = texts(key).into_iter().partition(|text| text.starts_with('|'));
-                    let cells = element.steps_of(phase).into_iter().filter_map(|step| element.steps[step].table.as_ref()).flat_map(|table| &table.rows).flat_map(|row| &row.cells);
-                    for cell in cells {
-                        assert!(tables.iter().any(|table| table.contains(cell.as_str())), "{at} {key}: the cell «{cell}» / {tables:?}");
-                    }
-                    // What the spec above gives comes before the scenario's own.
-                    assert!(probata.len() >= shown.len(), "{at} {key}: {shown:?} / {probata:?}");
-                    if phase != Phase::Given {
-                        assert_eq!(probata.len(), shown.len(), "{at} {key}: {shown:?} / {probata:?}");
-                    }
-                    for (mine, theirs) in shown.iter().zip(&probata[probata.len() - shown.len()..]) {
-                        assert!(theirs.starts_with(mine), "{at} {key}: {mine:?} / {theirs:?}");
-                    }
+                    let from = [&element];
+                    let shown: Vec<String> = from.iter()
+                        .flat_map(|element| element.steps_of(phase).into_iter().map(|step| &element.steps[step]))
+                        .flat_map(|step| [Some(step.text.clone()), step.table.as_ref().map(table)]).flatten().collect();
+                    assert_eq!(shown, texts(key), "{at} {key}");
                 }
-                if let Some(examples) = &element.examples {
-                    let cases = texts("examples").join("\n");
-                    for cell in examples.table.rows.iter().skip(1).flat_map(|row| &row.cells) {
-                        assert!(cases.contains(cell.as_str()), "{at}: the case «{cell}» / {cases}");
-                    }
-                }
-                let criteria = texts("criteria");
-                for value in element.values("criteria") {
-                    assert!(criteria.iter().any(|found| found == value), "{at}: «{value}» / {criteria:?}");
+                let cases: Vec<String> = element.examples.iter().map(|examples| table(&examples.table)).collect();
+                assert_eq!(cases, texts("examples"), "{at} examples");
+                for key in ["criteria", "evidence"] {
+                    assert_eq!(element.values(key), texts(key), "{at} {key}");
                 }
                 if kind == Kind::Scenario {
                     scenarios += 1;
-                    let methods: Vec<String> = rule.methods().into_iter().flatten().map(|method| method.to_string()).collect();
-                    for tag in element.tags() {
-                        let tag = tag.trim_start_matches('@');
-                        if JUDGMENTS.contains(&tag) || model.runners.keys().any(|runner| runner == tag) {
-                            assert!(methods.iter().any(|method| method == tag), "{at}: @{tag} / {methods:?}");
-                        }
+                    let tags: Vec<String> = lines.iter().flat_map(|element| element.tags())
+                        .map(|tag| tag.trim_start_matches('@').to_owned()).collect();
+                    let known = |name: &str| JUDGMENTS.contains(&name) || model.declared.contains_key(name);
+                    let shown: BTreeSet<&str> = tags.iter().map(String::as_str).filter(|tag| known(tag)).collect();
+                    let mut methods: BTreeSet<&str> = rule.methods().into_iter().flatten().collect();
+                    // The only program there is runs what names none.
+                    if model.declared.len() == 1 {
+                        methods.retain(|method| shown.contains(method) || !model.declared.contains_key(*method));
                     }
-                    let rests = element.tags().into_iter().filter_map(|tag| tag.strip_prefix("@decision:").map(str::to_owned))
+                    assert_eq!(shown, methods, "{at}: methods");
+                    let name = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
+                    let shown: BTreeSet<String> = tags.iter().filter_map(|tag| tag.strip_prefix("decision:").map(str::to_owned))
                         .chain(element.values("rests on").into_iter().flat_map(|value| value.split(',')).map(|item| item.trim().trim_matches(['[', ']', '"', '\'']).to_owned()))
-                        .filter(|item| !item.is_empty());
-                    let linked: Vec<String> = rule.rests_on.iter().map(|link| format!("{:?}", link.path)).collect();
-                    for rest in rests {
-                        let name = rest.rsplit('/').next().unwrap_or_default();
-                        assert!(linked.iter().any(|link| link.contains(name)), "{at}: {rest} / {linked:?}");
-                    }
+                        .filter(|item| !item.is_empty()).map(|item| name(&item)).collect();
+                    let linked: BTreeSet<String> = rule.rests_on.iter().map(|link| name(&link.path)).collect();
+                    assert_eq!(shown, linked, "{at}: rests on");
                 }
             }
         } else if path.ends_with(".md") {
@@ -121,11 +116,24 @@ fn every_sheet_holds_what_probata_reads_and_writes_the_file_back_as_it_was() {
                 let found = model.components.values().flat_map(|component| component.machines.iter())
                     .find(|machine| machine.id == id && &machine.loc.file == path)
                     .unwrap_or_else(|| panic!("{path}: Probata reads no machine {id}"));
-                let shown: BTreeSet<&str> = sheet.events.iter().map(|event| event.name.as_str()).collect();
-                let read: BTreeSet<&str> = found.transitions.iter().map(|transition| transition.event.as_str()).collect();
-                assert_eq!(shown, read, "{path}: {id}");
+                let states: Vec<(&str, bool, bool)> = sheet.states.iter().map(|state| (state.name.as_str(), state.initial, state.is_final)).collect();
+                let read: Vec<(&str, bool, bool)> = found.states.iter().map(|state| (state.id.as_str(), state.initial, state.is_final)).collect();
+                assert_eq!(states, read, "{path}: {id}");
+                let events: Vec<_> = sheet.events.iter().map(|event| (event.name.as_str(), &event.from, event.to.as_str(), event.guard.as_str())).collect();
+                let read: Vec<_> = found.transitions.iter()
+                    .map(|event| (event.event.as_str(), &event.from, event.to.as_str(), event.guard.as_deref().unwrap_or_default())).collect();
+                assert_eq!(events, read, "{path}: {id}");
             }
         }
     }
+    let read: usize = model.components.values().map(|component| component.rules.len() + component.machines.len()).sum();
+    let opened: usize = sources.iter().map(|(path, text)| match () {
+        () if path.ends_with(".feature") => feature::outline(text).into_iter()
+            .filter(|(line, ..)| model.components.values().flat_map(|component| component.rules.iter()).any(|rule| &rule.loc.file == path && rule.loc.line == *line))
+            .count(),
+        () if path.ends_with(".toml") => text.lines().filter(|line| line.trim().starts_with("[machine.")).count(),
+        () => 0,
+    }).sum();
+    assert_eq!(opened, read, "what Probata reads that no sheet opens");
     assert!(scenarios > 100 && decisions > 10, "{scenarios} scenarios and {decisions} decisions were read");
 }

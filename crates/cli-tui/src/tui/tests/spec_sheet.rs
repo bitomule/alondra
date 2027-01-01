@@ -594,6 +594,12 @@ fn changing_the_title_renames_the_element() {
             None => {
                 assert!(file_text(&app, PARTIAL).contains("Scenario: Two refunds at the same time"), "{}", file_text(&app, PARTIAL));
                 assert!(file_text(&app, RECEIPTS).contains("[[partial-refunds/two-refunds-at-the-same-time]]"), "{}", file_text(&app, RECEIPTS));
+                let renamed = (file_text(&app, PARTIAL), file_text(&app, RECEIPTS));
+                control(&mut app, 'z');
+                assert_eq!((file_text(&app, PARTIAL).as_str(), file_text(&app, RECEIPTS).as_str()), (PARTIAL_TEXT, RECEIPTS_TEXT));
+                assert_eq!(sheet(&app).title, "Two refunds at once");
+                control(&mut app, 'y');
+                assert_eq!((file_text(&app, PARTIAL), file_text(&app, RECEIPTS)), renamed);
             }
             Some(said) => {
                 under_title(&mut app, said);
@@ -738,18 +744,29 @@ fn a_problem_is_said_beside_its_field_with_a_way_out() {
     let mut doubled = project();
     doubled[0] = file(PARTIAL, &twice);
     let title = ": Refund part of an order";
-    for (files, opened, after, said, fixes) in [
-        (with(PARTIAL, "    Then the customer receives 10 EUR\n    And 20 EUR are left to refund\n", ""), title, "Entonces", "Falta decir qué pasa al final", &["Escribir el resultado"][..]),
-        (with(PARTIAL, "    When 10 EUR are refunded\n", ""), title, "Cuando", "Falta decir qué se hace", &["Escribir la acción"]),
-        (with(PARTIAL, SCENARIO_HEAD, BROKEN_DECISION), title, "Se apoya en", "No hay ninguna decisión con ese nombre",
-            &["Usar «Never more than what is left»", "Elegir otra decisión", "Quitarla"]),
-        (with(PARTIAL, SCENARIO_HEAD, "  @person\n  Scenario: Refund part of an order"), title, "Qué se mira", "Falta decir en qué se fija quien lo revisa", &["Escribir qué se mira"]),
+    // Each way out: its label, what is written after taking it, what the file then holds and lacks.
+    type Way = (&'static str, &'static str, &'static str, Option<&'static str>);
+    let cases: [(Vec<SpecFileText>, &str, &str, &str, &[Way]); 7] = [
+        (with(PARTIAL, "    Then the customer receives 10 EUR\n    And 20 EUR are left to refund\n", ""), title, "Entonces", "Falta decir qué pasa al final",
+            &[("Escribir el resultado", "done", "    Then done\n", None)]),
+        (with(PARTIAL, "    When 10 EUR are refunded\n", ""), title, "Cuando", "Falta decir qué se hace", &[("Escribir la acción", "done", "    When done\n", None)]),
+        (with(PARTIAL, SCENARIO_HEAD, BROKEN_DECISION), title, "Se apoya en", "No hay ninguna decisión con ese nombre", &[
+            ("Usar «Never more than what is left»", "", "@decision:never-more-than-what-is-left\n", None),
+            ("Elegir otra decisión", "Keep", "@decision:keep-the-ledger\n", Some("what-is-lef")),
+            ("Quitarla", "", "Scenario: Refund part of an order", Some("@decision:")),
+        ]),
+        (with(PARTIAL, SCENARIO_HEAD, "  @person\n  Scenario: Refund part of an order"), title, "Qué se mira", "Falta decir en qué se fija quien lo revisa",
+            &[("Escribir qué se mira", "the sum", "Criteria: the sum", None)]),
         (with(PARTIAL, SCENARIO_HEAD, "  @capture\n  Scenario: Refund part of an order\n    Criteria: the receipt"), title, "Ficheros que se miran",
-            "Falta decir qué captura hay que mirar", &["Escribir el fichero"]),
-        (priced, title, "the customer receives <price>", "No hay ninguna columna «price» en los casos", &["Añadir la columna", "Quitar los signos < y >"]),
-        (doubled, ": Two refunds at once", "Título", "Aquí ya hay otro con ese nombre", &["Cambiar el título"]),
-    ] {
-        for (at, fix) in fixes.iter().enumerate() {
+            "Falta decir qué captura hay que mirar", &[("Escribir el fichero", "a.png", "Evidence: a.png", None)]),
+        (priced, title, "the customer receives <price>", "No hay ninguna columna «price» en los casos", &[
+            ("Añadir la columna", "", "| paid | price |", None),
+            ("Quitar los signos < y >", "", "Then the customer receives price\n", Some("<price>")),
+        ]),
+        (doubled, ": Two refunds at once", "Título", "Aquí ya hay otro con ese nombre", &[("Cambiar el título", " again", "Scenario: Two refunds at once again", None)]),
+    ];
+    for (files, opened, after, said, fixes) in cases {
+        for (at, (fix, typed, holds, lacks)) in fixes.iter().enumerate() {
             let mut app = scenario_of(files.clone(), opened);
             let screen = rendered(&mut app, 160, 60);
             let rows = panel_of(&screen, "Título");
@@ -758,9 +775,18 @@ fn a_problem_is_said_beside_its_field_with_a_way_out() {
             assert!(rows[message + 1 + at].contains(fix), "{fix}:\n{screen}");
             let n = fix_of(&app, said);
             walk(&mut app, Key::Fix(n, at));
-            let before = text(&app);
             press(&mut app, KeyCode::Enter);
-            assert!(text(&app) != before || sheet(&app).pick.is_some() || sheet(&app).key != Key::Fix(n, at), "Enter does «{fix}»");
+            type_text(&mut app, typed);
+            if sheet(&app).pick.is_some() {
+                press(&mut app, KeyCode::Enter);
+            }
+            // A title is written once the cursor leaves it.
+            if sheet(&app).key == Key::Title {
+                press(&mut app, KeyCode::Tab);
+            }
+            release(&mut app);
+            let written = file_text(&app, PARTIAL);
+            assert!(written.contains(holds) && lacks.is_none_or(|lacks| !written.contains(lacks)), "{fix}:\n{written}");
         }
     }
 }
@@ -887,6 +913,32 @@ fn a_new_scenario_starts_from_what_is_to_be_described() {
     }
 }
 
+#[test]
+fn a_new_scenario_is_written_inside_the_spec_that_was_chosen() {
+    let ruled = "@spec:billing.partial-refunds\nFeature: Partial refunds\n\n  Rule: Paid orders\n\n    @unit\n    Scenario: One\n      When it is refunded\n      Then it is paid back\n\n  Rule: Open orders\n\n    @unit\n    Scenario: Two\n      When it is refunded\n      Then nothing is paid\n";
+    for (line, above, before) in [(2, "Partial refunds", Some("Rule: Paid orders")), (4, "Partial refunds › Paid orders", Some("Rule: Open orders")), (11, "Partial refunds › Open orders", None)] {
+        let mut add = action("spec_text:t-1@1~add-spec", "Añadir", "a");
+        add["presentation"] = json!("menu");
+        add["options"] = json!([{"id": "scenario", "label": "Un escenario", "style": "plain",
+            "input": {"kind": "text", "placeholder": "Título", "required": true, "multiline": false, "secret": false}}]);
+        let mut app = map_app(Lang::Es, &SPEC, vec![edit(PARTIAL, line), add]);
+        press(&mut app, KeyCode::Char('a'));
+        press(&mut app, KeyCode::Char('6'));
+        let mut files = project();
+        files[0] = file(PARTIAL, ruled);
+        deliver(&mut app, part(0, 1, files));
+        release(&mut app);
+        let screen = rendered(&mut app, 160, 45);
+        assert!(screen.contains(&format!("billing › {above}")), "{screen}");
+        type_text(&mut app, "Three");
+        let written = file_text(&app, PARTIAL);
+        let added = written.find("Scenario: Three").expect("written");
+        assert_eq!(before.map(|next| written.find(next).expect("the next rule") > added), before.map(|_| true), "{written}");
+        let chosen = written.lines().nth(line as usize - 1).expect("the chosen spec");
+        assert!(written.find(chosen).expect("the chosen spec") < added, "{written}");
+    }
+}
+
 // spec: task-specs-screen/spec-sheet/hints-are-never-part-of-the-specs
 #[test]
 fn hints_are_never_part_of_the_specs() {
@@ -981,6 +1033,8 @@ fn what_is_added_opens_in_its_sheet() {
         release(&mut app);
         assert_eq!(sheet(&app).title, "Refund twice", "{option}");
         assert_eq!(sheet(&app).key, field, "{option}");
+        type_text(&mut app, "Written here");
+        assert!(file_text(&app, sheet(&app).path.as_str()).contains("Written here"), "{option}");
     }
 }
 

@@ -277,6 +277,17 @@ pub fn outline(text: &str) -> Vec<(u32, Kind, String)> {
     }).collect()
 }
 
+/// The specs the element on `line` is inside, outermost first: the feature, and the rule when there
+/// is one.
+pub fn above(text: &str, line: u32) -> Vec<(u32, String)> {
+    let mut specs: Vec<(u32, String)> = outline(text).into_iter().filter(|(at, kind, _)| *at < line && *kind == Kind::Spec)
+        .map(|(at, _, title)| (at, title)).collect();
+    if specs.len() > 2 {
+        specs.drain(1..specs.len() - 1);
+    }
+    specs
+}
+
 impl Element {
     /// The element whose title is on `line`, counted from 1.
     pub fn open(text: &str, line: u32) -> Option<Element> {
@@ -703,15 +714,31 @@ pub fn placeholders_of(text: &str) -> impl Iterator<Item = &str> {
         .filter(|name| !name.is_empty() && !name.contains(char::is_whitespace))
 }
 
-/// A new scenario at the end of `text`, empty, after a blank line: the file and the line of its title.
-pub fn append_scenario(text: &str, title: &str) -> (String, u32) {
-    let mut out = text.to_owned();
+/// A new empty scenario, a blank line apart, at the end of the spec whose title is on `spec`: before
+/// the next rule, or at the end of the file. Returns the file and the line of its title.
+pub fn append_scenario(text: &str, spec: u32, title: &str) -> (String, u32) {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let is = |at: usize, wanted: &str| title_keyword(lines[at]).is_some_and(|(keyword, _)| keyword == wanted);
+    let all = titles(&lines);
+    let from = (spec as usize).saturating_sub(1);
+    let next = all.iter().copied().find(|at| *at > from && is(*at, "Rule:"));
+    let end = next.map_or(lines.len(), |at| block_start(&lines, at));
+    let indent = all.iter().copied().filter(|at| *at > from && *at < end && !is(*at, "Rule:") && !is(*at, "Background:")).last()
+        .map(|at| indent_of(lines[at]))
+        .unwrap_or_else(|| format!("{}  ", lines.get(from).map_or_else(String::new, |line| indent_of(line))));
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = lines[..end].concat();
     if !out.ends_with('\n') {
         out.push_str(eol);
     }
-    out.push_str(eol);
+    if !out.lines().last().is_some_and(|line| line.trim().is_empty()) {
+        out.push_str(eol);
+    }
     let line = out.lines().count() as u32 + 1;
-    out.push_str(&format!("  Scenario: {title}{eol}"));
+    out.push_str(&format!("{indent}Scenario: {title}{eol}"));
+    if end < lines.len() {
+        out.push_str(eol);
+        out.push_str(&lines[end..].concat());
+    }
     (out, line)
 }
