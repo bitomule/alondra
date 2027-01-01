@@ -1,2 +1,0 @@
-session-recovery 1813eb4baeda16f97e441f89
-settings-screen a2f4aec7998e07f627a95097
