@@ -53,7 +53,7 @@
         },
         {
           "name": "TEMPORARY diagnostic: what Bazel says on Linux",
-          "run": "bazelisk test --config=ci --build_tests_only --keep_going //... > \"$RUNNER_TEMP/diag.log\" 2>&1 || true\ngrep -E '^(ERROR|FAIL|//)|SKIPPED|error(\\[|:)' \"$RUNNER_TEMP/diag.log\" | head -400 || true\n"
+          "run": "start=$(date +%s)\nbazelisk test --config=ci --color=no --curses=no --build_tests_only --keep_going //... > \"$RUNNER_TEMP/diag.log\" 2>&1 || true\necho \"bazel test took $(( $(date +%s) - start )) s\"\ngrep -E '^//[^ ]+ +.*(PASSED|FAILED|SKIPPED|NO STATUS|TIMEOUT|FLAKY|INCOMPLETE)' \"$RUNNER_TEMP/diag.log\" || true\ngrep -E '^ERROR: .*(failed|error)' \"$RUNNER_TEMP/diag.log\" | cut -c1-400 | head -150 || true\ngrep -E '^ *--> ' \"$RUNNER_TEMP/diag.log\" | sort | uniq -c | sort -rn | head -60 || true\ntail -5 \"$RUNNER_TEMP/diag.log\"\n"
         },
         {
           "name": "Run every test of this tree once when the ledger holds no green run of it, and share nothing",
