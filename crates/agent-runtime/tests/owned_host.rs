@@ -745,13 +745,20 @@ fn only_a_lock_no_process_holds_makes_an_ended_host_and_retiring_it_frees_its_fo
     let lock = OpenOptions::new().read(true).write(true).open(archive.join("host.lock")).unwrap();
     assert!(lock.try_lock().is_ok(), "retiring released the lock");
 }
+#[cfg(target_os = "macos")]
+fn leader_runs(group: rustix::process::Pid) -> bool {
+    rustix::process::test_kill_process_group(group).is_ok()
+}
+#[cfg(target_os = "linux")]
+fn leader_runs(group: rustix::process::Pid) -> bool {
+    !alondra_process_group::process(group.as_raw_nonzero().get()).unwrap().is_some_and(|leader| leader.zombie)
+}
 #[test]
 fn a_group_whose_leader_ended_before_the_signal_is_ended_not_failed() {
     let mut leader = Command::new("/usr/bin/true").process_group(0).spawn().unwrap();
     let group = rustix::process::Pid::from_child(&leader);
     let deadline = Instant::now() + Duration::from_secs(10);
-    let pid = group.as_raw_nonzero().get();
-    while !alondra_process_group::process(pid).unwrap().is_some_and(|leader| leader.zombie) {
+    while leader_runs(group) {
         assert!(Instant::now() < deadline, "the leader never ended");
         std::thread::sleep(Duration::from_millis(5));
     }
