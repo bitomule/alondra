@@ -156,6 +156,12 @@ pub(super) fn situation(task: &Task, context: &RenderContext<'_>) -> Situation {
         .queued_at_gate(common::gate_queued(task, context).is_some())
 }
 
+/// The place the task reads in the queue: next in line says nothing once its launch found no usage.
+fn placed_in_queue<'a>(task: &Task, context: &'a RenderContext<'_>) -> Option<&'a super::LiveQueued> {
+    let out_of_usage = context.live.launch_refusals.get(&task.id.0).is_some_and(|refusal| refusal.reason == "usage_exhausted");
+    common::gate_queued(task, context).filter(|queued| !(out_of_usage && matches!(queued.hold, LiveHold::Next)))
+}
+
 /// The group the header, the Live Activity and the list count the task in, as its reading says.
 pub(super) fn tally(task: &Task, context: &RenderContext<'_>) -> Option<Tally> {
     context.reading(&task.id).and_then(TaskReading::tally)
@@ -165,7 +171,7 @@ pub(super) fn present(task: &Task, context: &RenderContext<'_>) -> Presentation 
     let situation = situation(task, context);
     let mut presentation = classify(task, situation, context);
     presentation.tally = tally(task, context).unwrap_or(Tally::Queued);
-    if let Some(queued) = common::gate_queued(task, context) {
+    if let Some(queued) = placed_in_queue(task, context) {
         presentation = presentation.in_the_queue(queued, context.lang);
     }
     if presentation.tally == Tally::Working && presentation.label == StateLabel::Waiting {
@@ -223,7 +229,7 @@ pub(super) fn running_line(task: &Task, presentation: &Presentation, context: &R
         return None;
     }
     let lang = context.lang;
-    let place = common::gate_queued(task, context).map(|queued| place_text(queued, lang));
+    let place = placed_in_queue(task, context).map(|queued| place_text(queued, lang));
     if context.domain.cannot_start(&task.id) && !alondra_domain_model::runs_commands(task) {
         let fact = cannot_start_fact(lang);
         return Some(place.map_or_else(|| fact.to_owned(), |place| format!("{fact} · {place}")));
@@ -524,7 +530,7 @@ fn slot_fact<'a>(task: &Task, context: &'a RenderContext<'_>) -> (String, Option
     if context.reading(&task.id).is_some_and(|read| read.plan_refusal.is_some()) {
         return (t!(lang, "The orchestrator fixes its launch plan or cancels it", "El orquestador corrige su plan de arranque o la cancela").into(), None);
     }
-    if let Some(queued) = common::gate_queued(task, context) {
+    if let Some(queued) = placed_in_queue(task, context) {
         return (queue_fact(task, queued, lang), Some(queued));
     }
     let refusal = context.live.launch_refusals.get(&task.id.0).map(|refusal| match (refusal.reason.as_str(), refusal.detail.as_deref()) {
