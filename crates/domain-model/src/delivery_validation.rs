@@ -642,6 +642,22 @@ impl DomainState {
         }
     }
 
+    // implements: validation-rounds/validation-ways-out
+    /// The open pull request of `task` whose commit Alondra read as owing validations while its
+    /// validator, which already delivered, has no round to record them in and nobody is coming for it.
+    /// Tests alone on a commit whose merge is accepted are left out: Alondra runs them itself.
+    pub fn owed_without_a_round<'a>(&'a self, task: &'a Task) -> Option<(&'a crate::PullRequest, &'a CommitReading)> {
+        let delivered = task.stages.staged && task.stages.role() == Some(ExecutionRole::Validator) && task.stages.handover.is_none()
+            && !task.over() && task.ending.is_none() && task.validation.exhausted.is_none()
+            && task.validation.current().is_some_and(|round| round.state == RoundState::Delivered);
+        delivered.then(|| self.open_prs(task).find_map(|pr| {
+            let merging = self.merge_authorizations.values().any(|accepted| accepted.valid && accepted.pr_id == pr.id && accepted.head == pr.head);
+            task.validation.reading_of(&pr.head, false)
+                .filter(|reading| reading.owed.iter().any(|item| !merging || item.kind != ValidationKind::Check))
+                .map(|reading| (pr, reading))
+        })).flatten()
+    }
+
     /// The round in which the validator of `task` still says what its merged work lacks: every pull
     /// request of the task ended, one of them merged, and the round validated that work, already
     /// delivered or still open when it was merged.

@@ -376,7 +376,7 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
     );
     add(
         "request_action",
-        format!("Hand {user} something to do outside Alondra (a Do card). Say how you will check it was done in verify; when {user} answers Done you run that check. Put the instructions in steps or content, not in why. {rule}"),
+        format!("Hand {user} something to do outside Alondra (a Do card). Say how you will check it was done in verify; when {user} answers Done you run that check. Put the instructions in steps or content, not in why. Never for something that repairs Alondra's own state, such as pressing a button for you or pasting a text you prepared. {rule}"),
         json!({"need":need_schema(),"why":why_schema(),"verify":{"type":"string","description":"How you will check it was done"},"steps":{"type":"array","items":{"type":"string"},"description":"The steps to follow, in order"},"options":interaction["options"],"blocking":blocking,"blocks":blocks_schema(),"replaces":replaces_schema(),"content":content_schema(),"files":files_schema(),"attachments":attachments}),
         &["need", "why", "verify", "blocking"],
     );
@@ -435,7 +435,7 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
     if !node {
         tools.push(domain_tool(
             "raise_problem",
-            &format!("Put a failure in front of {user} with its ways out (a Problem card): a launch that failed, a batch you could not handle. Name the failure in title, the short action requested in need, why it matters in why and the diagnosis in content, and give the options {user} can choose from."),
+            &format!("Put a failure in front of {user} with its ways out (a Problem card): a launch that failed, a batch you could not handle. Name the failure in title, the short action requested in need, why it matters in why and the diagnosis in content, and give the options {user} can choose from: never one that asks for steps by hand to repair Alondra's own state."),
             json!({"interaction_id":interaction["interaction_id"],"scope":interaction["scope"],"need":need_schema(),"why":why_schema(),"options":interaction["options"],"content":content_schema(),"attachments":interaction["attachments"],
                 "cause":{"type":"string","maxLength":120,"description":"A short key for what failed, the same every time it fails (for example launch:t-12): a newer problem with the same cause in the same place replaces the open one"}}),
             &["interaction_id", "scope", "need", "why", "options"],
@@ -682,7 +682,7 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
     let simple = [
         (
             "create_request",
-            "Create a durable Request from the user's new work.",
+            "Create a durable Request from the user's new work, or from a state of Alondra's own that is stuck and none of your tools can repair: say what is stuck and what you saw.",
             json!({"request_id":{"type":"string"},"body":{"type":"string"}}),
             vec!["request_id", "body"],
         ),

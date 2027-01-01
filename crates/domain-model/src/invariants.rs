@@ -34,6 +34,9 @@ pub fn violations(state: &DomainState) -> Vec<String> {
         if task.state.terminal() && obligation.is_some() {
             found.push(format!("task {} ended as {:?} but its lifecycle still owes {obligation:?}", task.id, task.state));
         }
+        if let Some((pr, _)) = state.owed_without_a_round(task) {
+            found.push(format!("task {} owes validations at {} and its validator has no round to record them in", task.id, pr.head));
+        }
         if !task.over()
             && let Some(card) = &task.final_presentation
             && state.interactions.get(card).is_none_or(|delivery| delivery.withdrawn)

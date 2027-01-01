@@ -17,8 +17,9 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
   run. The runs are counted in memory: a restart of the daemon starts the count again. The time
   limit is the one "specs/probata.toml" gives the runner of the test; the queue adds none of its own. The
   worktree stays while they run, and one released while the task waited is made again to run them;
-  without a worktree the tests cannot be run. A judgment that expired goes back to the node after the tests ran, because someone
-  has to judge it. Alondra runs the tests of one pull request at a time and never creates a task.
+  without a worktree the tests cannot be run. A judgment that expired goes back to the node at once,
+  because someone has to judge it: whoever takes the work runs the tests left too, so the pull request
+  never waits for a run with nobody on what only an agent can do. Alondra runs the tests of one pull request at a time and never creates a task.
 
   Background:
     Given a project whose "alondra.toml" has "engine = 'probata'" in "[specs]"
@@ -116,18 +117,24 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     And the node is told that the tests could not be run because the task has no worktree
 
   @id:expired-judgment-goes-back
-  Scenario Outline: What someone has to judge goes back to the node after the tests ran
-    Given <check> holds no result at its fingerprint on "H"
-    And the test of "billing/refund-in-part [unit]" passes at "H"
+  Scenario Outline: What someone has to judge goes back to the node at once
+    Given <check> holds no result at its fingerprint on "H" either
     When Alondra looks at pull request 7 to merge it
-    Then "billing/refund-in-part [unit]" holds a pass at "H"
+    Then Alondra runs no test at "H"
     And pull request 7 is not merged
-    And the node is told to validate exactly <named> again at "H", and that there is nothing to commit
+    And the node is told to run what is left with "spec_run", to validate exactly <named> again at "H", and that there is nothing to commit
 
     Examples:
       | check                                                      | named                             |
       | the judgment of an agent "billing/refund-in-part [agent]" | "billing/refund-in-part [agent]" |
       | the judgment of a person "billing/refund-screen [capture]"    | "billing/refund-screen [capture]"    |
+
+  @id:judgment-found-after-the-tests-goes-back
+  Scenario: A judgment that is listed only once the tests ran goes back to the node
+    Given the test of "billing/refund-in-part [unit]" passes at "H" and only then "billing/refund-in-part [agent]" is listed without a result
+    When Alondra looks at pull request 7 to merge it
+    Then the test ran once at "H" and pull request 7 is not merged
+    And the node is told to validate exactly "billing/refund-in-part [agent]" again at "H", and that there is nothing to commit
 
   @id:results-reach-origin-later
   Scenario: Results that did not reach origin are shared again without running the tests again

@@ -332,7 +332,9 @@ pub(crate) fn set_dependencies(domain: &mut DomainState, actor: &Actor, task_id:
         return fail("conflict", "Scheduled Task launch is pending or dispatching");
     }
     no_cancelled_dependency(domain, dependencies)?;
-    domain.invalidate(task_id);
+    if domain.task(task_id)?.stack != *stack {
+        domain.invalidate(task_id);
+    }
     let t = domain.tasks.get_mut(task_id).unwrap();
     t.dependencies = dependencies.clone();
     t.stack = stack.clone();

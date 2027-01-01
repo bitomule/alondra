@@ -1031,8 +1031,9 @@ impl Merger {
         Ok(Refreshed::Ended(Step::Settled))
     }
 
-    /// What the ledger lacks at `head`, where the PR now is: nothing lets the merge go on; tests are
-    /// run by Alondra, results the remote lacks are shared again, and the rest goes back to the node.
+    /// What the ledger lacks at `head`, where the PR now is: nothing lets the merge go on; what someone
+    /// has to judge goes back to the node at once, which runs the tests left too; tests alone are run by
+    /// Alondra, and results the remote lacks are shared again.
     async fn owed_at(&mut self, domain: &dyn Runtime, item: &Due, status: &Status, head: String, updated: bool, owed: Owed) -> Result<Option<Step>> {
         let pr = &item.pr;
         if owed.is_empty() {
@@ -1041,6 +1042,11 @@ impl Merger {
                 return Ok(Some(Step::Retry));
             }
             return Ok(None);
+        }
+        if !owed.judgments.is_empty() {
+            self.clear_action(domain, pr);
+            hand_back_expired(domain, &pr.id, &head, &alondra_domain_model::expired_entries(&owed.judgments))?;
+            return Ok(Some(Step::Settled));
         }
         let key = (pr.id.clone(), head.clone());
         if !owed.tests.is_empty() {
@@ -1053,20 +1059,15 @@ impl Merger {
             log!("running the tests {} lacks at {head}: {}", pr.id, owed.tests.join(", "));
             return self.start_job(domain, item, &status.base, head, |runner, request| runner.run(request)).await;
         }
-        if !owed.unshared.is_empty() {
-            let (tries, why) = self.unshared.entry(key).or_default();
-            *tries += 1;
-            if *tries < SHARE_TRIES {
-                return self.start_job(domain, item, &status.base, head, |runner, request| runner.share(request)).await;
-            }
-            let why = why.clone().unwrap_or_else(|| "the remote's ledger does not hold them".into());
-            self.clear_action(domain, pr);
-            let what = format!("The results of {} did not reach origin after {SHARE_TRIES} tries: {why}.", owed.unshared.join(", "));
-            hand_back_expired(domain, &pr.id, &head, &what)?;
-            return Ok(Some(Step::Settled));
+        let (tries, why) = self.unshared.entry(key).or_default();
+        *tries += 1;
+        if *tries < SHARE_TRIES {
+            return self.start_job(domain, item, &status.base, head, |runner, request| runner.share(request)).await;
         }
+        let why = why.clone().unwrap_or_else(|| "the remote's ledger does not hold them".into());
         self.clear_action(domain, pr);
-        hand_back_expired(domain, &pr.id, &head, &alondra_domain_model::expired_entries(&owed.judgments))?;
+        let what = format!("The results of {} did not reach origin after {SHARE_TRIES} tries: {why}.", owed.unshared.join(", "));
+        hand_back_expired(domain, &pr.id, &head, &what)?;
         Ok(Some(Step::Settled))
     }
 

@@ -4,7 +4,8 @@ Feature: A wait a node declares is a dependency of its task
   wait_for_tasks records the tasks it names in the same list of dependencies the orchestrator
   sets, so the wait is seen wherever the dependencies of the task are seen, and set_dependencies
   can take it out. A node only adds to that list: Alondra releases the wait when the other task
-  lands, and only the orchestrator or the user removes one before that.
+  lands, and only the orchestrator or the user removes one before that. A dependency never holds back
+  a merge, so changing the list takes back nothing the user accepted.
 
   @id:recorded-as-dependency
   Scenario: A declared wait is a dependency of the task
@@ -28,6 +29,13 @@ Feature: A wait a node declares is a dependency of its task
     When the orchestrator sets the dependencies of "t-a" to none with the reason "It is already on main"
     Then the node of "t-a" is told "The orchestrator changed what your task waits for: it no longer waits for “Fix B”. Why: It is already on main."
     And the plan its node presents next is held for the user to review
+
+  @id:accepted-merge-stands
+  Scenario: A dependency added after the user accepted the merge leaves the acceptance standing
+    Given started task "t-a" whose pull request the user accepted and that is not merged yet
+    When the orchestrator adds "t-b" to the dependencies of "t-a"
+    Then "t-b" is a dependency of "t-a"
+    And the merge the user accepted still stands
 
   @id:refusal-names-the-way-out
   Scenario: The refusal of a plan names what its readers can do
