@@ -104,7 +104,7 @@ filegroup(
 sh_test(
     name = "plugin_validate_test",
     target_compatible_with = ["@platforms//os:macos"],
-    env = {"TEST_EXECS": "/bin/cp /bin/rm path:claude"},
+    env = {"TEST_EXECS": "/bin/cp /usr/bin/mktemp path:claude"},
     srcs = ["//tools:plugin-validate.sh"],
     args = ["$(rootpath plugin/.claude-plugin/plugin.json)"],
     data = glob(["plugin/**"], exclude = SKILL_EVALS),
