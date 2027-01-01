@@ -990,6 +990,8 @@ code = ["crates/machine-model/src/lib.rs"]
 truth = ["memory"]
 ```
 
+- Runs the gate's own turn permits (`Permits`, M-ENGINE-33) and holds of an execution; `turn_permit_tests` checks that no
+  history leaves a turn let go on with nobody carrying it.
 - Models, with the real domain: deliveries, questions to the user and to the orchestrator, permissions, background work, PR, empty turns, host death and stop, late and repeated facts (deduplicated by the model's own cursor, `crates/agent-application/src/lib.rs::facts`), restarts, slots, memory, disk, usage, account move, priority, cleanup.
 - **Does not model** (0 occurrences in `lib.rs`): interrupt and `ForceStop`, `ReopenTask`, `HostReleased/Retaken`, `InputDropped`, `InputHeld`, `Unprompted` turns, compaction (since #507 only the replay of an older `Compacted` record can produce it, see M-LIFE-1), held plan review (`SettlePlanReview`), Codex, `RecordClaudeHold`, `DecisionAborted`, work after the merge (`DeclarePostMergeWork`), merge authorization. Nor tasks created with unstarted dependencies except `history_with_a_dependency`, which checks neither block nor counter (see F-LIFE-1). Only `world::history_with_commands_and_waits`, `world::history_with_slot_changes` and `world::history_with_checks_and_roles` drive `RunCommands` and `WaitForTasks`; only the last finishes the checks of pull requests, writes approved specs and changes the agent of a task in stages, and its property is that no task stands still with nobody on it. `KNOWN_GAPS` is empty (`crates/machine-model/src/tests.rs::KNOWN_GAPS`), and the doc says "no known gaps" while admitting that it reimplements the gate and the host owner.
 - **Since #516** (at `68770a298`): the model's orchestrator ends a handled turn every ten minutes of its clock unless the usage limit holds it, and reads every reminder (`orchestrator_inbox::owed(&state, &|_| true)`, `machine-model/src/lib.rs` `turn_ended`). It never models an orchestrator that cannot end a turn handled (failing launches, an ambiguous batch), so the gap of F-ORCH-3 is outside what it checks.
@@ -2240,8 +2242,8 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   `Saved` (`Saved`), `crates/engine-ports/src/admission.rs::Pauses` (`Pauses`).
 - **Source of truth, split over four places**:
   - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `granting` (the turns a look gives a slot whose
-    `GrantSlot` the domain has not recorded yet), `going` (the turns told to go on, with what each goes on with, that
-    have not reached their node), `over` (the tasks the last
+    `GrantSlot` the domain has not recorded yet), `permits` (M-ENGINE-33: the turns told to go on that have not
+    reached their node, each with its carrier), `over` (the tasks the last
     look saw at work over the limit, which give their slot back at their next pause), `refused`, `told`,
     `telling` (the sessions whose owed word to carry on a caller is telling now, outside the lock);
   - the domain's `slot_since` of each task: it owns a slot since that revision, until it ends or waits for another
@@ -2265,7 +2267,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Waiting (turn) | the task is in the queue (M-LIFE-22), also when a command of the task waits to start and nothing of it holds a slot (`DomainState::commands_wait_for_slot`), even while its node closes (`DomainState::node_closes`), whose turns wait for no slot; a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `gate_governs_in`) |
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `granting ∋ task`, then the task owns its slot |
-| Turn told to go on | `going[task] ⊇ slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) |
+| Turn told to go on | `permits[task] = Carried`, covering `slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) (M-ENGINE-33) |
 | At work | `at_work ∋ key` (return), or the task is in `working_tasks` |
 
 - **Events**: `ask`, `may_take_turn`, `pass_at` (every `TICK` = 10 s, on `poke`, or on any domain change),
@@ -2283,13 +2285,14 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Turn waiting [owns its slot, its host rested (`needs_a_host`), no admitted return] | something is told to the task (`take_if_unowned`) | Turn waiting | no host starts: `waits_for_slot` says it waits, whether or not a look recorded a hold yet, and the next look decides on the Mac's room |
 | not in the queue [the task goes on with no word of the gate, as work after its merge: `crates/domain-model/src/node_machine.rs::goes_on_without_the_gate`] | its card or stall case is answered (`crates/engine-sdk/src/sdk_owner.rs::answered_without_the_gate`) | not in the queue | no look would bring it a host, so whoever answers has one take its session over (`take_if_unowned`) |
-| Granted | `GrantSlot` recorded | Told to go on | the task owns the slot and leaves the queue (M-LIFE-22) |
+| Granted | `GrantSlot` recorded [nothing holds its execution] | Told to go on | the task owns the slot and leaves the queue (M-LIFE-22); a permit names its carrier (M-ENGINE-33) |
+| Turn waiting [no host, and something holds its execution (`ExecutionHold`)] | a look of the gate | Turn waiting | no permit; the hold pokes the gate when it ends |
 | Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: the task owns a slot, or a command of it runs; if its host rested, only when `room_for_a_host` finds room] | Told to go on | `go`, without the queue and without counting the task twice |
 | Turn waiting [owns no slot, its pull requests merged and the user wrote to it since: `goes_on_without_a_slot`] | `grant_turns` / `may_take_turn` [if its host rested, only when `room_for_a_host` finds room] | Told to go on | `go`, without the queue and without counting the task; a command of it waits until that turn ends, and then for a slot |
 | Told to go on (command) | `may_run_commands` | out | the command starts (`crates/command-runs/src/runs.rs::Runs::reconcile`); `go_on` bumps the `turn` watch, which wakes the command loop |
 | (owns a slot, over the limit) | `return_slots` in `pass_at`, `ask` or `may_take_turn` [`at_a_pause`: its turn ended and no command of it runs] | (owns none) | `ReturnSlots`; what it goes on with next waits for its turn |
 | Told to go on | [domain stops waiting, or more waits than it was told] | out | `grant_turns` |
-| Told to go on | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn let go on after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
+| Told to go on | `owner_ended` (the carrier ended without handing the input) | Turn waiting | the owner reads as ended in the same hold of the mutex (`ends`), so a turn let go on after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
 | Return admitted | `carries_slot_over` [≤ `IN_FLIGHT`] | Taken | (`crates/engine-ports/src/admission.rs`) |
 
 - **Rejected**: returned as a typed `Err(Hold)`. A return that the domain rejects stays in `refused` with the
@@ -2300,7 +2303,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - enforced: one slot per task, with its age, because both are the one state of M-LIFE-22;
   - assumed: "a reservation has no timer" (doc), which does not hold (F-ENGINE-1).
 - **Persistence and restart**:
-  - lost: `admitted`, `granting`, `going`, `over`, `asking`, `at_work`, `refused`, `telling` (the first look finds
+  - lost: `admitted`, `granting`, `permits`, `over`, `asking`, `at_work`, `refused`, `telling` (the first look finds
     `over` again);
   - survive: `held`, `resumed`, `owed`, and the slot each task owns, its host and the time its turn waits since
     (domain, M-LIFE-22);
@@ -2391,6 +2394,9 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 - **Kind**: composite, implicit. **Defined in**: `Owners` (`crates/engine-sdk/src/sdk_owner.rs::Owners`), `Driver` (`Driver`),
   `Owner` (`Owner`) and the owner generation in the store (`crates/store-sqlite/src/owner.rs::adopt`;
   `reserve_owner` does a compare-and-swap). Also the folder's `host.lock` and the `stopped-by-alondra` mark.
+- **Turns**: `take_if_unowned` answers with a carrier (`Owner`, or `Takeover`: a launch, retake or transition under
+  way) or with the `ExecutionHold` that keeps a host from taking the turn (M-ENGINE-33). A launch or retake that
+  ends with no owner calls `owner_ended`, and the end of each hold pokes the gate.
 - **States per task**:
 
 | State | Encoding |
@@ -3892,6 +3898,28 @@ name = "PRICES_EVERY_MS"
 where = "crates/daemon-server/src/model_data.rs"
 decides = "pace"
 ```
+
+### M-ENGINE-33 · Turn permit (`TurnPermit`)
+
+```toml state-machine
+id = "M-ENGINE-33"
+code = ["crates/engine-admission/src/turn_permit.rs::TurnPermit", "crates/engine-ports/src/hosts.rs::ExecutionHold"]
+truth = ["memory"]
+```
+
+- **Kind**: explicit, per task, in memory. A restart starts with none.
+- **States**: `Waiting`, and `Carried { by: Owner | Takeover }`. There is no permit without a carrier.
+
+| From | Event [guard] | To |
+|---|---|---|
+| Waiting | the gate lets the turn go on [nothing holds the execution] | Carried |
+| Waiting | the gate lets the turn go on [held] | Waiting |
+| Carried | the carrier ends without handing the input (`owner_ended`) | Waiting |
+| Carried | the node reads the input, or the turn is withdrawn (the task ends or stops waiting) | Waiting (no entry) |
+
+- **Holds** (`ExecutionHold`, closed list, each with what ends it): a move of the worktree, a change of session, a change
+  of account, a card that asks the user, not enough disk, Alondra still starting, nothing for a host to take. A task
+  that has a host, or whose node goes on, is never held.
 
 ### M-ENGINE-11 · Machine incident (explicit: `Option<Incident>` + `step_with_disk_measurement`)
 

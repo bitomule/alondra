@@ -1,0 +1,12 @@
+depends = ["task-slot", "kept-slot", "running-reason", "worktree-volume"]
+
+# The permit of one turn that waits for the admission gate.
+[machine.TurnPermit]
+verify = ["bazel"]
+states = ["waiting*", "carried", "over!"]
+transitions = [
+  { event = "carrier-takes-it", from = ["waiting"], to = "carried", guard = "nothing else holds the task's execution, and the gate has the slot and the room" },
+  { event = "carrier-ends", from = ["carried"], to = "waiting", guard = "the node has not read the input" },
+  { event = "node-reads-it", from = ["carried"], to = "over" },
+  { event = "turn-is-withdrawn", from = ["waiting", "carried"], to = "over", guard = "the task ended or stopped asking for the turn" },
+]

@@ -7,7 +7,7 @@ use alondra_domain_model::{AgentId, DomainError, DomainState, NodeEvent, TaskId}
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::admission::{AdmissionEngine, NodeReport};
 use alondra_engine_ports::api::ApiWatch;
-use alondra_engine_ports::hosts::SdkHosts;
+use alondra_engine_ports::hosts::{Claim, ExecutionHold, SdkHosts};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -48,8 +48,12 @@ impl Hosts<'_> {
         self.port.halt(self.runtime, task, agent);
     }
 
-    pub fn take_if_unowned(&self, task: &TaskId) {
-        self.port.take_if_unowned(self.runtime, task);
+    pub fn take_if_unowned(&self, task: &TaskId) -> Claim {
+        self.port.take_if_unowned(self.runtime, task)
+    }
+
+    pub fn execution_hold(&self, task: &TaskId) -> Option<ExecutionHold> {
+        self.port.execution_hold(self.runtime, task)
     }
 
     pub fn close_hosts_of_ended_nodes(&self, state: &DomainState) {
