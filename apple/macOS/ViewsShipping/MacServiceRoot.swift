@@ -115,21 +115,39 @@ private struct DemoAccountView: View {
     }
 }
 
-/// The captures of the sandbox open a row at launch, because driving the window needs an accessibility grant.
+/// The captures of the sandbox open a row, and press a button of it, at launch, because driving the window needs an accessibility grant.
 @MainActor
 private enum SandboxCapture {
     static func show(in store: StoreOf<MacAppFeature>) {
         let environment = ProcessInfo.processInfo.environment
         guard environment["ALONDRA_SANDBOX"] == "1", let title = environment["ALONDRA_SHOW_ROW"],
               let document = store.macPresentation.sidebarDocument,
-              let key = key(ofRowTitled: title, in: rows(in: document)),
-              store.macPresentation.selection != .viewKey(key) else { return }
+              let key = key(ofRowTitled: title, in: rows(in: document)) else { return }
+        if let label = environment["ALONDRA_PRESS"], !pressed {
+            pressed = true
+            press(label, in: store)
+        }
+        guard store.macPresentation.selection != .viewKey(key) else { return }
         NSApplication.shared.windows.first(where: \.isVisible)?.setFrame(NSRect(x: 40, y: 40, width: 1400, height: 900), display: true)
         store.send(.macPresentation(.select(.viewKey(key))))
         FileHandle.standardOutput.write(Data("\(shownMark)\n".utf8))
     }
 
+    private static func press(_ label: String, in store: StoreOf<MacAppFeature>) {
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            let items = store.macPresentation.detailDocument?.sections.flatMap(\.items) ?? []
+            let buttons = items.flatMap { item -> [AlondraContract.Action] in if case .actions(let bar) = item { bar.actions } else { [] } }
+            guard let action = buttons.first(where: { $0.label == label }) else { return }
+            store.send(.macPresentation(.beginViewAction(action)))
+            guard action.confirm != nil else { return }
+            try? await Task.sleep(for: .seconds(2))
+            store.send(.macPresentation(.action(.submit)))
+        }
+    }
+
     private static let shownMark = "ALONDRA_ROW_SHOWN"
+    private static var pressed = false
 
     private static func rows(in document: ViewDocument) -> [Row] {
         document.sections.flatMap(\.items).compactMap { if case .row(let row) = $0 { row } else { nil } }
