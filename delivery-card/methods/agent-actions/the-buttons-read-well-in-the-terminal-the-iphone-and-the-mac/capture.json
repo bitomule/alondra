@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "22983e34f0f7f2a50de0bc0628066029",
+      "verdict": "unmet",
+      "evidence": [
+        "docs/captures/agent-actions/ios-accept-en-dark.png 2242ec4d6e88d13aa9ca4b9da6cbcb73",
+        "docs/captures/agent-actions/ios-accept-en-light.png 8ce5568e371e2c46f083d2a2655f4f77",
+        "docs/captures/agent-actions/ios-accept-es-dark.png f5a1ced0708865ad2f0a82414b58336c",
+        "docs/captures/agent-actions/ios-accept-es-light.png 58819eae784d531ea484d5e3518c2a26",
+        "docs/captures/agent-actions/ios-confirm-en-dark.png ce01485986a524a27c75fbd425414879",
+        "docs/captures/agent-actions/ios-confirm-en-light.png 8b8c963548995ac2448724c37ea3e3f7",
+        "docs/captures/agent-actions/ios-confirm-es-dark.png b31e4a2fbd03db9b4a31ebacc4edda7e",
+        "docs/captures/agent-actions/ios-confirm-es-light.png 61c317798622712d02efa79b6708bfb8",
+        "docs/captures/agent-actions/ios-results-en-dark.png 7b8b3986990e37f3f73f7aac9081c095",
+        "docs/captures/agent-actions/ios-results-en-light.png 40d9c1a1ff70e20640ad63f463e62d34",
+        "docs/captures/agent-actions/ios-results-es-dark.png ddf143a58297563074cc17cbe172ed86",
+        "docs/captures/agent-actions/ios-results-es-light.png c45a49987cb18f84d6a21c1682a84954",
+        "docs/captures/agent-actions/ios-running-en-dark.png 2726ab2f3458cf77b44c9c1eb7b04272",
+        "docs/captures/agent-actions/ios-running-en-light.png a86907c29a676da12ff36c427dabc6e4",
+        "docs/captures/agent-actions/ios-running-es-dark.png 6c1cf1813a5c862d1d960e252c338fec",
+        "docs/captures/agent-actions/ios-running-es-light.png 3c0e274b935cee39667b92b39c47a6c0",
+        "docs/captures/agent-actions/mac-results-en-dark.png e272818dd0a23fbaa7709c8af8284f38",
+        "docs/captures/agent-actions/mac-results-en-light.png 74f209187af0074df4cb958edc0f1bc9",
+        "docs/captures/agent-actions/mac-results-es-dark.png 83cc7e85d881b86186bc0c951fb61444",
+        "docs/captures/agent-actions/mac-results-es-light.png 028f6e2cf8c8949b456f20ee07437150",
+        "docs/captures/agent-actions/mac-running-en-dark.png cc2b2219aad3be88976574c451b5856e",
+        "docs/captures/agent-actions/mac-running-en-light.png 49589207b0deeea7c5cd6d2f89f1be17",
+        "docs/captures/agent-actions/mac-running-es-dark.png 421e7e1d60e1bb7429f519b5b07d61d3",
+        "docs/captures/agent-actions/mac-running-es-light.png b0ff86ea95391bfa19d85a9beb69f98e",
+        "docs/captures/agent-actions/tui-accept-en-dark.png ae27b3912828a70ece22eacb0b613bbf",
+        "docs/captures/agent-actions/tui-accept-en-light.png 9674daaefc8ff44ad712d872ac0eacfe",
+        "docs/captures/agent-actions/tui-accept-es-dark.png 7be6959423f392a7a9400afc6aea4824",
+        "docs/captures/agent-actions/tui-accept-es-light.png c3b1e0b865baa206811f104d9f187ffd",
+        "docs/captures/agent-actions/tui-confirm-en-dark.png 1650048c71464547c610bc45e3bc1a42",
+        "docs/captures/agent-actions/tui-confirm-en-light.png 39ed8ef333cc66415494061aa3c933d2",
+        "docs/captures/agent-actions/tui-confirm-es-dark.png 611a3d2f45a8f5ac707f6284bdf206b5",
+        "docs/captures/agent-actions/tui-confirm-es-light.png f47a9772f279197b75ecc1779466d1fc",
+        "docs/captures/agent-actions/tui-results-en-dark.png e1fd0882a8683467a3ace0f91bd85a57",
+        "docs/captures/agent-actions/tui-results-en-light.png acad6e5edc93be91ed0bd3f1890c5949",
+        "docs/captures/agent-actions/tui-results-es-dark.png bd1853dc7dab3760ffebbe56d096843c",
+        "docs/captures/agent-actions/tui-results-es-light.png 6d1c9a5a2e866ff414da713855320319",
+        "docs/captures/agent-actions/tui-running-en-dark.png 767b14bfb6db01d3e7317bb3405a0e37",
+        "docs/captures/agent-actions/tui-running-en-light.png 06431f0048241075e128ef845c8616ed",
+        "docs/captures/agent-actions/tui-running-es-dark.png e5587ce623201f568873770ce2556be8",
+        "docs/captures/agent-actions/tui-running-es-light.png d2a47f3be8c723c43504ddbf99438f53"
+      ]
+    }
+  ]
+}
