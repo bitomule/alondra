@@ -309,6 +309,12 @@ The task then proposes to retire that file, and once the user approves, the file
 delivery is accepted without it. A file the task never approved outside the folders of specs cannot
 be proposed, nor can new text for one it did.
 
+Approved settings that stop keeping a folder of decisions cover its files too: a delivery that holds
+those settings exactly as approved may delete them, without proposing each one. Without that
+approval, or while the branch still keeps the folder, deleting one is refused, and so is changing
+its text. A folder that moves counts as retired for the old files; the new ones still need
+approval.
+
 Every commit the delivery reads is compared this way: the one the task's worktree is at and the
 commit of each of its pull requests, so a pull request whose branch brought the default branch in
 with a clean merge is accepted too. Only the worktrees of the task's own repository are compared
