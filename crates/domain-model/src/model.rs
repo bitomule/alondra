@@ -172,6 +172,9 @@ pub struct Task {
     /// The commands its node handed Alondra with `run_command`, until the node was told how they ended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub command_runs: Vec<crate::command_runs::CommandRun>,
+    /// Every press of a button of its deliveries, the latest last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_runs: Vec<crate::ActionRun>,
     /// Its node's final delivery GitHub's rate limit held back, until GitHub answers again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github_wait: Option<crate::github_wait::GithubWait>,
@@ -1279,6 +1282,9 @@ pub struct CardSpec {
     /// it did not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_decisions: Option<Vec<crate::OwnDecision>>,
+    /// The buttons the agent offers with a final delivery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Box<crate::DeliveryActions>>,
 }
 /// A place that holds one open card at a time: a new card in it replaces the open one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1384,6 +1390,7 @@ impl CardSpec {
             language: None,
             summary: None,
             own_decisions: None,
+            actions: None,
         }
     }
     pub fn needing(mut self, need: impl Into<String>) -> Self {

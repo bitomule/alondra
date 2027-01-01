@@ -323,3 +323,5 @@ crates/spec-help/src/words.rs	if let Some((kind, boundary)) = detail.split_once(
 crates/spec-help/src/words.rs	let (kind, named) = head.strip_prefix("**")?.split_once("** ")?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
 crates/spec-help/src/words.rs	if let Some(path) = detail.strip_prefix("Runner: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
 crates/spec-help/src/words.rs	let mut rest = text.strip_prefix(parts.next()?)?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/cli-tui/src/tui/view_render.rs	action.description = Some(sentence.text.strip_prefix(&lead).unwrap_or(&sentence.text).to_owned());	display	drops the label the button already shows from the sentence beside it
+crates/domain-model/src/action_runs.rs	if label.is_empty() || label.chars().count() > LABEL_MAX || label.contains(['\n', '\r']) {	format	a button label is one line

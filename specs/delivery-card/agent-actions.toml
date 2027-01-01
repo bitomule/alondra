@@ -1,0 +1,11 @@
+[machine.ActionRun]
+verify = ["bazel"]
+states = ["requested*", "running", "done!", "failed!", "withdrawn!"]
+transitions = [
+  { event = "agent-takes-it", from = ["requested"], to = "running" },
+  { event = "agent-reports-done", from = ["running"], to = "done" },
+  { event = "agent-reports-failure", from = ["running"], to = "failed" },
+  { event = "agent-never-reports", from = ["running"], to = "failed", guard = "it was already reminded once" },
+  { event = "delivery-goes-back", from = ["requested", "running"], to = "withdrawn", guard = "changes asked, a newer delivery or a code change" },
+  { event = "task-is-cancelled", from = ["requested", "running"], to = "withdrawn" },
+]

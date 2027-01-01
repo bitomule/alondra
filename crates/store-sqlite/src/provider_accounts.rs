@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS account_model_catalogs(provider TEXT NOT NULL, accoun
 CREATE TABLE IF NOT EXISTS task_selections(task_id TEXT PRIMARY KEY REFERENCES tasks(id), selection TEXT NOT NULL CHECK(json_valid(selection)), pending TEXT CHECK(pending IS NULL OR json_valid(pending)));\
 CREATE TABLE IF NOT EXISTS task_move_refusals(task_id TEXT PRIMARY KEY REFERENCES tasks(id), refused TEXT NOT NULL CHECK(json_valid(refused)));\
 CREATE TABLE IF NOT EXISTS task_fresh_sessions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), cause TEXT NOT NULL CHECK(json_valid(cause)));\
+CREATE TABLE IF NOT EXISTS task_action_runs(task_id TEXT PRIMARY KEY REFERENCES tasks(id), runs TEXT NOT NULL CHECK(json_valid(runs)));\
 CREATE TABLE IF NOT EXISTS task_cancelled_new_sessions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), cancelled TEXT NOT NULL CHECK(json_valid(cancelled)));\
 CREATE TABLE IF NOT EXISTS task_native_retries(task_id TEXT PRIMARY KEY REFERENCES tasks(id), retries TEXT NOT NULL CHECK(json_valid(retries)));\
 CREATE TABLE IF NOT EXISTS task_node_tools(task_id TEXT PRIMARY KEY REFERENCES tasks(id), tools TEXT NOT NULL CHECK(json_valid(tools)));\
@@ -68,6 +69,13 @@ pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) ->
         match &task.fresh_session {
             Some(cause) => { exec(c, "INSERT INTO task_fresh_sessions(task_id,cause) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET cause=excluded.cause", params![task.id.0, serde_json::to_string(cause)?])?; }
             None => { exec(c, "DELETE FROM task_fresh_sessions WHERE task_id=?1", [&task.id.0])?; }
+        }
+    }
+    for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(!task.action_runs.is_empty(), |prior| prior.action_runs != task.action_runs)) {
+        if task.action_runs.is_empty() {
+            exec(c, "DELETE FROM task_action_runs WHERE task_id=?1", [&task.id.0])?;
+        } else {
+            exec(c, "INSERT INTO task_action_runs(task_id,runs) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET runs=excluded.runs", params![task.id.0, serde_json::to_string(&task.action_runs)?])?;
         }
     }
     for task in changed.iter().copied().filter(|task| before.tasks.get(&task.id).map_or(task.cancelled_new_session.is_some(), |prior| prior.cancelled_new_session != task.cancelled_new_session)) {
@@ -152,6 +160,13 @@ pub(super) fn load(c: &Connection, state: &mut DomainState) -> Result<()> {
         for row in statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
             let (id, cause) = row?;
             state.tasks.get_mut(&TaskId::from(id)).context("fresh session task missing")?.fresh_session = Some(serde_json::from_str(&cause)?);
+        }
+    }
+    if exists("task_action_runs")? {
+        let mut statement = c.prepare("SELECT task_id,runs FROM task_action_runs")?;
+        for row in statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
+            let (id, runs) = row?;
+            state.tasks.get_mut(&TaskId::from(id)).context("action runs task missing")?.action_runs = serde_json::from_str(&runs)?;
         }
     }
     if exists("task_cancelled_new_sessions")? {

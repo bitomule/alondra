@@ -10,6 +10,8 @@ pub struct OutboxMessage {
     pub interaction_id: Option<String>,
     pub message: String,
     pub state: String,
+    /// The run of a delivery's button whose end this notice tells the user.
+    pub ended_run: Option<String>,
 }
 
 pub const ALONDRA: &str = "Alondra";

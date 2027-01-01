@@ -136,6 +136,16 @@ mod tests {
         }
     }
 
+    // spec: delivery-card/agent-actions/the-buttons-are-in-the-user-s-language
+    #[test]
+    fn a_result_with_buttons_in_another_language_than_the_users_is_refused() {
+        let mut command = result(Some(Lang::En));
+        let Command::PresentResult { card, .. } = &mut command else { unreachable!() };
+        card.actions = Some(Default::default());
+        let refused = refusal(&command, Lang::Es).expect("refused");
+        assert!(refused.code == MISMATCH && refused.message.contains("language \"es\""), "{}", refused.message);
+    }
+
     // spec: delivery-card/own-decisions/language
     #[test]
     fn work_handed_over_in_another_language_than_the_users_is_refused() {

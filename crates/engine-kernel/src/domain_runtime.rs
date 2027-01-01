@@ -1343,6 +1343,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordCommitReading { task_id, .. }
         | Command::RequestTaskSelection { task_id, .. }
         | Command::MoveTask { task_id, .. }
+        | Command::ReportAction { task_id, .. }
         | Command::SettlePlanReview { task_id, .. }
         | Command::SettleStall { task_id, .. } => Some(task_id.clone()),
         Command::PublishInformation { scope, .. }
@@ -1372,6 +1373,9 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
             presentation_id, ..
         }
         | Command::DecideProposedPlan {
+            presentation_id, ..
+        }
+        | Command::PressAction {
             presentation_id, ..
         }
         | Command::AuthorizeMerge {

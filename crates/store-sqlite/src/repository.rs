@@ -372,7 +372,7 @@ fn changed<'a, K: 'a, V: PartialEq + 'a, M: Mapping<K, V>>(
 fn task_row(t: &Task) -> Result<Map<String, Value>> {
     let mut row = object(t)?;
     row.remove("pending_user_inputs");
-    strip(&mut row, &["ended_task_waits", "command_runs", "github_wait", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "slot", "host_failures", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "cancelled_new_session", "native_retries", "node_tools", "allowed", "project", "continues", "created_revision"]);
+    strip(&mut row, &["ended_task_waits", "command_runs", "github_wait", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "slot", "host_failures", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "action_runs", "cancelled_new_session", "native_retries", "node_tools", "allowed", "project", "continues", "created_revision"]);
     // The column's check predates the two states that split `in_review`; the state is derived
     // from the facts when the store is read, so either of them is kept as the old value.
     if matches!(t.state, TaskState::AwaitingBlocker | TaskState::ForYourReview) {
@@ -2067,6 +2067,14 @@ pub(super) fn allow_several_prs_per_task(tx: &rusqlite::Transaction<'_>) -> rusq
     tx.execute_batch(&table.replace(ONE_PR, "task_id TEXT NOT NULL REFERENCES tasks(id)"))?;
     tx.execute_batch("INSERT INTO pull_requests SELECT * FROM pull_requests_copy; DROP TABLE pull_requests_copy;")?;
     attached.iter().try_for_each(|sql| tx.execute_batch(sql))
+}
+/// Which ended run a user notice is about; the other user notices name none.
+pub(super) fn add_ended_run_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('domain_message_user_targets') WHERE name='ended_run'", [], |row| row.get::<_, i64>(0))? == 1;
+    if present {
+        return Ok(());
+    }
+    tx.execute_batch("ALTER TABLE domain_message_user_targets ADD COLUMN ended_run TEXT")
 }
 pub(super) fn add_shortened_column(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
     let present = tx.query_row("SELECT count(*) FROM pragma_table_info('interactions') WHERE name='shortened'", [], |row| row.get::<_, i64>(0))? == 1;

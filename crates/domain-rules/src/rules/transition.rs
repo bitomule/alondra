@@ -546,6 +546,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
     github_wait_rules::drop_waits_nothing_ends(&mut next);
     next.end_lapsed_awaits(&mut effects, &mut lifecycles)?;
+    next.advance_action_runs(&mut effects, &mut lifecycles)?;
     if !matches!(envelope.command, Command::CompactEndedTasks { .. }) {
         retire_replaced_pr_records(&mut next, &mut effects, &mut lifecycles)?;
     }

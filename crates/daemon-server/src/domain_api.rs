@@ -71,7 +71,7 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         ("/requests/{id}/close", "POST"), ("/requests/{id}/title", "POST"),
         ("/requests/{request_id}/tasks", "POST"),
         ("/tasks/{id}/assignee", "PUT"),
-        ("/tasks/{id}/dependencies", "PUT"), ("/tasks/{id}/relations", "PUT"), ("/tasks/{id}/priority", "PUT"), ("/tasks/{id}/verdict", "POST"),
+        ("/tasks/{id}/dependencies", "PUT"), ("/tasks/{id}/relations", "PUT"), ("/tasks/{id}/priority", "PUT"), ("/tasks/{id}/verdict", "POST"), ("/tasks/{id}/action-reports", "POST"),
         ("/tasks/{id}/start", "POST"),
         ("/tasks/{id}/documents", "POST"), ("/tasks/{id}/documents/{document_id}", "PUT"),
         ("/tasks/{id}/documents/{document_id}/review", "PUT"),
@@ -710,6 +710,7 @@ pub(crate) fn resource_envelope(
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/dependencies") => ("set_dependencies", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/relations") => ("set_relations", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/priority") => ("set_priority", Some(("task_id", task?))),
+        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/action-reports") => ("report_action", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/verdict") => ("record_verdict", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/specs") => ("propose_specs", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/spec-changes") => ("request_spec_change", Some(("task_id", task?))),
@@ -838,7 +839,7 @@ pub(crate) fn is_resource_mutation_path(method: &str, path: &str) -> bool {
     let registered = match (method, segments.as_slice()) {
         ("POST", ["requests"] | ["questions"] | ["question-groups"] | ["action-requests"] | ["messages"] | ["problems"])
         | ("POST", ["requests", _, "close"] | ["requests", _, "title"] | ["requests", _, "tasks"])
-        | ("POST", ["tasks", _, "verdict"] | ["tasks", _, "start"] | ["tasks", _, "documents"] | ["tasks", _, "document-links"]
+        | ("POST", ["tasks", _, "action-reports"] | ["tasks", _, "verdict"] | ["tasks", _, "start"] | ["tasks", _, "documents"] | ["tasks", _, "document-links"]
             | ["tasks", _, "pull-requests"] | ["tasks", _, "results"] | ["tasks", _, "stack-readiness"]
             | ["tasks", _, "completion"] | ["tasks", _, "cancellation"] | ["tasks", _, "absorption"] | ["tasks", _, "reopening"] | ["tasks", _, "cleanup"]
             | ["tasks", _, "command-runs"] | ["tasks", _, "spec-runs"]
@@ -1355,7 +1356,7 @@ async fn checked_producer_command<H: DomainHost>(
     };
     let mut envelope = envelope;
     if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. } | Command::RecordValidations { .. } | Command::AskJudgment { .. })
-        || crate::validation_checks::names_a_worktree(&envelope.command) {
+        || crate::validation_checks::names_a_worktree(&envelope.command) || crate::validation_checks::reads_the_worktree_for_actions(&envelope.command) {
         let (reading, mut command) = (host.clone(), envelope.command.clone());
         let stamped = steps.step("reading the task's commit with git", alondra_core::clock::spawn_blocking(move || {
             crate::validation_checks::stamp(reading.domain(), reading.delivery_reviews().readings(), &mut command, &tips).map(|()| command)

@@ -1712,6 +1712,44 @@ variants = ["Awaited", "Started", "StartAgain"]
 - **Concurrency**: only system commands and the answer to the card change it; a notice of another generation is refused.
 - **Time**: none; no timer decides anything.
 
+### M-LIFE-26 · A press on a button of a delivery (`ActionRun`)
+
+```toml state-machine
+id = "M-LIFE-26"
+code = ["crates/domain-model/src/action_runs.rs::ActionRun", "crates/domain-model/src/action_runs.rs::advance_action_runs", "crates/domain-rules/src/rules/action_rules.rs::press", "crates/domain-rules/src/rules/action_rules.rs::report"]
+states = "crates/domain-model/src/action_runs.rs::ActionRunState"
+variants = ["Requested", "Running", "Done", "Failed", "Withdrawn"]
+terminals = ["Done", "Failed", "Withdrawn"]
+initial = ["Requested"]
+transitions = ["Requested -> Running", "Requested -> Withdrawn", "Running -> Done", "Running -> Failed", "Running -> Withdrawn"]
+truth = ["sqlite:task_action_runs"]
+```
+
+- **Kind**: explicit, one per press (`Task::action_runs`). **Defined in**: `crates/domain-model/src/action_runs.rs::ActionRunState`.
+  The card, the accept warning, the closing of the task and the notice to the phone read it; none keeps its own.
+- **States**: `requested` (the press waits for its agent), `running` (the agent took it), and the ends `done`, `failed`
+  and `withdrawn`. At most one run of a task is not ended.
+- **Moves**:
+
+| From | Event [guard] | To |
+|---|---|---|
+| none | `PressAction` [the user, the open final delivery, no run open] | `requested`, and the agent is told |
+| `requested` | the agent takes the input that carries the press | `running` |
+| `running` | `ReportAction` done [its worktree is the delivered commit] | `done` |
+| `running` | `ReportAction` failed | `failed` |
+| `running` | `ReportAction` needs_change | `withdrawn`, and the delivery is taken back for the change |
+| `running` | its turn ends with nothing of its own running [not yet reminded] | `running`, reminded once |
+| `running` | its turn ends with nothing of its own running [already reminded] | `failed` |
+| `requested`, `running` | the delivery is sent back or replaced, or the task is cancelled | `withdrawn` |
+
+- **Persistence and restart**: written by the commit that changes it. A press is an input of the task's journal, so a
+  restart hands a `requested` run once; a `running` one cut with its host is told to check what was done and not to repeat it
+  (`crates/domain-model/src/action_runs.rs::cut_message`).
+- **Review** (`state-machines-review.md`): one truth, the task's row of `task_action_runs`; every move is a command of the
+  domain or `advance_action_runs` at the end of every command; `requested` is moved by the agent and `running` by its report
+  or its ended turns, so none waits for nobody; a second press and a report of an ended run are refused; no timer decides
+  anything; writes are serialized by the store.
+
 ### M-STORE-15 · Saved tool outputs of ended tasks (`task_context_items`)
 
 ```toml state-machine

@@ -660,6 +660,7 @@ pub(crate) fn present_result(domain: &mut DomainState, actor: &Actor, attachment
     }
     let targets = &domain.with_open_prs(task_id, targets);
     domain.node_has_run(task_id, lifecycles)?;
+    action_rules::check_offer(card, *is_final, *nothing_to_review)?;
     if *is_final {
         withdraw_undone_question(domain, task_id);
     }

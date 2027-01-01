@@ -340,6 +340,13 @@ pub(super) fn stage(
                     Some(interaction_id.0.as_str()),
                     "A domain interaction is ready for your review.".to_owned(),
                 ),
+                DomainEffect::NotifyAction { task_id, interaction_id, .. } => (
+                    "orchestrator",
+                    None,
+                    Some(task_id.0.as_str()),
+                    Some(interaction_id.0.as_str()),
+                    "An action of a delivery ended.".to_owned(),
+                ),
                 DomainEffect::NotifyAgent {
                     agent_id,
                     task_id,
@@ -432,11 +439,14 @@ pub(super) fn stage(
                     message
                 ],
             )?;
-            if matches!(effect, DomainEffect::NotifyUser { .. }) {
+            if matches!(effect, DomainEffect::NotifyUser { .. } | DomainEffect::NotifyAction { .. }) {
                 repository::exec(
                     conn,
-                    "INSERT INTO domain_message_user_targets(message_id) VALUES(?1)",
-                    [conn.last_insert_rowid()],
+                    "INSERT INTO domain_message_user_targets(message_id,ended_run) VALUES(?1,?2)",
+                    params![conn.last_insert_rowid(), match effect {
+                        DomainEffect::NotifyAction { run, .. } => Some(run.as_str()),
+                        _ => None,
+                    }],
                 )?;
             }
             repository::exec(

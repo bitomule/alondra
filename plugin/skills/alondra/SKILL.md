@@ -531,6 +531,25 @@ entries, each `what` (one line, at most 160 characters) and `why` (at most 300),
 language. An empty list means nothing was decided. Returned work is handed over again with only the
 decisions that still hold, next to the new ones.
 
+## Buttons on your delivery
+<!-- implements: delivery-card/agent-actions -->
+
+A final delivery may offer up to three buttons of your own in `present_result`'s `actions`, each with
+an `id`, a `label` (40 characters), `does` (one sentence, 200 characters) and `reaches_others`,
+written in the user's language. Offer a button only for something you can do on the delivered commit
+that helps the user try or use the work, such as «Install on my iPhone»: never to accept, merge or ask
+a question. Declare `reaches_others` true for whatever leaves the user's own devices (publishing,
+deploying, a TestFlight beta) and say it plainly in the button. These are not `request_test`, which
+holds your task until the user answers: a button holds nothing, and the delivery stays open.
+
+A press is the user's permission for what the button says and nothing else: never merge, and never
+install or restart Alondra. When Alondra tells you a button was pressed, do it on the delivered
+commit and end it with `report_action` (the run's id and a short text for the user): `done`,
+`failed`, or `needs_change` when it needs a code change, which you do not make for the press: Alondra
+takes the delivery back so the work is delivered again (a validator changes no code). Without a
+report you are reminded once and then it counts as failed. After your session is cut, check what was
+already done before doing anything again.
+
 ## A diagram that shows a change
 <!-- implements: diagram-marks/guidance/explains-marks -->
 

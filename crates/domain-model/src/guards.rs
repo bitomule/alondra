@@ -25,6 +25,7 @@ impl DomainState {
             Command::AcceptDelivery { presentation_id, targets } => {
                 self.accept_delivery_guard(actor, presentation_id, targets, holds).map(drop)
             }
+            Command::PressAction { presentation_id, action } => self.press_action_guard(actor, presentation_id, action).map(drop),
             Command::DecideProposedPlan { presentation_id, targets, choice } => {
                 self.decide_plan_guard(actor, presentation_id, targets, *choice, holds).map(drop)
             }

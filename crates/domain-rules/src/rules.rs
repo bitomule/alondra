@@ -14,6 +14,7 @@ mod account_settings;
 mod provider_access;
 #[path = "compaction.rs"]
 mod compaction;
+mod action_rules;
 mod continuation_rules;
 #[path = "decisions.rs"]
 mod decisions;
@@ -309,6 +310,10 @@ pub(crate) fn apply(
             checklist,
             card,
         } => present_result(domain, actor, attachments, task_id, interaction_id, body, targets, is_final, nothing_to_review, checklist, card, effects, created, lifecycles)?,
+        Command::PressAction { presentation_id, action } => action_rules::press(domain, actor, presentation_id, action, lifecycles)?,
+        Command::ReportAction { task_id, run, outcome, text, head, dirty } => {
+            action_rules::report(domain, actor, task_id, run, *outcome, text, head.as_deref(), *dirty, effects, lifecycles)?;
+        }
         Command::SubmitFeedback {
             attachments,
             presentation_id,

@@ -194,6 +194,10 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if let Some(section) = own_decisions_section(item, found, context) {
         sections.push(section);
     }
+    // implements: delivery-card/agent-actions
+    if let Some(section) = agent_actions_section(found, context) {
+        sections.push(section);
+    }
     let mut technical = None;
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
@@ -286,6 +290,66 @@ fn own_decisions_section(item: &InboxItem, interaction: &Interaction, context: &
     let entries = shown.iter().map(|decision| super::specs::commentable(decision.markdown(context.lang)));
     Some(super::Section { style: Some(super::SectionStyle::Callout), ..super::common::section("own_decisions", Some(alondra_domain_model::own_decisions::title(context.lang).into()),
         std::iter::once(origin).chain(entries).collect()) })
+}
+
+/// The buttons the agent offers with its delivery, each with what it does and how its last press
+/// went.
+fn agent_actions_section(interaction: &Interaction, context: &RenderContext<'_>) -> Option<super::Section> {
+    let offer = interaction.card.actions.as_deref().filter(|offer| !offer.list.is_empty())?;
+    let Scope::Task { task_id } = &interaction.scope else { return None };
+    let task = context.domain.tasks.get(task_id)?;
+    let lang = context.lang;
+    let open = context.domain.open_action_run(task_id);
+    let takes = context.domain.takes_actions(task_id, &interaction.id);
+    let mut items = vec![];
+    for action in &offer.list {
+        items.push(markdown(format!("**{}** · {}", action.label, action.does)));
+        if takes && let Some(id) = action_id(Verb::AgentAction, &interaction.id.0, interaction.revision, Some(action.id.clone())) {
+            let mut button = button(id.to_string(), &action.label, Role::Neutral);
+            button.stamp = Some(t!(lang, "Asked", "Pedido").into());
+            if action.reaches_others() {
+                button.confirm = Some(super::Confirm {
+                    cancel: None,
+                    title: action.label.clone(),
+                    message: t!(lang, "This reaches other people with work you have not accepted yet. It may not be possible to undo.",
+                        "Esto llega a otras personas con un trabajo que aún no has aceptado. Puede que no se pueda deshacer.").into(),
+                    button: t!(lang, "Do it", "Hacerlo").into(),
+                });
+            }
+            if let Some(run) = open {
+                button.enabled = false;
+                button.disabled_reason = Some(alondra_domain_model::action_runs::busy_reason(&run.label, lang));
+            }
+            items.push(Item::Actions(super::ActionBar { actions: vec![painted(button, false)] }));
+        }
+        let last = task.action_runs.iter().rev().find(|run| run.delivery == interaction.id && run.action == action.id);
+        if let Some((run, text)) = last.and_then(|run| Some((run, alondra_domain_model::action_runs::status(run, lang)?))) {
+            let tone = match run.state {
+                alondra_domain_model::ActionRunState::Done => Tone::Success,
+                alondra_domain_model::ActionRunState::Failed => Tone::Critical,
+                _ => Tone::Info,
+            };
+            items.push(Item::Notice(super::Notice { text, tone, action: None }));
+        }
+    }
+    Some(super::common::section("agent_actions", Some(alondra_domain_model::action_runs::title(lang).into()), items))
+}
+
+/// Accepting while a press of the delivery is not finished says so first.
+fn warn_of_unfinished(action: &mut Action, interaction: &Interaction, context: &RenderContext<'_>) {
+    let Scope::Task { task_id } = &interaction.scope else { return };
+    let Some(run) = context.domain.open_action_run(task_id).filter(|run| run.delivery == interaction.id) else { return };
+    let lang = context.lang;
+    let warning = alondra_domain_model::action_runs::unfinished_message(&run.label, lang);
+    match action.confirm.as_mut() {
+        Some(confirm) => confirm.message = format!("{warning}\n\n{}", confirm.message),
+        None => action.confirm = Some(super::Confirm {
+            cancel: None,
+            title: t!(lang, "Accept now?", "¿Aceptar ya?").into(),
+            message: warning,
+            button: action.label.clone(),
+        }),
+    }
 }
 
 // implements: spec-summaries
@@ -2585,6 +2649,7 @@ fn delivery_actions(
         if action.enabled {
             let take = if read_only && closes_task { Take::Done } else if document { Take::Approve } else { Take::Accept };
             asks_first(&mut action, take, interaction, context);
+            warn_of_unfinished(&mut action, interaction, context);
         }
         Some(action)
     };
@@ -2647,6 +2712,9 @@ fn delivery_actions(
     if let Some(action) = visible.last_mut().filter(|action| action.id.starts_with("changes:")) {
         action.comments = Some(CommentSpec { kind: super::CommentKind::DiffLines });
         action.link = Some(Link::View { key: format!("pull_request:{}", pr.id) });
+    }
+    for action in visible.iter_mut().filter(|action| action.enabled && ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Merge)) {
+        warn_of_unfinished(action, interaction, context);
     }
     if pr.state == PrState::Open && !pr.identity.is_unverified() {
         let subject = if own_pr(item).is_some() { &pr.id.0 } else { &interaction.id.0 };

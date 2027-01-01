@@ -118,7 +118,7 @@ pub(crate) fn wrap_up_step(domain: &mut DomainState, effects: &mut Vec<DomainEff
     let revision = domain.revision + 1;
     let cards = TaskCards::new(domain);
     let ids: Vec<TaskId> = domain.open_tasks()
-        .filter(|t| !cards.blockers(&t.id) && !cards.unanswered(&t.id))
+        .filter(|t| !cards.blockers(&t.id) && !cards.unanswered(&t.id) && domain.open_action_run(&t.id).is_none())
         .map(|t| t.id.clone())
         .collect();
     let mut told = false;
