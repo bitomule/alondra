@@ -50,7 +50,9 @@ pub(crate) fn report(
     effects: &mut Vec<DomainEffect>,
     lifecycles: &mut Lifecycles,
 ) -> Result<()> {
-    domain.assigned(actor, task_id)?;
+    if domain.assigned(actor, task_id).is_err() {
+        return refuse("action_run_unknown", "run", "This task has no run with that id");
+    }
     domain.advance_action_run(task_id, run, effects, lifecycles)?;
     let Some(found) = domain.tasks[task_id].action_runs.iter().find(|r| r.id == run).cloned() else {
         return refuse("action_run_unknown", "run", "This task has no run with that id");

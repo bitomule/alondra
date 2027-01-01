@@ -201,6 +201,37 @@ fn a_press_reaches_a_resting_agent_and_the_run_starts_when_it_takes_it() {
     assert_aggregate_rules(&s);
 }
 
+// spec: delivery-card/agent-actions/a-press-reaches-an-agent-that-is-not-running
+#[test]
+fn a_press_brings_back_the_same_session_after_its_program_closed() {
+    let mut s = delivered(vec![install()]);
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
+    press(&mut s);
+    let lifecycle = replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap();
+    let execution = lifecycle.execution().expect("its session is kept");
+    assert_eq!((execution.generation(), s.waits_for_turn(&"t".into())), (1, true), "a turn is owed to the same session");
+    assert_eq!(pending(&s), [last_run(&s).input]);
+    takes(&mut s, "turn-2");
+    assert_eq!(last_run(&s).state, ActionRunState::Running);
+    assert_aggregate_rules(&s);
+}
+
+// spec: delivery-card/agent-actions/a-press-reaches-an-agent-that-is-not-running
+#[test]
+fn a_press_keeps_its_agents_slot_while_other_tasks_fill_the_rest() {
+    let mut s = delivered(vec![install()]);
+    for n in 0..12 {
+        let (id, agent) = (format!("busy-{n}"), format!("node-{n}"));
+        must(&mut s, Actor::System, Command::RegisterAgent { agent_id: agent.as_str().into(), name: agent.clone(), at: 0 });
+        sdk_turn(&mut s, &id, &agent);
+    }
+    press(&mut s);
+    assert!(s.tasks[&TaskId::from("t")].owns_slot(), "the press needs no slot of the queue");
+    takes(&mut s, "turn-2");
+    assert_eq!(last_run(&s).state, ActionRunState::Running);
+    assert_aggregate_rules(&s);
+}
+
 // spec: delivery-card/agent-actions/a-press-waits-while-the-mac-has-no-room-for-the-agent
 #[test]
 fn a_press_the_mac_has_no_room_for_waits_as_requested_until_the_agent_takes_it() {
@@ -238,9 +269,15 @@ fn a_report_that_does_not_fit_leaves_the_run_as_it_was() {
     let run = last_run(&done).id;
     assert_eq!(refused(&mut done, node("a"), report_of(&run, ActionOutcome::Failed, "No", COMMIT, false)).code, "action_run_settled");
 
+    let mut withdrawn = running();
+    let run = last_run(&withdrawn).id;
+    report(&mut withdrawn, ActionOutcome::NeedsChange, "The build has no signing profile");
+    takes(&mut withdrawn, "turn-3");
+    assert_eq!(refused(&mut withdrawn, node("a"), report_of(&run, ActionOutcome::Done, "Installed", COMMIT, false)).code, "action_run_settled");
+
     let mut s = running();
     let run = last_run(&s).id;
-    assert_ne!(refused(&mut s, node("b"), report_of(&run, ActionOutcome::Done, "Installed", COMMIT, false)).code, "");
+    assert_eq!(refused(&mut s, node("b"), report_of(&run, ActionOutcome::Done, "Installed", COMMIT, false)).code, "action_run_unknown");
     assert_eq!(refused(&mut s, node("a"), report_of("other", ActionOutcome::Done, "Installed", COMMIT, false)).code, "action_run_unknown");
     for text in [String::new(), "x".repeat(301)] {
         assert_eq!(refused(&mut s, node("a"), report_of(&run, ActionOutcome::Failed, &text, COMMIT, false)).code, "action_text_invalid");
@@ -258,6 +295,28 @@ fn done_on_a_worktree_that_is_not_the_delivered_commit_is_refused() {
         assert!(error.message.contains("needs_change"), "{}", error.message);
     }
     assert_eq!(last_run(&s).state, ActionRunState::Running);
+}
+
+// spec: delivery-card/ActionRun/delivery-goes-back
+#[test]
+fn changes_asked_or_a_newer_delivery_withdraw_a_requested_or_running_run() {
+    for run_state in [ActionRunState::Requested, ActionRunState::Running] {
+        for newer in [false, true] {
+            let mut s = if run_state == ActionRunState::Running { running() } else { delivered(vec![install()]) };
+            if run_state == ActionRunState::Requested {
+                press(&mut s);
+            }
+            assert_eq!(last_run(&s).state, run_state);
+            if newer {
+                must(&mut s, node("a"), result("d2", offer(vec![install()]), true, false));
+            } else {
+                must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "d1".into(),
+                    targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Change it".into(), instruction: Instruction::Changes });
+            }
+            assert_eq!(last_run(&s).state, ActionRunState::Withdrawn, "{run_state:?} newer: {newer}");
+            assert_aggregate_rules(&s);
+        }
+    }
 }
 
 // spec: delivery-card/agent-actions/an-action-that-needs-a-code-change-sends-the-work-back
@@ -292,8 +351,14 @@ fn needs_change_in_a_task_in_stages_owes_a_new_implementer() {
     ] });
     let run = last_run(&s).id;
     must(&mut s, node("c"), report_of(&run, ActionOutcome::NeedsChange, "The build has no signing profile", COMMIT, false));
+    assert_eq!(last_run(&s).state, ActionRunState::Withdrawn);
+    assert_eq!((state(&s), s.tasks[&TaskId::from("t")].final_presentation.clone()), (TaskState::Running, None));
     let handover = super::validation_tests::handover(&s).expect("a handover is owed");
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::WorkReturned));
+    super::validation_tests::hand_over(&mut s, "d", 4);
+    let started = s.lifecycle_journal[&TaskId::from("t")].iter().filter_map(|record| serde_json::to_string(record).ok()).collect::<Vec<_>>().join("\n");
+    let received = crate::replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap().pending_inputs().len();
+    assert!(received > 0 && started.contains("The build has no signing profile"), "the new implementer is told what has to change");
 }
 
 // spec: delivery-card/agent-actions/the-delivery-after-a-code-change-starts-with-nothing-pressed
@@ -341,11 +406,15 @@ fn a_turn_that_ends_waiting_for_its_command_is_not_reminded() {
 fn a_run_cut_with_its_agent_asks_it_to_check_instead_of_repeating_it() {
     let mut s = running();
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false, end: None });
-    let resumed = s.lifecycle_journal[&TaskId::from("t")].iter().filter_map(|record| match record {
-        LifecycleRecord::HostEnded { resume, .. } => Some(resume.is_some()),
+    let (resume, text) = s.lifecycle_journal[&TaskId::from("t")].iter().filter_map(|record| match record {
+        LifecycleRecord::HostEnded { resume, text, .. } => Some((resume.clone(), text.clone())),
         _ => None,
-    }).next_back();
-    assert_eq!(resumed, Some(true), "a delivery with an action running is resumed");
+    }).next_back().expect("the host ended");
+    assert!(resume.is_some(), "a delivery with an action running is resumed");
+    let text = text.expect("the resume says what to do");
+    for part in [last_run(&s).id.as_str(), "Check what was already done", "do not repeat it blindly", "report_action"] {
+        assert!(text.contains(part), "the message names {part}: {text}");
+    }
     assert_eq!(runs(&s).len(), 1);
     assert_eq!(told(&s).iter().filter(|text| text.contains("pressed the button")).count(), 1, "the request is not sent again");
     assert_aggregate_rules(&s);
@@ -383,8 +452,12 @@ fn a_press_on_a_delivery_that_is_gone_creates_no_run() {
 
 // spec: delivery-card/ActionRun/task-is-cancelled
 #[test]
-fn cancelling_the_task_withdraws_its_run() {
-    let mut s = running();
-    must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
-    assert_eq!(last_run(&s).state, ActionRunState::Withdrawn);
+fn cancelling_the_task_withdraws_its_run_requested_or_running() {
+    let mut requested = delivered(vec![install()]);
+    press(&mut requested);
+    assert_eq!(last_run(&requested).state, ActionRunState::Requested);
+    for mut s in [requested, running()] {
+        must(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None });
+        assert_eq!(last_run(&s).state, ActionRunState::Withdrawn);
+    }
 }

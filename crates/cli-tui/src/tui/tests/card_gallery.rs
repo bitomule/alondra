@@ -178,7 +178,12 @@ fn an_agents_buttons_answer_to_the_cards_numbers_and_the_reader_says_how_they_we
     let mut app = reader(view);
     let rows = screen(&mut app, 120, TALL).join("\n");
     assert!(rows.contains(&format!(" {}  Open the web", numbered + 1)), "{rows}");
-    assert!(rows.contains("Failed: port 3000 is taken"), "{rows}");
+    let lines: Vec<&str> = rows.lines().collect();
+    let at = |needle: &str| lines.iter().position(|line| line.contains(needle)).unwrap_or_else(|| panic!("no {needle}: {rows}"));
+    let button = at(&format!(" {}  Open the web", numbered + 1));
+    assert!(at("What the agent can do for you") < button, "{rows}");
+    assert_eq!(at("Starts it on this Mac"), button + 1, "{rows}");
+    assert!(at("Failed: port 3000 is taken") > button, "{rows}");
     let key = char::from_digit(numbered as u32 + 1, 10).unwrap();
     assert!(app.bindings().find(&KeyEvent::from(KeyCode::Char(key))).is_some(), "{rows}");
 }

@@ -1321,6 +1321,23 @@ mod tests {
 
     /// Task "task-a" delivered with one button, pressed and taken by its agent.
     fn pressed(domain: &crate::domain_runtime::DomainRuntime) {
+        asked(domain);
+        let state = domain.state().unwrap();
+        let lifecycle = replay(&"task-a".into(), &state.lifecycle_journal[&TaskId::from("task-a")]).unwrap();
+        let generation = lifecycle.execution().expect("admitted").generation();
+        let input = lifecycle.pending_inputs()[0].as_str().to_owned();
+        apply_command(domain, Actor::System, "turn-2", Command::RecordRuntimeFacts { task_id: "task-a".into(), generation,
+            facts: vec![RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-2".into(), input }] });
+    }
+
+    /// Task "task-a" delivered with one button and pressed while its agent rests.
+    fn asked(domain: &crate::domain_runtime::DomainRuntime) {
+        delivered(domain);
+        apply_command(domain, Actor::User { user_id: "u".into() }, "press", Command::PressAction { presentation_id: "d1".into(), action: "install".into() });
+    }
+
+    /// Task "task-a" delivered with one button, its agent resting.
+    fn delivered(domain: &crate::domain_runtime::DomainRuntime) {
         crate::domain_store::admit_through_sdk(domain, &"task-a".into(), "agent-a");
         let lifecycle = || replay(&"task-a".into(), &domain.state().unwrap().lifecycle_journal[&TaskId::from("task-a")]).unwrap();
         let generation = lifecycle().execution().expect("admitted").generation();
@@ -1337,8 +1354,6 @@ mod tests {
             task_id: "task-a".into(), interaction_id: "d1".into(), body: "Done".into(), is_final: true, nothing_to_review: false,
             targets: vec![DeliveryTarget::Text { text: "Done".into() }], checklist: vec![], card });
         apply_command(domain, Actor::System, "end", Command::RecordTurnBoundary { task_id: "task-a".into(), generation, turn: "turn-1".into(), failure: None, failed: None });
-        apply_command(domain, Actor::User { user_id: "u".into() }, "press", Command::PressAction { presentation_id: "d1".into(), action: "install".into() });
-        takes("turn-2", "turn-2");
     }
 
     fn reported(domain: &dyn Runtime, outcome: ActionOutcome, text: &str) {
@@ -1375,6 +1390,74 @@ mod tests {
             drop((read, domain));
             std::fs::remove_dir_all(home).unwrap();
         }
+    }
+
+    // spec: delivery-card/agent-actions/the-phone-is-told-when-an-action-ends
+    #[tokio::test]
+    async fn the_notice_of_an_ended_action_leaves_for_a_delivery_the_phone_already_knows() {
+        for accepted in [false, true] {
+            let (_scratch, home, domain) = quiet_fixture("action-told");
+            let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
+            let push = Push::open(&home).unwrap();
+            pressed(&domain);
+            let handed = |id| domain.store.lock().unwrap().delivery_evidence().unwrap().iter()
+                .any(|item| item.message_id == id && item.state == "handed");
+            let card = domain.store.lock().unwrap().pending_messages().unwrap().into_iter()
+                .find(|message| message.recipient_kind == "user" && message.interaction_id.as_deref() == Some("d1")).unwrap();
+            deliver_from_runtime(&*domain, &home, &push, None, &client, card.clone(), Duration::ZERO).await.unwrap();
+            assert!(handed(card.id), "the phone was told about the delivery");
+            if accepted {
+                apply_command(&*domain, Actor::User { user_id: "u".into() }, "accept", Command::AcceptDelivery {
+                    presentation_id: "d1".into(), targets: vec![DeliveryTarget::Text { text: "Done".into() }] });
+            }
+            reported(&*domain, ActionOutcome::Done, "Open Quill");
+            let [notice] = action_messages(&*domain).try_into().unwrap();
+            deliver_from_runtime(&*domain, &home, &push, None, &client, notice.clone(), Duration::ZERO).await.unwrap();
+            assert!(handed(notice.id), "accepted: {accepted}");
+            drop((client, domain));
+            std::fs::remove_dir_all(home).unwrap();
+        }
+    }
+
+    // spec: delivery-card/agent-actions/the-same-press-twice-starts-one-run
+    #[test]
+    fn one_press_that_arrives_twice_with_its_command_id_starts_one_run() {
+        let (_scratch, home, domain) = quiet_fixture("action-twice");
+        delivered(&domain);
+        let first = domain.state().unwrap();
+        let envelope = CommandEnvelope { protocol_version: 2, data_epoch: first.data_epoch.clone(), command_id: "press".into(),
+            expected_revision: first.revision, command: Command::PressAction { presentation_id: "d1".into(), action: "install".into() } };
+        let press = || domain.execute(&Actor::User { user_id: "u".into() }, &envelope, None, || Ok(())).unwrap();
+        press();
+        let once = domain.state().unwrap();
+        press();
+        let twice = domain.state().unwrap();
+        assert_eq!((twice.tasks[&TaskId::from("task-a")].action_runs.len(), twice.revision), (1, once.revision));
+        drop(domain);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    // spec: delivery-card/agent-actions/a-cut-never-repeats-an-action
+    #[test]
+    fn a_requested_press_is_asked_once_after_the_daemon_restarts() {
+        let (_scratch, home, domain) = quiet_fixture("action-restart");
+        asked(&domain);
+        let waiting = |domain: &crate::domain_runtime::DomainRuntime| {
+            let state = domain.state().unwrap();
+            let journal = &state.lifecycle_journal[&TaskId::from("task-a")];
+            let told = journal.iter().filter(|record| matches!(record,
+                alondra_domain_model::LifecycleRecord::Told { text: Some(text), .. } if text.contains("pressed the button"))).count();
+            let run = &state.tasks[&TaskId::from("task-a")].action_runs[0];
+            let pending = replay(&"task-a".into(), journal).unwrap().pending_inputs().iter().filter(|input| input.as_str() == run.input).count();
+            (told, pending, run.state)
+        };
+        let once = (1, 1, alondra_domain_model::ActionRunState::Requested);
+        assert_eq!(waiting(&domain), once);
+        drop(domain);
+        let reopened = crate::engine_tests::open(&home).unwrap();
+        assert_eq!(waiting(&reopened), once);
+        drop(reopened);
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     // spec: delivery-card/agent-actions/the-notice-of-an-action-keeps-the-user-s-quiet

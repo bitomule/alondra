@@ -1147,3 +1147,12 @@ fn a_command_alondra_cannot_build_never_names_its_internal_fields() {
     let error = domain_envelope("present_result", &json!({"task_id":"t","interaction_id":"r","is_final":true,"targets":[],"card":"{\"need\":\"Review it\"}"}), "epoch", "c").unwrap_err().to_string();
     assert!(error.contains("present_result has no field card: title, need, why and content go at the top level"), "{error}");
 }
+
+// spec: delivery-card/agent-actions/a-final-result-carries-its-buttons
+#[test]
+fn the_actions_of_present_result_reach_the_card() {
+    let actions = json!([{"id":"install","label":"Install on my iPhone","does":"Installs this commit","reaches_others":false}]);
+    let command = built("present_result", json!({"task_id":"t-1","interaction_id":"r-1","title":"Dark mode","is_final":true,"language":"en",
+        "body":"Done","targets":[{"kind":"text","text":"Done"}],"own_decisions":[],"actions":actions}));
+    assert_eq!(command["card"]["actions"]["list"], actions);
+}

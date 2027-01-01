@@ -1146,18 +1146,25 @@ pub fn placeholders(view: &mut View) {
 
 // implements: delivery-card/agent-actions
 /// The buttons an agent offers on its delivery answer to the card's own numbers, after Alondra's.
+/// Each takes the sentence written above it, so the reader draws them together in their section.
 fn number_agent_actions(view: &mut View) {
-    let buttons: Vec<Action> = view.sections.iter_mut().filter(|section| section.id == "agent_actions")
-        .flat_map(|section| {
-            let (bars, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut section.items).into_iter().partition(|item| matches!(item, Item::Actions(_)));
-            section.items = rest;
-            bars
-        })
-        .flat_map(|item| match item {
-            Item::Actions(bar) => bar.actions,
-            _ => vec![],
-        })
-        .collect();
+    let mut buttons: Vec<Action> = vec![];
+    for section in view.sections.iter_mut().filter(|section| section.id == "agent_actions") {
+        let mut items: Vec<Item> = vec![];
+        for mut item in std::mem::take(&mut section.items) {
+            if let Item::Actions(bar) = &mut item {
+                if let Some(Item::Markdown(sentence)) = items.pop_if(|item| matches!(item, Item::Markdown(_))) {
+                    for action in &mut bar.actions {
+                        let lead = format!("**{}** · ", action.label);
+                        action.description = Some(sentence.text.strip_prefix(&lead).unwrap_or(&sentence.text).to_owned());
+                    }
+                }
+                buttons.extend(bar.actions.iter().cloned());
+            }
+            items.push(item);
+        }
+        section.items = items;
+    }
     let card = view.sections.iter_mut().filter(|section| section.id == "detail" || section.id == "card")
         .flat_map(|section| section.items.iter_mut())
         .find_map(|item| match item {

@@ -3527,6 +3527,10 @@ impl App {
             let mut parts = Vec::new();
             let mut read = Vec::new();
             let mut options = Vec::new();
+            let offered: Vec<&str> = view.sections.iter().filter(|section| section.id == "agent_actions").flat_map(|section| &section.items)
+                .filter_map(|item| match item { alondra_view_model::Item::Actions(bar) => Some(&bar.actions), _ => None })
+                .flatten().map(|action| action.id.as_str()).collect();
+            let mut offered_numbers: Vec<(String, usize)> = Vec::new();
             let on_tab = |section: &&alondra_view_model::Section| tab.is_none() || section.tab.is_none() || section.tab.as_deref() == tab;
             for section in view.sections.iter().filter(on_tab) {
                 if matches!(section.id.as_str(), "context" | "history") && !options.is_empty() {
@@ -3537,6 +3541,29 @@ impl App {
                     alondra_view_model::Item::Markdown(markdown) => Some(markdown.text.as_str()),
                     _ => None,
                 }).collect::<Vec<_>>().join("\n\n");
+                // implements: delivery-card/agent-actions
+                if section.id == "agent_actions" {
+                    if let Some(title) = &section.title {
+                        text.push_str(&format!("\n\n## {title}"));
+                    }
+                    for item in &section.items {
+                        match item {
+                            alondra_view_model::Item::Markdown(markdown) => text.push_str(&format!("\n\n{}", markdown.text)),
+                            alondra_view_model::Item::Notice(notice) => text.push_str(&format!("\n\n{}", notice.text)),
+                            alondra_view_model::Item::Actions(bar) => {
+                                read.push(Part::Text(std::mem::take(&mut text)));
+                                read.push(Part::Blocks(bar.actions.iter().filter_map(|action| {
+                                    let number = offered_numbers.iter().find(|(id, _)| *id == action.id)?.1;
+                                    let words: Vec<&str> = action.description.as_deref().into_iter()
+                                        .chain(action.disabled_reason.as_deref().filter(|_| !action.enabled)).collect();
+                                    Some(md::Block::choice(&number.to_string(), view_render::role_color(action.role, action.enabled), &action.label, Some(&words.join("\n"))))
+                                }).collect()));
+                            }
+                            _ => {}
+                        }
+                    }
+                    continue;
+                }
                 if let Some(title) = &section.title {
                     if section.collapsed && !section.items.is_empty() {
                         read.push(Part::Text(std::mem::take(&mut text)));
@@ -3588,7 +3615,9 @@ impl App {
                                     None => block,
                                 }]));
                             }
-                            options = card.actions.iter().take(view_render::BUTTONS).enumerate().map(|(index, action)| {
+                            offered_numbers = card.actions.iter().take(view_render::BUTTONS).enumerate()
+                                .filter(|(_, action)| offered.contains(&action.id.as_str())).map(|(index, action)| (action.id.clone(), index + 1)).collect();
+                            options = card.actions.iter().take(view_render::BUTTONS).enumerate().filter(|(_, action)| !offered.contains(&action.id.as_str())).map(|(index, action)| {
                                 let words = action.disabled_reason.as_ref().filter(|_| !action.enabled).or(action.description.as_ref());
                                 md::Block::choice(&(index + 1).to_string(), view_render::role_color(action.role, action.enabled), &action.label, words.map(String::as_str))
                             }).collect();
@@ -3606,7 +3635,6 @@ impl App {
                             parts.extend(card.attachments.iter().map(Part::attachment));
                         }
                         alondra_view_model::Item::Notice(notice) if matches!(section.id.as_str(), "specs" | "summary") => text.push_str(&format!("\n\n! {}", notice.text)),
-                        alondra_view_model::Item::Notice(notice) if section.id == "agent_actions" => text.push_str(&format!("\n\n{}", notice.text)),
                         item @ (alondra_view_model::Item::SpecSheet(_) | alondra_view_model::Item::DecisionSheet(_)) => {
                             read.push(Part::Text(std::mem::take(&mut text)));
                             read.push(Part::Sheet(Box::new(item.clone())));

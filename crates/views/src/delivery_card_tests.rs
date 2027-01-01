@@ -1223,5 +1223,18 @@ fn accepting_while_an_action_runs_says_so_first() {
         };
         assert!(said(true).contains(warning), "{}", said(true));
         assert!(!said(false).contains(warning));
+
+        let merge = |running: bool| {
+            let (mut state, live) = stack();
+            let runs = [("install", alondra_domain_model::ActionRunState::Running, None)];
+            offering(&mut state, false, if running { &runs } else { &[] });
+            let view = serde_json::to_value(render(&state, &live, Client::Ios, lang, "card:pr-1", "")).unwrap();
+            let found = view["sections"][0]["items"][0]["actions"].as_array().unwrap().iter()
+                .find(|action| action["id"].as_str().is_some_and(|id| id.starts_with("merge:"))).expect("it can be merged").clone();
+            assert_eq!(found["enabled"], true);
+            found["confirm"]["message"].as_str().unwrap_or_default().to_owned()
+        };
+        assert!(merge(true).contains(warning), "{}", merge(true));
+        assert!(!merge(false).contains(warning));
     }
 }

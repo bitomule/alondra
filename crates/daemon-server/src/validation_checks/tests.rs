@@ -1212,3 +1212,29 @@ fn a_reading_the_journal_refuses_says_why_and_never_that_the_worktree_is_unreada
 /// What Alondra does with a task of a project whose specs Probata reads. The readings are the
 /// ones the engine gives, as its own tests check them.
 mod probata;
+
+// spec: delivery-card/agent-actions/a-final-result-carries-its-buttons
+// spec: delivery-card/agent-actions/an-action-done-on-other-code-is-not-done
+#[test]
+fn alondra_reads_the_commit_and_the_worktree_for_the_buttons_in_place_of_what_is_sent() {
+    let repo = Repo::new(Tree(BTreeMap::new()));
+    let delivered = repo.commit('1', Tree(BTreeMap::new()));
+    let state = DomainState::new("epoch");
+    let mut card = CardSpec::delivery("Review the result", &[], true);
+    card.actions = Some(Box::new(alondra_domain_model::DeliveryActions { commit: Some(sha('9')), list: vec![] }));
+    let mut present = Command::PresentResult { attachments: vec![], task_id: "t".into(), interaction_id: "r".into(), body: "Done".into(),
+        is_final: true, nothing_to_review: false, targets: vec![], checklist: vec![], card };
+    assert!(reads_the_worktree_for_actions(&present));
+    stamp_actions(&repo, &state, &mut present).unwrap();
+    let Command::PresentResult { card, .. } = &present else { unreachable!() };
+    assert_eq!(card.actions.as_ref().unwrap().commit, Some(delivered));
+
+    let moved = repo.commit('2', Tree(BTreeMap::new()));
+    *repo.dirty.lock().unwrap() = vec!["src/lib.rs".into()];
+    let mut report = Command::ReportAction { task_id: "t".into(), run: "r-a1".into(), outcome: alondra_domain_model::ActionOutcome::Done,
+        text: "Installed".into(), head: Some(sha('1')), dirty: false };
+    assert!(reads_the_worktree_for_actions(&report));
+    stamp_actions(&repo, &state, &mut report).unwrap();
+    let Command::ReportAction { head, dirty, .. } = report else { unreachable!() };
+    assert_eq!((head, dirty), (Some(moved), true));
+}
