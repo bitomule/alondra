@@ -1,0 +1,2 @@
+mac-inventory ce6659191ec77b47e80a28ef
+spec-engine ca5827f6cb2835ba6e6965c4
