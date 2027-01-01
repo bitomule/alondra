@@ -65,9 +65,8 @@ impl Project {
             write(&root, &format!("tests/part_{component}.rs"), &tests);
             write(&root, &format!("src/part_{component}.rs"), &format!("// {}: part-{component}\nfn pay() {{}}\n", "implements"));
         }
-        let reply = format!("{{\"protocol\":\"probata.methods/1\",\"tasks\":[{{\"id\":\"all\",\"satisfies\":[{}],\"inputs\":[],\"payload\":{{}}}}]}}\n", ids.join(","));
-        write(&root, "tools/reply.json", &reply);
-        write(&root, "tools/runner.sh", "#!/bin/sh\nread -r request\ncat \"$(dirname \"$0\")/reply.json\"\n");
+        let reply = format!("{{\"protocol\":\"probata.methods/1\",\"tasks\":[{{\"id\":\"all\",\"satisfies\":[{}],\"inputs\":[],\"payload\":{{}}}}]}}", ids.join(","));
+        write(&root, "tools/runner.sh", &format!("#!/bin/sh\nread -r request\nprintf '%s\\n' '{reply}'\n"));
         std::fs::set_permissions(root.join("tools/runner.sh"), std::fs::Permissions::from_mode(0o755)).expect("the runner runs");
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "Shop"]);
