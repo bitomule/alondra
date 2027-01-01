@@ -11,6 +11,7 @@ filegroup(
 
 sh_test(
     name = "upgrade_rehearsal_test",
+    target_compatible_with = ["@platforms//os:macos"],
     env = {"TEST_EXECS": "own-sandbox"},
     srcs = ["tests/test_upgrade_rehearsal.py"],
     data = [

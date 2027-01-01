@@ -48,6 +48,13 @@ remote that cannot be read costs one line on the error output and never the comm
 `PROBATA_OFFLINE=1` makes no call. A continuous integration run that can only read sets
 `PROBATA_NO_SHARE=1`, and nothing is pushed.
 
+The check of a pull request runs on Linux, where the Apple tests cannot run: each declares
+`target_compatible_with = APPLE_ONLY` (`apple/swift.bzl`), so Bazel skips it and says so. The check
+runs `bazelisk test --config=ci --build_tests_only //...`, every test Linux can run, and then
+`validate`, which passes only when the ledger holds a green run of every test at the content of that
+tree. That run is made on a Mac, with `alondra-spec run`, and shared through `refs/probata/ledger`:
+Linux never stands for the Apple tests.
+
 Alondra links Probata 0.14. A rule with a test is valid when a file cites it and one run of every test
 of the project, cited by a rule or not, passed together at the content of the commit: `validate`
 lists that run as `run complete` until the ledger holds a green line for that content, and a test that

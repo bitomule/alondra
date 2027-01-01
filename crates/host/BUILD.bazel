@@ -10,6 +10,7 @@ WORKSPACE_DEPS = ["//crates/foundation:foundation"]
 
 foundation_crate(
     name = "host",
+    target_compatible_with = ["@platforms//os:macos"],
     srcs = production_sources(),
     crate_name = "alondra_host",
     version = "0.1.0",
@@ -18,6 +19,7 @@ foundation_crate(
 
 low_opt_rust_test(
     name = "host_test",
+    target_compatible_with = ["@platforms//os:macos"],
     size = "small",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_host",
