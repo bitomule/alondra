@@ -1,2 +1,0 @@
-local-api c8a2ff559f61ee3aeef2f9fd
-manual-tests ee6c9fcd307b365b8ad4a0d8
