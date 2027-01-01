@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A task cancelled and reopened goes back through the queue: with every slot taken it waits in the
 //! queue saying why, never in progress with no node, and starts with a new node once there is room
 //! (t-fastconn-5-remove-mailbox, 15 October).
