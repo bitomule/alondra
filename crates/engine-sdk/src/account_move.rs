@@ -1,6 +1,7 @@
 //! Reconciles historical account-move journals without selecting another account for a started
 //! node. Pre-admission moves are undone; an already committed destination is recovered only
 //! after positive evidence that its native execution started. The old journal format stays readable.
+use alondra_engine_ports::gate::GateOf as _;
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
@@ -174,6 +175,7 @@ fn undo(domain: &dyn Runtime, moving: &AccountMove, why: &str) -> Result<(), Str
     domain.store().lock_or_exit("the domain store").record_move_undone(&moving.task, moving.number, why)
         .map_err(|error| format!("recording that the move was undone: {error:#}"))?;
     log!("{} stays on account {}: {why}", moving.task, moving.plan.from);
+    domain.gate().poke();
     crate::sdk_owner::retake(domain, moving.task.clone());
     Ok(())
 }

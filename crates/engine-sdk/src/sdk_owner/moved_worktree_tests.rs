@@ -412,3 +412,154 @@ async fn the_trust_of_the_old_folder_is_given_to_the_new_one() {
     assert_eq!(accounts.untrusted(None, &world.there("t-a")), None);
     assert!(accounts.untrusted(None, &world.there("t-b")).is_some(), "no trust is made up");
 }
+
+/// The daemon's gate loop, running as the daemon runs it until dropped.
+struct GateLoop(tokio::task::JoinHandle<()>);
+
+impl GateLoop {
+    /// Ends the loop and waits for it, so nothing writes once the test removes its folder.
+    async fn stop(self) {
+        self.0.abort();
+        let _ = self.0.await;
+    }
+}
+
+fn gate_loop(slice: &Slice) -> GateLoop {
+    GateLoop(tokio::spawn(crate::admission::run(slice.domain.clone(), slice.worktree.clone())))
+}
+
+fn handed(slice: &Slice) -> usize {
+    slice.prompts().iter().filter(|prompt| prompt.ends_with(TOLD)).count()
+}
+
+fn permit(domain: &DomainRuntime) -> bool {
+    domain.admission().gave_slot(&TASK.into())
+}
+
+/// One look of the gate, from a thread of its own so it may be asked for from anywhere.
+fn look_at_the_gate(domain: &std::sync::Arc<DomainRuntime>, home: &Path) {
+    let (domain, home) = (std::sync::Arc::clone(domain), home.to_path_buf());
+    std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+            .block_on(crate::admission::pass_at(&*domain, &home, alondra_core::now_millis())).unwrap();
+    }).join().unwrap();
+}
+
+async fn handed_once_when_the_hold_ends(slice: &Slice) {
+    let told = |prompts: &[String]| prompts.iter().any(|prompt| prompt.ends_with(TOLD));
+    let read = tokio::task::block_in_place(|| slice.hosts.model().until_prompts(std::time::Duration::from_secs(60), told));
+    assert!(read.is_ok(), "the message never reached the node: permit {}, {read:?}", permit(&slice.domain));
+    assert_eq!(handed(slice), 1);
+}
+
+// spec: turn-permit/turn-permit/a-turn-whose-execution-is-held-gets-no-permit-and-goes-on-when-the-hold-ends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_while_the_worktree_moves_waits_without_a_permit_and_arrives_once() {
+    for fails in [true, false] {
+        let mut world = with_folder();
+        let from = world.own_worktree();
+        resting_in(&mut world.slice, &from).await;
+        world.configure();
+        let (domain, home, task) = (world.slice.domain.clone(), world.slice.worktree.clone(), TaskId::from(TASK));
+        let before = world.slice.starts().len();
+        double::copying_fails(&from, fails.then_some("Input/output error"));
+        double::during_next_copy(&from, move || {
+            crate::domain_messages::tell_sdk_node(&*domain, &task, crate::node_push::ALONDRA, TOLD, "tell-during", false).unwrap();
+            look_at_the_gate(&domain, &home);
+            assert!(!permit(&domain), "no permit while its worktree moves");
+        });
+        let gate = gate_loop(&world.slice);
+        assert_eq!(world.look(&mut Moves::default()).await, usize::from(!fails));
+        handed_once_when_the_hold_ends(&world.slice).await;
+        assert_eq!(world.slice.starts().len(), before + 1, "move fails: {fails}");
+        gate.stop().await;
+        world.slice.domain.stop_sdk_owners();
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Held {
+    SessionChange,
+    AccountChange,
+    SignInCard,
+}
+
+// spec: turn-permit/turn-permit/a-turn-whose-execution-is-held-gets-no-permit-and-goes-on-when-the-hold-ends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_during_a_change_of_the_session_arrives_once_it_ends() {
+    arrives_once_when_the_hold_ends(Held::SessionChange).await;
+}
+
+// spec: turn-permit/turn-permit/a-turn-whose-execution-is-held-gets-no-permit-and-goes-on-when-the-hold-ends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_during_a_change_of_the_account_arrives_once_it_ends() {
+    arrives_once_when_the_hold_ends(Held::AccountChange).await;
+}
+
+// spec: turn-permit/turn-permit/a-turn-whose-execution-is-held-gets-no-permit-and-goes-on-when-the-hold-ends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_during_a_card_that_asks_to_sign_in_arrives_once_it_ends() {
+    arrives_once_when_the_hold_ends(Held::SignInCard).await;
+}
+
+async fn arrives_once_when_the_hold_ends(held: Held) {
+    let mut world = with_folder();
+    let from = world.own_worktree();
+    resting_in(&mut world.slice, &from).await;
+    let task = TaskId::from(TASK);
+    let domain = world.slice.domain.clone();
+    match held {
+        Held::SessionChange => {
+            let instance = domain.state().unwrap().lifecycle_of(&task).unwrap().execution().unwrap().instance().as_str().to_owned();
+            let folder = world.slice.backend.state_root.join(instance);
+            let scope = AuthorityScope::new(domain.state().unwrap().data_epoch.clone()).unwrap();
+            domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, &*domain, &task, folder, crate::provider_transition::Anew::CacheExpired { conversation_file: from.join("draft.txt") })).unwrap();
+        }
+        Held::AccountChange => {
+            work_account_too(&world.slice);
+            let stamp = domain.state().unwrap().task_selection_stamp(&task).unwrap();
+            crate::provider_transition::request_move(&*domain, &user(), &task, AccountKey::parse_wire("claude/work").unwrap(), &stamp, || Ok(())).unwrap();
+        }
+        Held::SignInCard => lost_on(&*domain, &task, "its Claude account is not signed in", true),
+    }
+    let before = world.slice.starts().len();
+    tell(&world.slice, TASK, TOLD).await;
+    look_at_the_gate(&domain, &world.slice.worktree);
+    assert!(!permit(&domain), "{held:?}");
+    assert_eq!((world.slice.starts().len(), handed(&world.slice)), (before, 0), "{held:?}");
+    let gate = gate_loop(&world.slice);
+    match held {
+        Held::SessionChange | Held::AccountChange => crate::provider_transition::abort(&*domain, &task, "given up", false, false).unwrap(),
+        Held::SignInCard => {
+            let card = open_card(&domain, HOST_LOST_PREFIX).expect("the card that asks the user to sign in");
+            let state = domain.state().unwrap();
+            let answer = Command::AnswerQuestion { interaction_id: card.id, option_id: RETAKE.into(), inputs: Default::default(), attachments: vec![] };
+            domain.execute(&user(), &envelope(&state, "signed-in", answer), None, || Ok(())).unwrap();
+        }
+    }
+    handed_once_when_the_hold_ends(&world.slice).await;
+    assert_eq!(world.slice.starts().len(), before + 1, "{held:?}");
+    gate.stop().await;
+    world.slice.domain.stop_sdk_owners();
+}
+
+// spec: turn-permit/turn-permit/a-restart-of-alondra-starts-with-no-permits-and-loses-no-input
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_starts_with_no_permits_and_hands_the_input_once() {
+    let mut world = with_folder();
+    let from = world.own_worktree();
+    let mut driver = first_host_in(&mut world.slice, &from);
+    world.slice.settle(&mut driver);
+    crate::domain_messages::tell_sdk_node(&*world.slice.domain, &TASK.into(), crate::node_push::ALONDRA, TOLD, "tell-before", false).unwrap();
+    assert!(world.slice.domain.admission().may_take_turn(&*world.slice.domain, &TASK.into(), alondra_core::now_millis()));
+    assert!(permit(&world.slice.domain), "its turn had a permit when Alondra stopped");
+    world.slice.kill_host_and_daemon(driver);
+    let restarted = world.slice.restart();
+    assert!(!permit(&restarted), "a start of Alondra has no permits");
+    restarted.enable_sdk(world.slice.backend.clone());
+    look_at_the_gate(&restarted, &world.slice.worktree);
+    let read = tokio::time::timeout(std::time::Duration::from_secs(60), until_last_prompt_ends_with(&restarted, &world.slice.hosts, TOLD)).await;
+    assert!(read.is_ok(), "the message never reached the node");
+    assert_eq!(handed(&world.slice), 1);
+    restarted.stop_sdk_owners();
+}
