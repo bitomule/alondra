@@ -1,4 +1,4 @@
 antigravity d0bbca0eaa1e61e69b880b09
 finished-checks 840baf9ea596d7f37ee5ce65
 spec-engine-ledger 4d26962c234bc101968c846a
-tui-copy 9213fb35851906ea925f0c67
+tui-copy 5a4d0e8ef91c5a1e39921635 9213fb35851906ea925f0c67
