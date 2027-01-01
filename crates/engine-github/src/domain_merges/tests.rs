@@ -1082,6 +1082,10 @@ pub(crate) fn stacked_open(default: &str) -> (Home, Arc<DomainRuntime>, FakeGith
     command(&domain, Actor::Agent { agent_id: "a".into() }, "ready-parent", Command::PublishStackReadiness {
         task_id: "t".into(), presentation_id: "d".into(), pr_id: "pr".into(), head: HEAD.into(), ready: true,
     });
+    command(&domain, Actor::System, "parent-branch", Command::ObservePrAddress { pr_id: "pr".into(),
+        read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 2_000,
+        verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: fake_key(7), locator: alondra_domain_model::ProviderLocator("PR_7".into()),
+            current_repository: "owner/repo".into(), branch: Some("parent-feature".into()) } });
     command(&domain, Actor::System, "agent-down", Command::RegisterAgent { agent_id: "b".into(), name: "B".into(), at: 0 });
     command(&domain, Actor::Orchestrator { generation: 0 }, "task-down", Command::CreateTask { priority: Default::default(),
         task_id: "down".into(), request_id: "r".into(), title: "Downstream".into(), agent_id: Some("b".into()),
@@ -1263,7 +1267,7 @@ async fn a_claimed_stack_cannot_merge_after_readiness_is_revoked() {
 }
 
 #[tokio::test]
-async fn a_claimed_stack_is_retargeted_again_if_its_base_changes_before_retry() {
+async fn a_claimed_stack_whose_base_moves_elsewhere_is_not_merged_on_retry() {
     let (_home, domain, github) = stacked("main");
     let head = "2".repeat(40);
     command(&domain, Actor::System, "child-main", Command::ObservePrState {
@@ -1280,10 +1284,8 @@ async fn a_claimed_stack_is_retargeted_again_if_its_base_changes_before_retry() 
     if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&8) { status.base = "stale-feature".into(); }
     github.merges.lock().unwrap().remove(&8);
     merger.merge_due(&*domain, &github).await.unwrap();
-    let state = domain.state().unwrap();
-    let merged = &state.pull_requests[&PrId::from("pr-down")];
-    assert_eq!(merged.state, PrState::Merged);
-    assert_eq!(merged.base, "main", "a claimed retry cannot merge into an obsolete feature branch");
+    assert!(!domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].stands(), "another base ends the acceptance");
+    assert!(github.merged.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

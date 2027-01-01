@@ -279,7 +279,7 @@ fn a_rebase_preserves_the_acceptance_record_and_requires_approval_of_the_new_hea
     must(&mut s, Actor::System, Command::ObservePrState {
         pr_id: PUBLIC.into(), head: FIRST_HEAD.into(), base: "develop".into(), state: PrState::Open, merged_head: None,
     });
-    assert!(s.merge_authorizations.values().any(|authorization| authorization.stands()), "retargeting without changing the head preserves approval");
+    assert!(s.merge_authorizations.values().all(|authorization| !authorization.stands()), "another base branch ends the acceptance");
     let rebased = "4".repeat(40);
     let outcome = exec(&mut s, Actor::System, Command::ObservePrState {
         pr_id: PUBLIC.into(), head: rebased.clone(), base: "develop".into(), state: PrState::Open, merged_head: None,

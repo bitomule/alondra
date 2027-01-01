@@ -116,14 +116,10 @@ fn a_head_that_cannot_be_compared_ends_the_acceptance_and_shows_a_card() {
 fn what_the_user_or_the_base_changes_meanwhile_ends_the_acceptance() {
     let asks_for_changes = (user(), feedback(Instruction::Changes, None));
     let new_base = (Actor::System, observed(FIRST_HEAD, "release"));
-    for (actor, command, gated) in [(asks_for_changes.0.clone(), asks_for_changes.1.clone(), false), (new_base.0.clone(), new_base.1.clone(), true)] {
+    for (actor, command) in [asks_for_changes.clone(), new_base.clone()] {
         let mut s = accepted();
-        s.tasks.get_mut(&"t".into()).unwrap().stages.staged = gated;
         must(&mut s, actor, command);
         assert!(matches!(go(&s).state, AcceptanceState::Ended { .. }), "{:?}", go(&s).state);
-        if gated {
-            continue;
-        }
         deliver(&mut s, "again", FIRST_HEAD);
         assert!(!go(&s).stands());
         assert!(!ReadIndex::build(&s).cards().is_empty(), "a delivery card waits");

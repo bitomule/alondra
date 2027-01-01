@@ -2333,6 +2333,7 @@ fn stack_readiness_is_explicit_and_merge_requires_upstream_merge_and_retarget() 
     let mut s = fixture();
     register(&mut s);
     register_b(&mut s);
+    s.pull_requests.get_mut(&"pr".into()).unwrap().branch = Some("upstream-branch".into());
     present(&mut s, "d", pr_targets());
     let stack = StackDependency {
         upstream_task: "t".into(),
