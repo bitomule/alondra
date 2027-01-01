@@ -64,8 +64,6 @@ impl Serve for Silent {
 }
 
 /// What was asked of a host to make it stop.
-static TRACED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
     Request,
@@ -229,9 +227,6 @@ impl Host {
         !std::mem::replace(&mut self.life().stopping, true)
     }
     fn end(&self, status: ExitStatus) {
-        if TRACED.load(std::sync::atomic::Ordering::SeqCst) == std::ptr::from_ref(self) as usize {
-            eprintln!("TEMPORARY ended with {status:?} by:\n{}", std::backtrace::Backtrace::force_capture());
-        }
         let closed = {
             let mut life = self.life();
             if life.exit.is_some() {
@@ -299,9 +294,6 @@ impl Served {
     /// The host writes `text` on its error output.
     pub fn write_errors(&self, text: &[u8]) {
         self.0.life().errors.extend_from_slice(text);
-    }
-    pub fn trace_end(&self) {
-        TRACED.store(std::sync::Arc::as_ptr(&self.0) as usize, std::sync::atomic::Ordering::SeqCst);
     }
     /// The host ends by itself with `status`, and its connections close.
     pub fn end(&self, status: ExitStatus) {

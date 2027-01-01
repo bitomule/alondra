@@ -816,18 +816,18 @@ async fn the_owner_of_a_kept_node_never_takes_over_the_node_the_reopened_task_ru
     let kept = agent_of(&f, "f1").expect("its first node");
     let kept_host = f.sdk.hosts.live().into_iter().find(|folder| folder.ends_with(&kept.0)).expect("the kept node's host runs");
 
-    f.sdk.hosts.served(&kept_host).unwrap().trace_end();
-    command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "f1".into(), reason: None });
-    eprintln!("TEMPORARY cancelled: alive={}", f.sdk.hosts.served(&kept_host).is_some());
-    command(&f.domain, Actor::System, Command::RecordNodeEnd { task_id: "f1".into(), end: NodeEnd::KeptByUser, agent_id: Some(kept.clone()) });
-    eprintln!("TEMPORARY kept: alive={}", f.sdk.hosts.served(&kept_host).is_some());
     let (replacing, replacement) = std::sync::mpsc::channel();
     let (go_on, held) = std::sync::mpsc::channel::<()>();
     f.domain.before_replacement(move || {
         replacing.send(()).unwrap();
         let _ = held.recv();
     });
-    f.sdk.hosts.served(&kept_host).unwrap().end(alondra_engine_doubles::agent_host::Stop::Kill.status());
+    // The cancellation alone can already make the owner replace its host, so it is held from before.
+    command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "f1".into(), reason: None });
+    command(&f.domain, Actor::System, Command::RecordNodeEnd { task_id: "f1".into(), end: NodeEnd::KeptByUser, agent_id: Some(kept.clone()) });
+    if let Some(host) = f.sdk.hosts.served(&kept_host) {
+        host.end(alondra_engine_doubles::agent_host::Stop::Kill.status());
+    }
     replacement.recv_timeout(std::time::Duration::from_secs(60)).expect("the kept node's owner replaces its ended host");
 
     f.sdk.model.set_turns(alondra_claude_host_model::Turns::Ignored);
