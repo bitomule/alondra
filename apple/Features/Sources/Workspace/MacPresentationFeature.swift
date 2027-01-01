@@ -62,6 +62,21 @@ public struct MacPresentationFeature: Sendable {
         /// What the person wrote on parts of the sheets of the card they read, by the part it is anchored to.
         public var sheetComments: [String: ActionComment] = [:]
         public var composingSheetComment: SheetComposing?
+        /// The passages of one part of the card's text that can be commented on, where no spec map takes a change instead.
+        public func passages(of part: String) -> [MarkdownBlock]? {
+            guard specs?.canRequest != true, let document = detailDocument,
+                  CardDetailFeature.Subject(document: document, key: ViewKey(rawValue: document.key))?.allActions.contains(where: { $0.comments?.kind == .blocks }) == true
+            else { return nil }
+            return CardDetailFeature.blocks(of: part, in: document, from: commentableBlocks)
+        }
+        private var commentableBlocks: [MarkdownBlock] {
+            detailDocument.flatMap(CardDetailFeature.commentableText).map(MarkdownParser.blocks) ?? []
+        }
+        /// What was written on the card, in the order it reads.
+        var writtenComments: [ActionComment] {
+            let order = Dictionary(commentableBlocks.enumerated().map { ($1.anchor, $0) }, uniquingKeysWith: { first, _ in first })
+            return sheetComments.values.sorted { (order[$0.anchor] ?? order.count, $0.anchor) < (order[$1.anchor] ?? order.count, $1.anchor) }
+        }
         /// What the person edited in the specs of a plan that the Mac has not confirmed yet.
         @Shared(.inMemory("specEdits")) public var specEdits = SpecEdits()
         /// Requests that went out without an answer, by action: pressing the same again resends them.
@@ -244,7 +259,7 @@ public struct MacPresentationFeature: Sendable {
                     return .concatenate(.send(.action(.present(action))), .send(.action(.submit)))
                 }
                 if action.comments != nil, !state.sheetComments.isEmpty {
-                    return .concatenate(.send(.action(.present(action))), .send(.action(.commentsChanged(Array(state.sheetComments.values)))))
+                    return .concatenate(.send(.action(.present(action))), .send(.action(.commentsChanged(state.writtenComments))))
                 }
                 return .send(.action(.present(action)))
             case let .sendReply(action, text):
@@ -256,7 +271,7 @@ public struct MacPresentationFeature: Sendable {
                 state.actionTarget = state.selectedViewKey.flatMap(Self.cardID)
                 if action.comments != nil {
                     state.actionPresented = true
-                    return .concatenate(.send(.action(.present(action))), .send(.action(.textChanged(text))), .send(.action(.commentsChanged([]))))
+                    return .concatenate(.send(.action(.present(action))), .send(.action(.textChanged(text))), .send(.action(.commentsChanged(state.writtenComments))))
                 }
                 state.actionPresented = false
                 return .concatenate(.send(.action(.present(action))), .send(.action(.textChanged(text))), .send(.action(.submit)))
@@ -283,7 +298,7 @@ public struct MacPresentationFeature: Sendable {
                       let key = state.selectedViewKey else { return .none }
                 let next: ViewKey
                 if key.hasPrefix("new_request") { next = .newRequest(project: project) }
-                else if key.hasPrefix("schedule:new") { next = .newSchedule(project: project) }
+                else if let form = ViewKey(rawValue: key).newScheduleForm(project: project) { next = form }
                 else { return .none }
                 guard next.rawValue != key else { return .none }
                 state.selectedViewKey = next.rawValue

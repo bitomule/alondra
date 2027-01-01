@@ -25,10 +25,19 @@ public struct ScheduleList: Equatable, Sendable {
         }
     }
 
+    /// A schedule the Mac offers ready to fill in; nothing exists until the user saves it.
+    public struct Offer: Equatable, Sendable, Identifiable {
+        public let id: String
+        public let title: String
+        public let line: String?
+        public let link: AlondraContract.Link
+    }
+
     public let title: String
     public let entries: [Entry]
     public let empty: Notice?
     public let add: ScreenDelegate?
+    public let offers: [Offer]
 }
 
 public extension ScheduleList {
@@ -50,7 +59,11 @@ public extension ScheduleList {
                 )
             },
             empty: document.empty,
-            add: add
+            add: add,
+            offers: items("offers").compactMap { item in
+                guard case .row(let row) = item, let link = row.link else { return nil }
+                return Offer(id: row.id, title: row.title, line: row.subtitle, link: link)
+            }
         )
     }
 }
@@ -69,6 +82,6 @@ public extension ScheduleList {
             entry.startedHere = optimistic.hides(entry.run?.id)
             return entry
         }
-        return ScheduleList(title: title, entries: shown, empty: empty, add: add)
+        return ScheduleList(title: title, entries: shown, empty: empty, add: add, offers: offers)
     }
 }

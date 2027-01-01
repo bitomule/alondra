@@ -21,6 +21,13 @@ Feature: One command runs every suite that is not validated
     Then only the command of "billing/contract" runs
     And it prints "billing/contract: met" and writes the entry of that suite
 
+  @id:stale-suite-runs
+  Scenario: A suite whose entry is stale runs again
+    Given the suite "billing/unit" recorded, and a file "billing" owns changed since
+    When "alondra spec run" runs without a component and the command of "billing/unit" ends well
+    Then that command runs once
+    And it prints "billing/unit: met" and writes its entry at the current fingerprint
+
   @id:each-suite-runs-its-own-command
   Scenario: Every suite not validated runs its own command, one after another
     Given two suites not validated, "billing/one" whose command ends well and "billing/two" whose command fails

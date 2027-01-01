@@ -245,6 +245,25 @@ struct LaunchTests {
         #expect(app.services == nil)
     }
 
+    // spec: iphone-duo/two-windows/the-connection-to-the-mac-lasts-while-a-window-is-in-front
+    @Test(arguments: [(before: 2, stays: true), (before: 1, stays: false)])
+    func theConnectionLastsWhileAWindowIsInFront(before: Int, stays: Bool) async throws {
+        let phone = try Phone(studio), app = try await phone.openApp()
+        let windows = (0..<before).map { _ in UUID() }
+        for window in windows {
+            app.windowCameToFront(window)
+            await app.goLive()
+        }
+        let connection = try #require(app.services)
+        try await waitUntil { connection.learnedIrohRoute?.addresses == [PairedMac.homeAddress] }
+        try #require(phone.network.openConnections > 0)
+
+        app.windowLeftFront(windows[0])
+        await app.goIdle(pausingUpdates: true)
+        try await waitUntil { (phone.network.openConnections > 0) == stays }
+        #expect((phone.network.openConnections > 0) == stays)
+    }
+
     // spec: phone-connection/launch/the-app-does-not-wait-for-the-account-server-to-open
     @Test func theAppOpensAndAsksTheMacWhileTheAccountServerDoesNotAnswer() async throws {
         let phone = try Phone(studio)

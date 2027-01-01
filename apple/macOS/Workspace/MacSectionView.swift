@@ -20,6 +20,7 @@ struct MacSectionView: View {
     var typing: (Bool) -> Void = { _ in }
     /// Set where a passage of the card's text can carry a requested change.
     var specs: StoreOf<SpecMapFeature>?
+    var comments: MacPassageComments?
     var opened = false
     var page: SectionPage?
     var onToggle: () -> Void = {}
@@ -82,6 +83,10 @@ struct MacSectionView: View {
                         PassageText(blocks: MarkdownParser.blocks(from: markdown.text), tint: Palette.dawn, purpose: .change) {
                             specs.state.request(onPassage: $0.plainText)?.text
                         } onTap: { specs.send(.passageTapped($0.plainText)) }
+                    } else if case let .markdown(markdown) = item, markdown.commentable, let comments, let blocks = comments.passages(markdown.text) {
+                        PassageText(blocks: blocks, tint: Palette.dawn, purpose: .comment) {
+                            comments.written($0.anchor)
+                        } onTap: { comments.onTap(SheetAnchor(id: $0.anchor, quote: $0.plainText)) }
                     } else {
                         ViewItemRenderer(item: item, onAction: onAction, onLink: onLink, onForm: onForm, onContent: onContent)
                     }
@@ -95,6 +100,7 @@ struct MacSectionView: View {
                 }
             }
         }
+        .modifier(CalloutBox(shown: section.style == "callout"))
     }
 
     /// A card is identified by its id, so a card that arrives above it in a refresh never takes over
@@ -102,6 +108,28 @@ struct MacSectionView: View {
     private var identifiedItems: [(id: String, item: ViewItem)] {
         items.enumerated().map { offset, item in
             if case let .card(card) = item { ("card:\(card.id)", item) } else { ("item:\(offset)", item) }
+        }
+    }
+}
+
+/// Comments on passages of a card's text, kept until a button of the card sends them.
+struct MacPassageComments {
+    var passages: (String) -> [MarkdownBlock]?
+    var written: (String) -> String?
+    var onTap: (SheetAnchor) -> Void
+}
+
+private struct CalloutBox: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        if shown {
+            content
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.dawn.opacity(0.1), in: .rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.dawn.opacity(0.5)) }
+        } else {
+            content
         }
     }
 }

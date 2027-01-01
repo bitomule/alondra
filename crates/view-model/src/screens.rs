@@ -4,13 +4,16 @@ use crate::{ClientCapabilities, LiveSnapshot, ProtocolRange, Service, View, Clie
 use alondra_domain_model::{ActivityCounts, DomainState, InboxItem, Interaction, QuestionOption, ReadIndex, ReadSnapshot, Task, TaskId, TaskReading};
 use sha2::{Digest, Sha256};
 
+/// The subject of the offer and the save of the review of repeated failures.
+pub const REVIEW_ID: &str = "repeated-failures";
+
 /// Everything a client sees, rendered from the committed domain and the live snapshot. Only the
 /// root knows which crate implements it: the screens are a leaf every other crate reaches through
 /// this trait, so editing a screen rebuilds that crate and the binaries alone.
 pub trait Screens: Send + Sync {
     /// The view `key` names.
     fn build(&self, key: &str, context: RenderContext<'_>) -> Result<View, BuildError>;
-    /// The app icon badge: the cards of the Waiting for You queue that ask the user for something.
+    /// The app icon badge: every card of the Waiting for You queue.
     fn inbox_badge(&self, index: &ReadIndex) -> u32;
     /// The counts the status header and the phone's Live Activity show.
     fn activity_counts(&self, context: &RenderContext<'_>) -> ActivityCounts;

@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:pr-2",
   "client": "tui",
-  "version": "v96ab799a7d235370",
+  "version": "v8d71c0abfaf22585",
   "cursor": "cursor-1",
   "title": "Use the parser",
   "status": {
-    "version": "v490a1d0f519eae0e",
+    "version": "v6cf7106815bbd3f2",
     "summary": "2 preguntas · 4 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 5,
+    "badge": 6,
     "counts": [
       {
         "id": "inbox",
@@ -174,19 +174,6 @@
           "type": "notice",
           "text": "En cola: se fusiona después de #2",
           "tone": "info"
-        },
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Build a feature",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

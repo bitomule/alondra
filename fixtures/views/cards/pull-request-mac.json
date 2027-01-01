@@ -4,11 +4,11 @@
   "view": "pull_request",
   "key": "pull_request:github.com/example/repo#12",
   "client": "mac",
-  "version": "v8a19992661eb9382",
+  "version": "vc670286da9f6203b",
   "cursor": "cursor-1",
   "title": "Add the compact schedule editor",
   "status": {
-    "version": "vc639bc370a5a1eed",
+    "version": "v9df27bb1f834d4a6",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

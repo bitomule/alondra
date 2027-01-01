@@ -4,11 +4,11 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "v3d55e483411bd542",
+  "version": "v341ee96b8532a2dc",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
-    "version": "vc639bc370a5a1eed",
+    "version": "v9df27bb1f834d4a6",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

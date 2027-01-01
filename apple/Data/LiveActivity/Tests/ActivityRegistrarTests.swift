@@ -114,6 +114,42 @@ private final class Forgetful: Sendable {
         #expect(relay.sent(to: "a").map(\.startToken) == [startToken])
     }
 
+    // spec: phone-push/live-activity-current/an-app-started-in-the-background-registers-the-token-of-a-new-live-activity
+    @Test func anAppStartedInTheBackgroundReadsItsPairingsOnceAndRegistersTheToken() async {
+        var reads = 0
+        registrar.readPairings = { [relay, registrar] in
+            reads += 1
+            registrar.set([relay.pairing("a")])
+        }
+        registrar.handle(.startToken(startToken))
+        await registrar.settled()
+        #expect(reads == 0, "nothing on screen needs its token yet")
+        registrar.handle(.updateToken(updateToken, activityID: "pushed", startedAt: Date(timeIntervalSince1970: 1_000)))
+        registrar.handle(.frequentUpdates(false))
+        await registrar.settled()
+        registrar.handle(.frequentUpdates(true))
+        await registrar.settled()
+        #expect(reads == 1)
+        #expect(relay.sent(to: "a").last?.updateToken == updateToken)
+        registrar.readPairings = nil
+    }
+
+    @Test func pairingsThatCouldNotBeReadAreReadAgainWithTheNextEvent() async {
+        var locked = true
+        registrar.readPairings = { [relay, registrar] in
+            if locked { throw CancellationError() }
+            registrar.set([relay.pairing("a")])
+        }
+        registrar.handle(.updateToken(updateToken, activityID: "pushed", startedAt: Date(timeIntervalSince1970: 1_000)))
+        await registrar.settled()
+        #expect(relay.sent(to: "a").isEmpty)
+        locked = false
+        registrar.handle(.frequentUpdates(true))
+        await registrar.settled()
+        #expect(relay.sent(to: "a").last?.updateToken == updateToken)
+        registrar.readPairings = nil
+    }
+
     @Test func theRelayKeepsTheNewestActivitysTokenWhileADuplicateEnds() async {
         registrar.set([relay.pairing("a")])
         registrar.handle(.updateToken(updateToken, activityID: "new", startedAt: Date(timeIntervalSince1970: 2_000)))

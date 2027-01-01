@@ -2,11 +2,11 @@
 @decision:probata-is-the-spec-engine @bazel
 Feature: Going back to Alondra's engine after a migration
   "alondra spec migrate --back <commit>" undoes the migration that commit made, in the working
-  tree, while going back is still possible. It migrates the parent of that commit again to know what
+  tree. It migrates the parent of that commit again to know what
   the migration wrote: a file nobody changed since gets its bytes from before the migration, and a
   file the migration created leaves. A spec changed since gets its unchanged scenarios back as they
-  were, and what changed after the migration is converted to the old form: runner and judgment tags out,
-  decisions named without their component, test marks in the old form and "implements:" lines out.
+  were, and what changed after the migration is converted to the old form: runner tags out,
+  judgment tags as "@judged", decisions named without their component, test marks in the old form and "implements:" lines out.
   An ADR goes back among the decisions with its name before the migration and the text it has now.
   What it converted is listed.
 
@@ -26,6 +26,13 @@ Feature: Going back to Alondra's engine after a migration
     Then "specs/billing/refunds.feature" is its text before the migration followed by the scenario "late" tagged only "@id:late"
     And the test is marked "// spec: billing.refunds/late"
     And the report lists "late" as converted
+
+  @id:later-judged-rule-old-form
+  Scenario: A judged rule written after the migration goes back to the old form
+    Given the rule "neat" tagged "@agent", with a "Criteria:" line, was added to "specs/billing/refunds.feature" after the migration
+    When the migration is undone
+    Then the scenario "neat" is tagged "@id:neat" and "@judged", with no "@agent" tag and no "Criteria:" line
+    And the report lists "neat" as converted
 
   @id:later-decision-back
   Scenario: A decision written after the migration goes back among the decisions

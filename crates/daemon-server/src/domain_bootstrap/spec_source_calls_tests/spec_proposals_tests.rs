@@ -66,3 +66,13 @@ async fn one_call_mixes_sources_texts_removals_and_mockups() {
     assert_eq!(drafted(&fixture, "specs/billing/old.feature"), None);
     assert!(matches!(drafted(&fixture, "specs/billing/sheet.png"), Some(SpecContent::Mockup(_))));
 }
+
+// spec: spec-proposals/specs-from-the-worktree/a-diagram-named-by-its-source-is-read-as-text
+#[tokio::test]
+async fn a_diagram_named_by_its_source_is_read_as_text() {
+    let (fixture, root) = working(json!({})).await;
+    let diagram = "flowchart LR\n  order --> refund\n";
+    write(&root, "draft/refund-flow.mmd", diagram.as_bytes());
+    call(&fixture, proposing(vec![sourced(SPEC, DRAFT), sourced("specs/billing/refund-flow.mmd", "draft/refund-flow.mmd")])).unwrap();
+    assert_eq!(drafted(&fixture, "specs/billing/refund-flow.mmd"), Some(SpecContent::Text(diagram.into())));
+}

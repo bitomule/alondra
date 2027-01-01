@@ -241,6 +241,17 @@ impl DomainState {
     /// The open tasks Claude holds, by task id. A task's last pause on a Claude hold names it; its
     /// lifecycle confirms it still waits on that pause.
     pub fn claude_held(&self) -> Vec<ProviderHeld> {
+        self.holds_on(true)
+    }
+
+    /// The open tasks still paused on a hold whose card names an earlier credential of their
+    /// account, or another account: no fact of the current credential can end them, so only the
+    /// account being signed in now, the user's answer or a move does.
+    pub fn stale_holds(&self) -> Vec<ProviderHeld> {
+        self.holds_on(false)
+    }
+
+    fn holds_on(&self, current_credentials: bool) -> Vec<ProviderHeld> {
         let mut held = vec![];
         for (task, journal) in &self.lifecycle_journal {
             if self.tasks.get(task).is_none_or(Task::over) {
@@ -251,7 +262,7 @@ impl DomainState {
             let waits = self.lifecycle_of(task).is_ok_and(|lifecycle| {
                 lifecycle.cards().iter().any(|(id, reason)| *id == card && *reason == LifecycleWait::Pause)
             });
-            if waits && self.interactions.get(card).is_none_or(|card| self.current_hold_credentials(card)) {
+            if waits && self.interactions.get(card).is_none_or(|card| self.current_hold_credentials(card)) == current_credentials {
                 let pool = self.held_pool(task, hold);
                 let spent_until = pool.filter(|pool| pool.exhausted || pool.used == alondra_core::usage::Share::FULL)
                     .and_then(|pool| u64::try_from(pool.resets_at?).ok()).map(|at| at.div_ceil(1000));
@@ -472,6 +483,31 @@ impl DomainState {
         );
     }
 
+
+    /// The tasks an expired sign-in held on an earlier credential of their account, once the
+    /// account they run on is signed in on a later one: each card is withdrawn and its task goes
+    /// on, or, when a move already left it what to start with, starts with that. A hold its
+    /// lifecycle cannot end now stays for the user's answer or a move.
+    pub fn release_stale_sign_ins(&mut self, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
+        for held in self.stale_holds() {
+            let key = AccountKey::new(held.provider, held.account.clone());
+            let Some(status) = self.accounts.iter().find(|status| status.provider == key.provider && status.id == key.account) else { continue };
+            let later = self.interactions.get(&held.card).and_then(|card| card.card.cause.as_ref()).is_some_and(|cause| *cause != credential_cause(&key, status.sign_ins + 1));
+            if held.hold != ProviderHold::SignedOut || status.state != AccountState::SignedIn || !later {
+                continue;
+            }
+            let mut probe = self.lifecycle_of(&held.task)?;
+            let waiting = !probe.pending_inputs().is_empty();
+            let record = if waiting { LifecycleRecord::PauseEnded { card: held.card.clone() } }
+                else { LifecycleRecord::Resumed { card: held.card.clone(), input: self.next_input(&held.task), text: None } };
+            if self.judge(&held.task, &mut probe, &record).is_err() {
+                continue;
+            }
+            self.withdraw_hold(&held.card);
+            if waiting { self.decide(lifecycles, &held.task, record)?; } else { self.resume_held(&held, None, lifecycles)?; }
+        }
+        Ok(())
+    }
 
     pub fn withdraw_hold(&mut self, card: &InteractionId) {
         let revision = self.revision + 1;

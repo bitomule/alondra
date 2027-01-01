@@ -117,6 +117,16 @@ fn the_card_of_the_hold_says_what_it_waits_for_and_names_the_provider() {
     }
 }
 
+// spec: usage-hold/held-state/card-names-the-account
+#[test]
+fn with_several_accounts_of_the_provider_the_card_names_the_held_one() {
+    let held = held(Provider::Claude, vec![account(Provider::Claude, "default", "Personal"), account(Provider::Claude, "work", "Trabajo")], "work", None);
+    assert_eq!(explanations(&held), [
+        "Las tareas que van por Claude (Trabajo) esperan a que se reinicie el límite o a que el medidor de uso diga que la cuenta vuelve a tener margen. Entonces Alondra prueba una; cuando Claude responda, siguen todas.",
+        "The tasks that run through Claude (Trabajo) wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Claude answers, every waiting task goes on.",
+    ]);
+}
+
 /// The header and the line of a queued task that has not started, while no account can work.
 fn waiting(waits_for_room: bool, refused_launch: bool, lang: Lang) -> (String, String) {
     let mut state = fixture();
@@ -149,6 +159,15 @@ fn with_signed_in_accounts_out_of_usage_the_header_and_the_queue_say_what_lets_w
 fn with_no_signed_in_account_the_header_says_to_check_accounts() {
     assert_eq!(waiting(false, false, Lang::Es).0, "No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
     assert_eq!(waiting(false, false, Lang::En).0, "No provider account is available · check Accounts");
+}
+
+// spec: usage-hold/no-account-has-room/with-no-signed-in-account-a-queued-task-says-to-check-accounts
+#[test]
+fn with_no_signed_in_account_a_queued_task_says_to_check_accounts() {
+    for refused_launch in [false, true] {
+        assert_eq!(waiting(false, refused_launch, Lang::Es).1, "No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
+        assert_eq!(waiting(false, refused_launch, Lang::En).1, "No provider account is available · check Accounts");
+    }
 }
 
 /// The card of the hold `hold` puts on t-1 of `provider`'s account `on`, copied until `tasks` cards wait on the same hold.

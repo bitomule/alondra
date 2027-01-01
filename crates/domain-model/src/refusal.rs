@@ -89,7 +89,7 @@ pub enum Refusal {
 }
 
 /// Every code the domain gives a refusal with no context of its own. The test of this module
-/// holds the list to the codes `rules.rs` can produce.
+/// holds the list to the codes `domain-rules`' `rules.rs` and `rules/` can produce.
 pub const INTERNAL_CODES: &[&str] = &[
     "absorption_cycle", "invalid_absorption", "task_absorbed", "request_outcome_mismatch", "open_pr",
     "active_account_immutable",

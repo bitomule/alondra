@@ -16,6 +16,17 @@ Feature: Two versions of a project say which validations a change re-opened and 
     When "crates/billing/tests/full.rs" changes
     Then "billing/unit" is re-opened, direct, naming "crates/billing/tests/full.rs" as a changed suite test
 
+  @id:suite-definition-is-direct
+  Scenario Outline: Editing how a suite runs or which tests it matches re-opens it directly
+    Given the suite "billing/unit" with its command and the pattern of its tests "crates/billing/tests/**/*.rs"
+    When <edit>
+    Then "billing/unit" is re-opened, direct, naming <input>
+
+    Examples:
+      | edit                                                         | input                            |
+      | an argument is added to its command                          | that argument as a suite command |
+      | the pattern "crates/billing/more/*.rs" is added to its tests | that pattern as a suite pattern  |
+
   @id:owned-file-is-collateral
   Scenario: Editing a file the component owns that no test pattern matches re-opens its suites collaterally
     Given the suite "billing/unit" and its component that owns "crates/billing/**"
@@ -48,6 +59,17 @@ Feature: Two versions of a project say which validations a change re-opened and 
     Then the adequacy of "billing.refunds/full" is re-opened, direct
     And nothing of "billing.refunds/partial" is re-opened
 
+  @id:background-and-picture-are-direct
+  Scenario Outline: Editing the background or a picture of a scenario re-opens its adequacy directly
+    Given the spec "billing.refunds" with a "Background", whose scenario "full" cites a mockup of its own
+    When <edit>
+    Then the adequacy of "billing.refunds/full" is re-opened, direct, naming <input>
+
+    Examples:
+      | edit                             | input                                 |
+      | a step of the background changes | the background of "billing.refunds"   |
+      | the image of that mockup changes | that mockup as a part of the scenario |
+
   @id:spec-title-is-collateral
   Scenario: Editing the title of a spec re-opens the adequacy of its scenarios collaterally
     Given the spec "billing.refunds"
@@ -65,6 +87,17 @@ Feature: Two versions of a project say which validations a change re-opened and 
     Given a judged scenario whose evidence is "shots/*.png"
     When "shots/receipt.png" changes
     Then its judgment is re-opened, direct, naming "shots/receipt.png" as evidence
+
+  @id:judged-scenario-is-direct
+  Scenario Outline: A judgment is re-opened directly by the text and the pictures of its scenario
+    Given a judged scenario that cites a mockup of its own
+    When <edit>
+    Then its judgment is re-opened, direct, naming <input>
+
+    Examples:
+      | edit                             | input                                 |
+      | a step of the scenario changes   | the scenario                          |
+      | the image of that mockup changes | that mockup as a part of the scenario |
 
   @id:section-is-direct
   Scenario: A reference section is re-opened directly by its text and by what it explains

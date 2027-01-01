@@ -1,6 +1,7 @@
 //! The rules suite of the component `antigravity` for the holds of its accounts: a key Google
 //! refuses, a used-up quota of one group of models and an `agy` that runs none of Alondra's tools.
 use super::*;
+use super::super::move_tests::{self, catalog, move_to, on_codex};
 use alondra_core::accounts::{AccountBilling, AccountChange, AccountId, AccountKey, AccountState, AccountStatus, AntigravityStatus, Provider};
 use alondra_core::antigravity_account::{Access, Settings};
 
@@ -323,4 +324,61 @@ fn only_a_turn_that_finished_on_a_host_of_this_alondra_tells_its_tools_are_block
     node(&mut s);
     finish(&mut s, "t", "turn-1");
     assert!(tools_card(&s).is_some(), "a turn that finished does tell");
+}
+
+/// The host said its account was refused for want of a sign-in or a key: the account is signed
+/// out, so no other work starts on it, and the task's card asks to sign in before trying again.
+// spec: antigravity-keys/signed-out/refusal-signs-the-account-out
+#[test]
+fn a_host_refused_for_its_sign_in_signs_its_account_out_and_asks_to_sign_in() {
+    use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
+    let mut s = world();
+    must(&mut s, Actor::System, Command::RecordAccounts { accounts: vec![AccountStatus { antigravity: None, provider: Provider::Antigravity, id: AccountId::default_account(),
+        name: "Antigravity".into(), state: AccountState::SignedIn, native_identity: None, email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None }],
+        reserve: alondra_core::usage::default_reserve() });
+    sdk_turn_on_provider(&mut s, Provider::Antigravity, "t", "a", "turn-1", None);
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Antigravity is not signed in on this account".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
+    let card = s.interactions.values().find(|card| card.id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card");
+    assert_eq!(card.card.effective_title(), "Sign in to Antigravity outside Alondra");
+    assert!(retakes(card), "the card tries again once the user signed in");
+    assert_eq!(s.accounts[0].state, AccountState::SignedOut);
+    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
+    assert_aggregate_rules(&s);
+}
+
+/// Antigravity accounts run nodes: a task moves to one whose catalog offers a model.
+// spec: antigravity-nodes/nodes/task-moves-to-antigravity
+#[test]
+fn a_task_moves_to_an_antigravity_account() {
+    let mut s = on_codex();
+    let mut statuses = s.accounts.clone();
+    let mut antigravity = move_tests::account(Provider::Antigravity, "default", AccountState::SignedIn);
+    antigravity.antigravity = Some(alondra_core::accounts::AntigravityStatus::of(&Default::default(), false));
+    statuses.push(antigravity);
+    must(&mut s, Actor::System, Command::RecordAccounts { accounts: statuses, reserve: alondra_core::usage::default_reserve() });
+    must(&mut s, Actor::System, Command::RecordModelCatalog { catalog: catalog(Provider::Antigravity, "default", "gemini") });
+    let target = AccountKey::native(Provider::Antigravity);
+    assert!(s.move_task_action(&"t".into(), target.clone()).enabled);
+    move_to(&mut s, target.clone()).unwrap();
+    assert_eq!(s.moving_to(&"t".into()), Some(&target));
+}
+
+/// The key of a named Antigravity account changes while other commits land: its record is judged
+/// on the domain as it stands, so it never fails as stale after the key was already written.
+// spec: antigravity-nodes/nodes/key-change-recorded-against-the-current-state
+#[test]
+fn a_credential_change_is_recorded_whatever_committed_since_it_was_read() {
+    let mut s = on_codex();
+    let mut statuses = s.accounts.clone();
+    let mut studio = move_tests::account(Provider::Antigravity, "studio", AccountState::SignedIn);
+    studio.antigravity = Some(alondra_core::accounts::AntigravityStatus::of(&alondra_core::antigravity_account::Settings::of(alondra_core::antigravity_account::Access::ApiKey), false));
+    statuses.push(studio);
+    must(&mut s, Actor::System, Command::RecordAccounts { accounts: statuses, reserve: alondra_core::usage::default_reserve() });
+    let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: s.data_epoch.clone(), command_id: "credential".into(), expected_revision: 0,
+        command: Command::RecordAccountCredential { account: AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap()), set: true } };
+    must(&mut s, user(), Command::SetPriority { task_id: "t".into(), priority: TaskPriority::Low });
+    s.execute(&user(), &envelope).unwrap();
+    let recorded = s.accounts.iter().find(|status| status.id.as_str() == "studio").unwrap();
+    assert!(recorded.antigravity.as_ref().unwrap().key_set);
+    assert_eq!(recorded.sign_ins, 1);
 }

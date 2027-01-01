@@ -14,6 +14,13 @@ Feature: Running a component's suites skips the ones already validated
     Then only the command of "billing/contract" runs
     And it prints "billing/unit: already validated" and "billing/contract: recorded"
 
+  @id:stale-suite-runs @bazel
+  Scenario: A suite whose entry is stale runs again
+    Given the suite "billing/unit" recorded, and a file "billing" owns changed since
+    When "alondra spec run billing" runs and its command ends well
+    Then the command of "billing/unit" runs once
+    And it prints "billing/unit: recorded" and writes its entry at the current fingerprint
+
   @id:all-validated-runs-nothing @bazel
   Scenario: A component with every suite validated runs nothing and ends with 0
     Given every suite of "billing" recorded at its current fingerprint

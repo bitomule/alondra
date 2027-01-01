@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:pr-3",
   "client": "tui",
-  "version": "v5b24bf325bac8e6f",
+  "version": "v8a76df2e8df8e670",
   "cursor": "cursor-1",
   "title": "Document the parser",
   "status": {
-    "version": "v490a1d0f519eae0e",
+    "version": "v6cf7106815bbd3f2",
     "summary": "2 preguntas · 4 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 5,
+    "badge": 6,
     "counts": [
       {
         "id": "inbox",
@@ -185,19 +185,6 @@
           "type": "notice",
           "text": "3 de 3 en la pila",
           "tone": "neutral"
-        },
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Build a feature",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

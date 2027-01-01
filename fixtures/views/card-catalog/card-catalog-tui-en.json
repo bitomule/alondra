@@ -3196,7 +3196,7 @@
         }
       ],
       "status": {
-        "badge": 1,
+        "badge": 2,
         "counts": [
           {
             "id": "inbox",
@@ -3250,10 +3250,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v5089fd3b578aaf7c"
+        "version": "v1baf4185ab201621"
       },
       "title": "You no longer need to answer",
-      "version": "v92db1171f30334da",
+      "version": "v622e1e0d5285914b",
       "view": "card"
     }
   },
@@ -6099,7 +6099,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -6147,10 +6147,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1c3efb04e15c870f"
+        "version": "vd67e0ea9b36d3c78"
       },
       "title": "Subida la versión 1.2 a TestFlight",
-      "version": "v0b4a4e7dabc717e5",
+      "version": "v0f52a3b679b417a4",
       "view": "card"
     }
   },
@@ -6250,7 +6250,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -6298,10 +6298,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1c3efb04e15c870f"
+        "version": "vd67e0ea9b36d3c78"
       },
       "title": "I created the task for your request",
-      "version": "v695a41cf11d569bf",
+      "version": "vc06d9af933098def",
       "view": "card"
     }
   },
@@ -7289,7 +7289,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7343,10 +7343,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Run bazelisk test",
-      "version": "v0d5d2b0cb08cd4ac",
+      "version": "vdc5562557000ddb6",
       "view": "card"
     }
   },
@@ -7500,7 +7500,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7554,10 +7554,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Discard the uncommitted changes of its folder",
-      "version": "v05df802d02e10bc8",
+      "version": "v74adf357e07e8b8b",
       "view": "card"
     }
   }

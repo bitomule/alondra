@@ -56,6 +56,16 @@ final class AppFeatureTests: XCTestCase {
         await store.send(.tabSelected(.tasks))
         openings.drawn(key("card:i-1"))
         XCTAssertEqual(opened.value.map(\.screen).suffix(1), ["task"], "a screen left for a tab with another one open is not measured")
+
+        let measured = opened.value.count
+        await store.send(.arranged(.columns))
+        await store.send(.deskOpened(key("card:i-3")))
+        openings.drawn(key("card:i-3"))
+        await store.send(.deskOpened(key("task:t-3")))
+        openings.drawn(key("task:t-3"))
+        await store.send(.deskOpened(key("task:t-3")))
+        openings.drawn(key("task:t-3"))
+        XCTAssertEqual(opened.value.dropFirst(measured).map(\.screen), ["card", "task"], "a row already open does not open again")
         await store.skipInFlightEffects()
     }
 
@@ -509,6 +519,18 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertNil(store.state.savedSince)
     }
 
+    // spec: phone-push/live-activity-current/the-app-s-counts-are-current-only-once-the-mac-confirms-them
+    @MainActor
+    func testTheCountsAreCurrentOnlyOnceTheMacConfirmsTheQueue() async throws {
+        let store = try await storeWithSavedQueue([Fixtures.questionID])
+        XCTAssertFalse(store.state.showsCurrentQueue)
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        XCTAssertEqual(store.state.triage.iconBadge, 1)
+        XCTAssertFalse(store.state.showsCurrentQueue, "the Mac answered something else")
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v1"]))))
+        XCTAssertTrue(store.state.showsCurrentQueue)
+    }
+
     // spec: phone-connection/saved-data/mark-goes-with-nothing-new
     @MainActor
     func testTheSavedMarkGoesWithTheFirstAnswerWhenNothingChanged() async throws {
@@ -625,7 +647,7 @@ final class AppFeatureTests: XCTestCase {
         let appeared = await store.send(.appeared)
         await store.receive(\.triage.screen.loaded)
         XCTAssertEqual(store.state.triage.orderedIDs, queue)
-        XCTAssertEqual(store.state.triage.badge, 1, "the badge counts the queue without Waiting for You on screen, never the notice that is only read")
+        XCTAssertEqual(store.state.triage.badge, 2, "the badge counts the queue without Waiting for You on screen")
         await appeared.cancel()
     }
 

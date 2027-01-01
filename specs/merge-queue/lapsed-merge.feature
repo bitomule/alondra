@@ -27,3 +27,18 @@ Feature: A merge the user accepted that stops standing keeps the reason
     Given the user accepted pull request 7 of "owner/repo"
     When someone pushes a commit to its branch that Alondra did not announce
     Then the daemon's log has one line that names "owner/repo#7" and says that the merge the user accepted no longer stands because its branch has new commits
+
+  Scenario Outline: A go-ahead the user takes back or whose pull request merged keeps no reason
+    Given the user accepted pull request 7
+    When <event>
+    Then the go-ahead has no stored reason
+
+    Examples:
+      | event                                       |
+      | the user asks for changes on pull request 7 |
+      | pull request 7 is merged                    |
+
+  Scenario: A go-ahead an older version stored without a reason has none
+    Given a go-ahead stored by a version of Alondra that kept no reasons
+    When this version opens that store
+    Then the go-ahead is read with no reason

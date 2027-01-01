@@ -299,11 +299,12 @@ fn waits_without_agent(state: &DomainState, task: &Task, at_start: bool) -> bool
     if state.commands_use_worktree(&task.id) {
         return false;
     }
-    let Some(agent) = &task.agent_id else { return at_start || task.started };
+    let Some(agent) = &task.agent_id else { return at_start || task.released.is_some() };
     if at_start && state.paused_nodes().contains_key(agent) {
         return true;
     }
-    state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released() && lifecycle.pending_inputs().is_empty()
+    state.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.host_released()
         && lifecycle.takeover() == alondra_domain::Takeover::None
-        && matches!(lifecycle.activity(), ActivityView::None | ActivityView::Resting))
+        && (task.queued() || lifecycle.pending_inputs().is_empty()
+            && matches!(lifecycle.activity(), ActivityView::None | ActivityView::Resting)))
 }

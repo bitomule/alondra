@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "mac",
-  "version": "v71af81cb3d3bee27",
+  "version": "vf6484a0da3f51e5a",
   "cursor": "cursor-1",
   "title": "Devolver una parte de un pedido",
   "status": {
@@ -150,7 +150,7 @@
     },
     {
       "id": "specs",
-      "title": "Specs",
+      "title": "Specs · 23 validados · 3 sin validar",
       "collapsed": false,
       "items": [
         {

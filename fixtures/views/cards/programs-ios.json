@@ -4,12 +4,12 @@
   "view": "programs",
   "key": "programs",
   "client": "ios",
-  "version": "v2701fefda078dc18",
+  "version": "v54a9e09e2aae8132",
   "cursor": "cursor-1",
   "title": "Programs",
   "summary": "Codex 0.180.0 available",
   "status": {
-    "version": "v56ea7936651949be",
+    "version": "va97259335a5ce016",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -31,7 +31,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

@@ -4,10 +4,10 @@
   "view": "settled_card",
   "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
   "client": "mac",
-  "version": "v78173dfdda337c56",
+  "version": "v5aab40ad2526052f",
   "cursor": "cursor-1",
   "status": {
-    "version": "v9d11dc352e108840",
+    "version": "v0413d30f0f754eb6",
     "summary": "1 question · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -29,7 +29,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 2,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

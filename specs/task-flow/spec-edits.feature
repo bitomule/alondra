@@ -6,8 +6,10 @@ Feature: Alondra keeps the user's edit of a task's specs until it is applied or 
   specs until they apply it or discard it. Applying reads it again with Probata, and that reading is
   the one that counts. While the plan waits, the edit changes the proposal. Once the plan is
   approved, it counts as a change of specs the user approved, and the agent of the task gets it to
-  adjust the code. An edit is never lost without saying so: while one waits, the plan is not
-  approved, and taking a delivery as good asks first.
+  adjust the code. While the task goes on an edit is never lost without saying so: while one waits,
+  the plan is not approved, and taking a delivery as good asks first. The end of the task is the
+  exception: when it is cancelled, or its last pull request is merged on GitHub, the edit goes with
+  it and no notice says so.
 
   An edit is refused when a file it changes is no longer as it was when the user started: nothing is
   applied and the text stays. A change of any other file does not matter.

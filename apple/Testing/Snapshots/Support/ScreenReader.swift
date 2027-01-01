@@ -2,6 +2,7 @@
 import Darwin
 import SwiftUI
 import UIKit
+import Vision
 import XCTest
 
 /// Reads a screen as VoiceOver does. SwiftUI builds its accessibility tree only while an assistive
@@ -25,18 +26,48 @@ final class ScreenReader {
     }
 
     /// What it says of every element of the view, top to bottom, once it stops changing. The screen is
-    /// as tall as `height`, so nothing is left out for being below the fold.
-    func read<Content: View>(height: CGFloat = 4000, language: SnapshotLanguage = .english, @ViewBuilder _ content: () -> Content) async throws -> [String] {
-        let window = try open(height: height, language: language, content)
+    /// as tall as `height`, so nothing is left out for being below the fold. Whatever is labelled by
+    /// one of `opening` is activated first, as a person does to open a folded part.
+    func read<Content: View>(width: CGFloat = 393, height: CGFloat = 4000, language: SnapshotLanguage = .english, opening: [String] = [], @ViewBuilder _ content: () -> Content) async throws -> [String] {
+        let window = try open(width: width, height: height, language: language, content)
         defer { window.isHidden = true }
-        return try await read(window)
+        var said = try await read(window)
+        for label in opening {
+            let element = try XCTUnwrap(Self.elements(in: window).first { Self.spoken($0).contains(label) }, "nothing says «\(label)»: \(said)")
+            XCTAssertTrue(element.accessibilityActivate(), "«\(label)» cannot be opened")
+            said = try await read(window)
+        }
+        return said
+    }
+
+    /// The words drawn on a screen of that size, read from its picture: a label holds the whole text
+    /// even when the drawing cuts it.
+    func drawn<Content: View>(width: CGFloat, height: CGFloat, @ViewBuilder _ content: () -> Content) async throws -> String {
+        let window = try open(width: width, height: height, language: .english, content)
+        defer { window.isHidden = true }
+        _ = try await read(window)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        request.usesCPUOnly = true
+        try VNImageRequestHandler(cgImage: try XCTUnwrap(picture.cgImage)).perform([request])
+        return Self.words((request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " "))
+    }
+
+    static func words(_ text: String) -> String {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
     }
 
     /// The view in a window of its own, for a test that touches it between two readings and then hides it.
-    func open<Content: View>(height: CGFloat = 4000, language: SnapshotLanguage = .english, @ViewBuilder _ content: () -> Content) throws -> UIWindow {
+    func open<Content: View>(width: CGFloat = 393, height: CGFloat = 4000, language: SnapshotLanguage = .english, @ViewBuilder _ content: () -> Content) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 393, height: height)
+        window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.rootViewController = UIHostingController(rootView: content().environment(\.locale, language.locale).transaction { $0.disablesAnimations = true })
         window.makeKeyAndVisible()
         return window
