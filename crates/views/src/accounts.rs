@@ -107,7 +107,7 @@ fn allowed(context: &RenderContext<'_>, provider: Provider, change: AccountChang
 
 fn change_action(verb: Verb, account: &AccountStatus, change: AccountChange, label: &str, style: Style, context: &RenderContext<'_>) -> Option<Action> {
     allowed(context, account.provider, change).ok()?;
-    scoped_action(verb, account, label, style, context)
+    scoped_action(verb, account, label, style)
 }
 
 fn account_row(account: &AccountStatus, position: usize, measured: Option<&alondra_core::usage::AccountUsage>, context: &RenderContext<'_>) -> Item {
@@ -138,11 +138,11 @@ fn account_row(account: &AccountStatus, position: usize, measured: Option<&alond
         off.description = Some(t!(lang, "No new work starts on it; what runs on it goes on", "No empieza trabajo nuevo en ella; lo que ya trabaja sigue").into());
         row.actions.push(off);
     }
-    if let Some(mut rename) = scoped_action(Verb::AccountRename, account, t!(lang, "Rename", "Renombrar"), Style::Secondary, context) {
+    if let Some(mut rename) = scoped_action(Verb::AccountRename, account, t!(lang, "Rename", "Renombrar"), Style::Secondary) {
         rename.input = Input::Text { placeholder: shown.clone(), required: true, multiline: false, secret: false };
         row.actions.push(rename);
     }
-    if let Some(refresh) = scoped_action(Verb::AccountModels, account, t!(lang, "Refresh models", "Actualizar modelos"), Style::Secondary, context) { row.actions.push(refresh); }
+    if let Some(refresh) = scoped_action(Verb::AccountModels, account, t!(lang, "Refresh models", "Actualizar modelos"), Style::Secondary) { row.actions.push(refresh); }
     row.actions.extend(key_actions(account, context));
     row.actions.extend(remove_action(account, &shown, context));
     Item::Row(row)
@@ -157,13 +157,13 @@ fn key_actions(account: &AccountStatus, context: &RenderContext<'_>) -> Vec<Acti
     let placeholder = key_name(status.access, lang);
     let mut actions = vec![];
     let label = if status.key_set { t!(lang, "Replace key", "Cambiar clave") } else { t!(lang, "Set key", "Poner clave") };
-    if let Some(mut set) = scoped_action(Verb::AccountCredential, account, label, if status.key_set { Style::Secondary } else { Style::Primary }, context) {
+    if let Some(mut set) = scoped_action(Verb::AccountCredential, account, label, if status.key_set { Style::Secondary } else { Style::Primary }) {
         set.input = Input::Text { placeholder: placeholder.into(), required: true, multiline: false, secret: true };
         set.description = Some(t!(lang, "Alondra keeps it in a file only you can read, and gives it only to this account's agy", "Alondra la guarda en un archivo que solo tú puedes leer y solo se la da al agy de esta cuenta").into());
         set.stamp = Some(t!(lang, "Key saved", "Clave guardada").into());
         actions.push(set);
     }
-    if status.key_set && let Some(mut clear) = scoped_action(Verb::AccountCredential, account, t!(lang, "Remove key", "Quitar clave"), Style::Destructive, context) {
+    if status.key_set && let Some(mut clear) = scoped_action(Verb::AccountCredential, account, t!(lang, "Remove key", "Quitar clave"), Style::Destructive) {
         clear.option_id = Some("clear".into());
         let shown = name(account, lang);
         clear.confirm = Some(Confirm { cancel: None,
@@ -197,7 +197,7 @@ fn credential_presentation(account: &AccountStatus, lang: Lang) -> Option<super:
 /// The weight to count the account for: its plan's, or one the user picks.
 fn weight_action(account: &AccountStatus, measured_plan: Option<&str>, context: &RenderContext<'_>) -> Option<Action> {
     let lang = context.lang;
-    let mut action = scoped_action(Verb::AccountWeight, account, t!(lang, "Weight", "Peso"), Style::Secondary, context)?;
+    let mut action = scoped_action(Verb::AccountWeight, account, t!(lang, "Weight", "Peso"), Style::Secondary)?;
     action.presentation = Presentation::Menu;
     action.description = Some(t!(lang, "How much room it counts for when work is spread, as plans do: Pro 1, Max 5x 5, Max 20x 10",
         "Cuánto margen cuenta al repartir el trabajo, como los planes: Pro 1, Max 5x 5, Max 20x 10").into());
@@ -222,7 +222,7 @@ fn remove_action(account: &AccountStatus, shown: &str, context: &RenderContext<'
     if refused.as_ref().is_some_and(|refusal| !matches!(refusal, alondra_domain_model::Refusal::AccountInUse { .. })) {
         return None;
     }
-    let mut remove = scoped_action(Verb::AccountRemove, account, t!(lang, "Remove", "Quitar"), Style::Destructive, context)?;
+    let mut remove = scoped_action(Verb::AccountRemove, account, t!(lang, "Remove", "Quitar"), Style::Destructive)?;
     if let Some(refusal) = refused {
         remove.enabled = false;
         remove.disabled_reason = Some(super::messages::refusal_text(&refusal, lang));
@@ -359,7 +359,7 @@ fn policy_row(context: &RenderContext<'_>) -> Item {
 
 
 
-fn scoped_action(verb: Verb, account: &AccountStatus, label: &str, style: Style, context: &RenderContext<'_>) -> Option<Action> {
+fn scoped_action(verb: Verb, account: &AccountStatus, label: &str, style: Style) -> Option<Action> {
     let mut action = common::action(verb, account.id.as_str(), common::ANY_MOMENT, label, style)?;
     if account.provider != Provider::Claude {
         action.id = super::action_id::ActionId::new(verb, account.id.as_str(), common::ANY_MOMENT, Some(account.provider.as_str().into())).ok()?.to_string();
