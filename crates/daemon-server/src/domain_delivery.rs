@@ -926,6 +926,17 @@ mod tests {
         assert_eq!(open(&envelope), open(&current), "{stale} (plaintext)");
     }
 
+    fn waiting_task() -> Task {
+        Task {
+            id: "task-a".into(), request_id: "request-a".into(), agent_id: None,
+            title: "Split the parser".into(), state: TaskState::NeedsYou, revision: 1,
+            started: true, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None,
+            later_prs: vec![],
+            opened_prs: Default::default(),
+            dependencies: BTreeSet::new(), stack: None, documents: Default::default(), archived: false, model: None, ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, allowed: Default::default(), project: None,
+        }
+    }
+
     fn push_fixture_state(data_epoch: &str) -> DomainState {
         let mut state = DomainState::new(data_epoch);
         state.pull_requests.insert("pr-1".into(), alondra_domain_model::PullRequest {
@@ -933,14 +944,7 @@ mod tests {
             number: 1, head: "abc".into(), base: "main".into(), state: PrState::Open,
             merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         });
-        state.tasks.insert("task-a".into(), Task {
-            id: "task-a".into(), request_id: "request-a".into(), agent_id: None,
-            title: "Split the parser".into(), state: TaskState::NeedsYou, revision: 1,
-            started: true, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None,
-            later_prs: vec![],
-            opened_prs: Default::default(),
-            dependencies: BTreeSet::new(), stack: None, documents: Default::default(), archived: false, model: None, ended_task_waits: Default::default(), command_runs: Default::default(), github_wait: None, delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), node_tools: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, allowed: Default::default(), project: None,
-        });
+        state.tasks.insert("task-a".into(), waiting_task());
         let options = vec![
             QuestionOption {
                 id: "yes".into(),
@@ -1057,6 +1061,7 @@ mod tests {
     #[test]
     fn push_payload_fits_1500_bytes_with_three_spanish_options_and_a_reply() {
         let mut state = DomainState::new("epoch-1");
+        state.tasks.insert("task-a".into(), waiting_task());
         let id = InteractionId::from("i-spanish");
         let options = ["Mantener cookies", "Abrir en Safari", "Usar otra cuenta", "Cancelar"]
             .into_iter()
@@ -1089,6 +1094,7 @@ mod tests {
     #[test]
     fn every_push_carries_what_waits_for_the_user_as_the_icon_badge() {
         let mut state = DomainState::new("epoch-1");
+        state.tasks.insert("task-a".into(), waiting_task());
         for (id, scope) in [
             ("info-1", Scope::Task { task_id: "task-a".into() }),
             ("info-2", Scope::Task { task_id: "task-a".into() }),
@@ -1391,6 +1397,7 @@ mod tests {
                 json!([{"label": "Approve"}, {"label": "Request changes", "text": true, "placeholder": "Describe the changes"}])),
         ] {
             let mut state = DomainState::new("epoch-1");
+            state.tasks.insert("task-a".into(), waiting_task());
             let id = InteractionId::from("hold-1");
             state.interactions.insert(id.clone(), Interaction { system_card: None,
                 attachments: vec![], id: id.clone(), scope: Scope::Task { task_id: "task-a".into() },

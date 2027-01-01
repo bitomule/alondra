@@ -30,6 +30,11 @@ pub(crate) fn record_account_policy_refused(domain: &mut DomainState, actor: &Ac
     Ok(())
 }
 
+pub(crate) fn record_session_worked(domain: &mut DomainState, actor: &Actor, account: &alondra_core::accounts::AccountKey, cards: &[InteractionId], lifecycles: &mut Lifecycles) -> Result<()> {
+    system(actor)?;
+    domain.session_worked(account, cards, lifecycles)
+}
+
 pub(crate) fn record_distribution(domain: &mut DomainState, actor: &Actor, policy: &alondra_core::accounts::Policy, move_when_exhausted: &bool) -> Result<()> {
     system(actor)?;
     domain.account_policy = *policy;
