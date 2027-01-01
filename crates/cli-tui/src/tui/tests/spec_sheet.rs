@@ -913,6 +913,7 @@ fn a_new_scenario_starts_from_what_is_to_be_described() {
     }
 }
 
+// spec: task-specs-screen/edits-on-the-map/a-new-scenario-is-written-inside-the-spec-that-was-chosen
 #[test]
 fn a_new_scenario_is_written_inside_the_spec_that_was_chosen() {
     let ruled = "@spec:billing.partial-refunds\nFeature: Partial refunds\n\n  Rule: Paid orders\n\n    @unit\n    Scenario: One\n      When it is refunded\n      Then it is paid back\n\n  Rule: Open orders\n\n    @unit\n    Scenario: Two\n      When it is refunded\n      Then nothing is paid\n";
@@ -930,6 +931,7 @@ fn a_new_scenario_is_written_inside_the_spec_that_was_chosen() {
         release(&mut app);
         let screen = rendered(&mut app, 160, 45);
         assert!(screen.contains(&format!("billing › {above}")), "{screen}");
+        assert!(!screen.contains(&format!("billing › {above} ›")), "{screen}");
         type_text(&mut app, "Three");
         let written = file_text(&app, PARTIAL);
         let added = written.find("Scenario: Three").expect("written");
