@@ -478,6 +478,7 @@ async fn a_message_sent_while_the_worktree_moves_waits_without_a_permit_and_arri
             crate::domain_messages::tell_sdk_node(&*domain, &task, crate::node_push::ALONDRA, TOLD, "tell-during", false).unwrap();
             look_at_the_gate(&domain, &home);
             assert!(!permit(&domain), "no permit while its worktree moves");
+            assert!(!owned_now(&*domain, &task) && !being_retaken(&*domain, &task), "no host starts while its worktree moves");
         });
         let gate = gate_loop(&world.slice).await;
         assert_eq!(world.look(&mut Moves::default()).await, usize::from(!fails));
@@ -619,6 +620,57 @@ async fn a_takeover_that_ends_with_no_host_gives_the_turn_back_to_the_next_one()
     assert!(carried.load(Ordering::SeqCst), "the takeover under way carried the turn");
     assert!(!permit(&domain), "its turn waits again");
     assert_eq!((world.slice.starts().len(), handed(&world.slice)), (before, 0));
+    look_at_the_gate(&domain, &world.slice.worktree);
+    handed_once_when_the_hold_ends(&world.slice).await;
+    assert_eq!(world.slice.starts().len(), before + 1);
+    world.slice.domain.stop_sdk_owners();
+}
+
+// spec: turn-permit/turn-permit/a-carrier-that-ends-before-handing-the-input-gives-the-turn-back
+#[tokio::test(flavor = "multi_thread")]
+async fn a_takeover_the_gate_started_that_ends_with_no_host_gives_the_turn_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut world = with_folder();
+    let from = world.own_worktree();
+    resting_in(&mut world.slice, &from).await;
+    let task = TaskId::from(TASK);
+    let domain = world.slice.domain.clone();
+    let moving = WorktreeMoving::begin(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task).expect("the task rests");
+    tell(&world.slice, TASK, TOLD).await;
+    drop(moving);
+    let instance = domain.state().unwrap().lifecycle_of(&task).unwrap().execution().unwrap().instance().as_str().to_owned();
+    let folder = world.slice.backend.state_root.join(instance);
+    let closed = folder.clone();
+    let failing = AtomicBool::new(true);
+    world.slice.hosts.hosts.refuse_startup_data(Some((alondra_engine_ports::agent_host::LaunchRefusal::StartupDataEmpty, Box::new(move |_: &[u8]| {
+        if failing.swap(false, Ordering::SeqCst) {
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).unwrap();
+        }
+        false
+    }))));
+    // The takeover cannot record its failure, so it ends without trying another host.
+    domain.store().lock_or_exit("the domain store").sqlite().conn_for_test()
+        .execute_batch("CREATE TRIGGER lose_the_failure BEFORE INSERT ON command_audit WHEN NEW.command_id LIKE 'host-lost-%' BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END")
+        .unwrap();
+    let before = world.slice.starts().len();
+    let mut woken = domain.subscribe();
+    look_at_the_gate(&domain, &world.slice.worktree);
+    assert!(being_retaken(&*domain, &task), "the gate started a takeover");
+    loop {
+        if domain.sdk_owners().retakes.lock().unwrap().iter().all(|(_, retake)| retake.is_finished()) {
+            break;
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(60), woken.changed()).await.expect("the takeover ends").unwrap();
+    }
+    let ended = std::mem::take(&mut *domain.sdk_owners().retakes.lock().unwrap());
+    for (_, retake) in ended {
+        retake.join().expect("the takeover ends");
+    }
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(!owned_now(&*domain, &task), "the takeover ended with no host");
+    assert!(!permit(&domain), "its turn waits again");
+    assert_eq!((world.slice.starts().len(), handed(&world.slice)), (before, 0));
+    domain.store().lock_or_exit("the domain store").sqlite().conn_for_test().execute_batch("DROP TRIGGER lose_the_failure").unwrap();
     look_at_the_gate(&domain, &world.slice.worktree);
     handed_once_when_the_hold_ends(&world.slice).await;
     assert_eq!(world.slice.starts().len(), before + 1);

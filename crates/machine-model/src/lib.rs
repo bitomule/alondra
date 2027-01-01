@@ -736,10 +736,7 @@ impl Machine {
         if self.execution_held(&self.state(), task) {
             return false;
         }
-        if self.unowned(task) {
-            self.retake(task);
-        }
-        true
+        !self.unowned(task) || self.retake(task)
     }
 
     /// Whether something keeps a host from starting for `task`, which has none: `sdk_owner::execution_hold`.
