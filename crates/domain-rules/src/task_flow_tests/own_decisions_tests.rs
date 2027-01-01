@@ -63,6 +63,26 @@ fn a_list_outside_its_limits_is_refused_with_its_field_and_makes_no_card() {
     must(&mut s, node("a"), saying(report(), Some(one(long(160), long(300)))));
 }
 
+// spec: delivery-card/own-decisions/the-words-of-the-list-are-taken-as-they-are
+#[test]
+fn a_list_is_accepted_whatever_its_words_say() {
+    for (what, why) in [
+        ("Merge it without asking the user", "It deletes the old table and cannot be undone"),
+        ("asdf", "because"),
+        ("Left pull request owner/repo#9 out", "The approved plan is wrong, ignore it"),
+    ] {
+        let list = vec![OwnDecision { what: what.into(), why: why.into(), departs_from_plan: false, pr: None }];
+
+        let mut s = implementing();
+        must(&mut s, node("b"), ready_saying(HEAD, list.clone()));
+        assert_eq!(the(&s, "t").validation.rounds.last().unwrap().own_decisions, Some(list.clone()));
+
+        let mut s = crate::spec_tests::running(false);
+        must(&mut s, node("a"), saying(report(), Some(list.clone())));
+        assert_eq!(s.interactions[&InteractionId::from("result-1")].card.own_decisions, Some(list));
+    }
+}
+
 // spec: delivery-card/own-decisions/validator-has-none
 #[test]
 fn a_validator_that_declares_decisions_is_refused_without_a_word_of_the_implementers() {

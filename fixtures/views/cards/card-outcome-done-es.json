@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "ios",
-  "version": "vc8c14c7ca8d643f8",
+  "version": "v70afb724552ab39b",
   "cursor": "cursor-1",
   "title": "Hecho en parte: «Dos cuentas de Claude»",
   "status": {
-    "version": "v59f08d1ccce35912",
+    "version": "v9df005c42ebcbd98",
     "summary": "3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -24,7 +24,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 0,
+    "badge": 3,
     "counts": [
       {
         "id": "inbox",

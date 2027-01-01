@@ -170,6 +170,20 @@ Feature: The map of a very large change of specs opens on every client
     And the node of "A new one" holds all its steps, and the node of "An old one" holds the steps it had
     And the counts of the summary are the ones Probata gave
 
+  Scenario Outline: A scenario that changes in any part of what it promises is shown whole
+    Given the plan also changes only <part> of the scenario "Quiet pull requests are remembered"
+    When the map of that plan is built in English
+    Then the node of that scenario holds all that it holds in a map shown whole, its steps and its examples included
+    And it does not say that it promises the same
+
+    Examples:
+      | part         |
+      | the title    |
+      | the steps    |
+      | the examples |
+      | the criteria |
+      | the evidence |
+
   @id:small-maps-stay-whole
   Scenario Outline: Only a map over the limit is shortened
     Given a plan whose whole map takes <bytes> bytes

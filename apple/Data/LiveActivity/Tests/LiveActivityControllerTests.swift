@@ -51,8 +51,8 @@ private final class Harness {
     lazy var controller = LiveActivityController(host: host, now: { [unowned self] in now }, open: { [unowned self] _ in opened },
                                                  wake: { [unowned self] in wakes.append($0) })
 
-    func report(_ inbox: Int, _ waiting: Int = 0, _ working: Int = 0, mac: String = "mac-a", live: Bool = true) async {
-        controller.report(macID: mac, name: "Mac mini", counts: ActivityCounts(inbox: inbox, waiting: waiting, working: working), live: live)
+    func report(_ inbox: Int, _ working: Int = 0, mac: String = "mac-a", live: Bool = true) async {
+        controller.report(macID: mac, name: "Mac mini", counts: ActivityCounts(inbox: inbox, working: working), live: live)
         await controller.settled()
     }
 
@@ -74,10 +74,10 @@ private final class Harness {
         await harness.foreground()
         await harness.report(0)
         #expect(harness.host.requests == 0)
-        await harness.report(2, 1, 3)
+        await harness.report(2, 3)
         #expect(harness.host.requests == 1)
         #expect(harness.host.calls.first == .request(ActivityContentState(reports: [
-            ActivityReport(macID: "mac-a", macName: "Mac mini", counts: ActivityCounts(inbox: 2, waiting: 1, working: 3), measuredAt: harness.now),
+            ActivityReport(macID: "mac-a", macName: "Mac mini", counts: ActivityCounts(inbox: 2, working: 3), measuredAt: harness.now),
         ])))
     }
 
@@ -94,7 +94,7 @@ private final class Harness {
     @Test func anUpdateFromTheAppKeepsTheOtherMacsOfThePush() async throws {
         let harness = Harness()
         runningWithPush(harness, macs: ["mac-b"])
-        harness.opened = [ActivityReport(macID: "mac-b", macName: nil, counts: ActivityCounts(inbox: 1, waiting: 0, working: 0), measuredAt: harness.now)]
+        harness.opened = [ActivityReport(macID: "mac-b", macName: nil, counts: ActivityCounts(inbox: 1, working: 0), measuredAt: harness.now)]
         await harness.foreground()
         await harness.report(2)
         guard case .update(_, let state) = try #require(harness.host.calls.last) else { Issue.record("no update"); return }
@@ -106,7 +106,7 @@ private final class Harness {
     @Test func aMacTheAppKnowsBetterLeavesThePush() async throws {
         let harness = Harness()
         runningWithPush(harness, macs: ["mac-a"])
-        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: 9, waiting: 0, working: 0),
+        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: 9, working: 0),
                                          measuredAt: harness.now.addingTimeInterval(-60))]
         await harness.foreground()
         await harness.report(2)
@@ -117,7 +117,7 @@ private final class Harness {
     @Test func anotherMacStillBusyKeepsItShowingWhenTheAppsMacIsDone() async {
         let harness = Harness()
         runningWithPush(harness, macs: ["mac-b"])
-        harness.opened = [ActivityReport(macID: "mac-b", macName: nil, counts: ActivityCounts(inbox: 0, waiting: 0, working: 1), measuredAt: harness.now)]
+        harness.opened = [ActivityReport(macID: "mac-b", macName: nil, counts: ActivityCounts(inbox: 0, working: 1), measuredAt: harness.now)]
         await harness.foreground()
         await harness.report(0)
         #expect(harness.host.ends.isEmpty)
@@ -126,7 +126,7 @@ private final class Harness {
     @Test func numbersSavedFromBeforeNeverEndWhatASealedReportSaysIsBusy() async {
         let harness = Harness()
         runningWithPush(harness, macs: ["mac-a"])
-        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: 0, waiting: 0, working: 2),
+        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: 0, working: 2),
                                          measuredAt: harness.now.addingTimeInterval(-60))]
         await harness.foreground()
         await harness.report(0, live: false)
@@ -140,7 +140,7 @@ private final class Harness {
         await harness.background()
         harness.now += 17 * 60
         runningWithPush(harness, macs: ["mac-a"])
-        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: inbox, waiting: 0, working: 0),
+        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: inbox, working: 0),
                                          measuredAt: harness.now.addingTimeInterval(-180))]
         harness.host.calls = []
         return harness
@@ -204,14 +204,14 @@ private final class Harness {
     @Test func sumsEveryMacItKnows() async {
         let harness = Harness()
         await harness.foreground()
-        await harness.report(1, 0, 2, mac: "mac-a")
-        await harness.report(3, 1, 0, mac: "mac-b")
+        await harness.report(1, 2, mac: "mac-a")
+        await harness.report(3, 0, mac: "mac-b")
         guard case .update(_, let state) = harness.host.calls.last else {
             Issue.record("expected an update, got \(harness.host.calls)")
             return
         }
         #expect(state.reports.map(\.macID) == ["mac-a", "mac-b"])
-        #expect(ActivitySummary(state, now: harness.now, stale: false).totals == ActivityCounts(inbox: 4, waiting: 1, working: 2))
+        #expect(ActivitySummary(state, now: harness.now, stale: false).totals == ActivityCounts(inbox: 4, working: 2))
     }
 
     @Test func aMacNoLongerShownNeverCoversWhatTheRelayLaterSaysOfIt() async throws {
@@ -221,7 +221,7 @@ private final class Harness {
         await harness.report(0, mac: "mac-b")
         harness.now += 60
         runningWithPush(harness, macs: ["mac-a"])
-        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: 0, waiting: 0, working: 0), measuredAt: harness.now)]
+        harness.opened = [ActivityReport(macID: "mac-a", macName: nil, counts: ActivityCounts(inbox: 0, working: 0), measuredAt: harness.now)]
         await harness.background()
         #expect(!harness.host.calls.contains { call in
             guard case .update(_, let state) = call else { return false }
@@ -254,7 +254,7 @@ private final class Harness {
         await harness.report(1)
         await harness.report(0)
         harness.now += 60
-        await harness.report(0, 0, 1)
+        await harness.report(0, 1)
         #expect(harness.host.requests == 1)
         #expect(harness.host.ends.isEmpty)
     }

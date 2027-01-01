@@ -218,6 +218,25 @@ fn a_final_result_that_proves_the_point_withdraws_the_card() {
     assert_aggregate_rules(&s);
 }
 
+// spec: task-close/undone-points/the-card-leaves-when-another-task-takes-the-point
+#[test]
+fn a_point_given_to_another_task_withdraws_the_card_and_its_node_is_told() {
+    let mut s = waiting_for_the_user();
+    let given = must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(),
+        task_id: "t-b".into(), request_id: "r".into(), title: "Repeat the count".into(), agent_id: None, review_prs: false,
+        dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")), continues: None,
+        plan_items: Some(PlanItems { from_task: "t".into(), items: vec!["8".into()] }) });
+    let points = |task: &str| s.checklists[&TaskId::from(task)].items.iter().map(|item| item.id.clone()).collect::<Vec<_>>();
+    assert_eq!(points("t-b"), ["8"]);
+    assert_eq!(points("t"), ["1", "2", "3", "4", "5", "6", "7"]);
+    assert!(open_cards(&s).is_empty(), "the user is not asked about a point the task no longer holds");
+    let text = told(&given).expect("the node is told, or its task stands still");
+    assert!(text.contains("Another task has taken points") && text.contains("cleanup_done"), "{text}");
+    must(&mut s, node("a"), cleanup(vec![]));
+    assert!(s.node_closing(the(&s)), "it closes with the points it kept");
+    assert_aggregate_rules(&s);
+}
+
 #[test]
 fn a_message_of_the_user_withdraws_the_card() {
     let mut s = waiting_for_the_user();

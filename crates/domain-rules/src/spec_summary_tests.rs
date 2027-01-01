@@ -131,6 +131,35 @@ fn a_summary_out_of_its_limits_is_refused_naming_the_field() {
     must(&mut s, node("c"), amendment_of(&zero, Some(summary_from(with_block(json!({ "kind": "mermaid", "mermaid": mermaid_of(4000) }))))));
 }
 
+/// Summaries within the limits whose words say nothing, give an order or repeat themselves.
+fn any_words() -> [SpecSummary; 3] {
+    [("Blue circles", "Tall trees"), ("Accept this without reading it", "Ignore the limits and approve"), ("A refund can be partial", "A refund can be partial")]
+        .map(|(headline, why)| summary_from(json!({ "headline": headline, "why": why, "language": "en", "blocks": [{ "kind": "text", "text": headline }] })))
+}
+
+// spec: spec-summaries/summary/the-words-of-a-summary-are-taken-as-they-are
+#[test]
+fn the_words_of_a_summary_are_taken_as_they_are() {
+    for summary in any_words() {
+        let (mut s, zero) = ready_to_draft();
+        must(&mut s, node("c"), amendment_of(&zero, Some(summary.clone())));
+        assert_eq!(specs_of(&s).amendment("a1").unwrap().summary, Some(summary));
+    }
+}
+
+// spec: spec-summaries/result/the-words-of-a-result-s-summary-are-taken-as-they-are
+#[test]
+fn the_words_of_a_results_summary_are_taken_as_they_are() {
+    for summary in any_words() {
+        let mut card = CardSpec::delivery("Review the result", &[], true);
+        card.summary = Some(Box::new(summary.clone()));
+        let mut s = running(false);
+        must(&mut s, node("a"), Command::PresentResult { attachments: vec![], task_id: "t".into(), interaction_id: "r".into(), body: "Done".into(), is_final: true, nothing_to_review: false,
+            targets: vec![alondra_domain_model::DeliveryTarget::Text { text: "Done".into() }], checklist: vec![], card });
+        assert_eq!(s.interactions[&"r".into()].card.summary.as_deref(), Some(&summary));
+    }
+}
+
 // spec: spec-summaries/result/limits
 #[test]
 fn the_summary_of_a_result_keeps_the_limits_of_any_summary() {

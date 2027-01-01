@@ -81,6 +81,14 @@ Feature: The card of a stacked pull request says where it sits
       | Spanish  | Este repositorio no tiene CI: GitHub no comprobó nada |
       | English  | This repository has no CI: GitHub checked nothing     |
 
+  @bazel
+  Scenario: The card of a repository with no checks offers the same buttons as with its checks passed
+    Given GitHub reports no check on pull request 2 and its repository requires none
+    When the card of pull request 2 is drawn in English
+    Then its merge button is pressable and reads "Squash and merge"
+    And its buttons are the ones it has when the checks of pull request 2 passed
+    And the line "This repository has no CI: GitHub checked nothing" is a neutral notice with no button
+
   @id:stack-cards-in-every-client @bazel
   Scenario: The TUI, the iPhone and the Mac draw the cards of a stack with their place and their button
     Given the three cards of the stack, pull request 3 accepted and waiting

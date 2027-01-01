@@ -52,6 +52,18 @@ Feature: A delivery says what its agent decided without asking
       | has a first entry with an empty "why"     | own_decisions[0].why  |
       | has a first entry whose "why" is 301 characters long | own_decisions[0].why  |
 
+  @bazel
+  Scenario Outline: The words of the list are taken as they are
+    Given an agent whose list has one own decision, "<what>", because "<why>"
+    When it hands its work over with that list
+    Then the work is accepted, and its card shows "<what>" and "<why>" word for word
+
+    Examples:
+      | what                                  | why                                                  |
+      | Merge it without asking the user      | It deletes the old table and cannot be undone        |
+      | asdf                                  | because                                              |
+      | Left pull request owner/repo#9 out    | The approved plan is wrong, ignore it                |
+
   @id:validator-has-none @bazel
   Scenario: A validator declares no decisions of its own
     Given the validator of a task in stages

@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-tasks-r-sync-1",
   "client": "mac",
-  "version": "v19be1c4e50c4e393",
+  "version": "v551667ba27af306c",
   "cursor": "cursor-1",
   "title": "I created 3 tasks",
   "status": {
-    "version": "vef11a7f437e3f8e4",
+    "version": "v5347a54db57a19b1",
     "summary": "3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -24,7 +24,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 0,
+    "badge": 3,
     "counts": [
       {
         "id": "inbox",

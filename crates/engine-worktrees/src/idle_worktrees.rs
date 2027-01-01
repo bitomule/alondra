@@ -54,6 +54,13 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
         log!("keeping the worktrees of {task} while it waits: Alondra works on its pull request in them");
         return Ok(Freed::default());
     }
+    // A turn that holds its slot is about to start its agent here, and may have looked at the folder already.
+    let starts_its_turn = |state: &DomainState| state.tasks.get(task).is_some_and(|own| own.owns_slot()
+        && own.agent_id.as_ref().is_some_and(|agent| !state.paused_nodes().contains_key(agent)))
+        && state.lifecycle_of(task).is_ok_and(|lifecycle| !lifecycle.pending_inputs().is_empty());
+    if starts_its_turn(&state) {
+        return Ok(Freed::default());
+    }
     let name = slug(&task.0);
     let paths: Vec<(String, Option<String>)> = own.open_worktrees()
         .filter(|(path, worktree)| matches!(worktree.origin, WorktreeOrigin::Task | WorktreeOrigin::Inherited)
@@ -81,7 +88,7 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
             continue;
         }
         let branch = worktrees.branch_in(dir).await;
-        if commands_use_worktree(domain, task)? || pull_request_uses_worktree(domain, task) || execution(&domain.state()) != looked_at {
+        if commands_use_worktree(domain, task)? || pull_request_uses_worktree(domain, task) || execution(&domain.state()) != looked_at || starts_its_turn(&domain.state()) {
             break;
         }
         if branch.is_some() && branch != recorded {

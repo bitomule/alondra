@@ -29,6 +29,16 @@ Feature: A signed-out Antigravity account holds its task until the user signs in
     Then the home screen shows "Sign in to Antigravity outside Alondra"
     And exactly one host started, and it played its transcript to the end
 
+  Scenario Outline: The card says how to sign in
+    Given a task that waits on the card "Sign in to Antigravity outside Alondra" because <cause>
+    When the user reads the card in English
+    Then it says "<how>"
+
+    Examples:
+      | cause                                                  | how                                                                                                                                  |
+      | agy refused its account before taking its input        | Sign in with the command Accounts shows for it, or set its key, then press Try again.                                                 |
+      | Google refused the key of "Studio" during a turn       | Set its key in the account's settings, or run alondra accounts set-key antigravity/studio on the Mac, then press I signed in.          |
+
   @id:a-key-refused-during-a-turn-holds-the-task
   Scenario: A key Google refuses during a turn holds the task
     Given a task whose node runs on the named "api_key" account "studio"

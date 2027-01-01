@@ -121,6 +121,29 @@ fn disk_sample(domain: &DomainRuntime, usable: u64, free: u64, now: Millis) {
     domain.machine_watch().measure_disk(Space { free, purgeable: usable - free, total: 500 * GB });
 }
 
+// spec: disk-gate/reservation/the-peaks-of-a-project-are-what-its-own-nodes-took-while-they-ran
+#[test]
+fn a_project_reserves_the_average_of_what_its_own_nodes_took_while_they_ran() {
+    let (_home, domain): (Home, _) = world();
+    let mut now = alondra_core::now_millis();
+    let mut read = |usable: u64| {
+        now += SAMPLE;
+        disk_sample(&domain, usable, usable, now);
+        now
+    };
+    read(100 * GB);
+    for (id, project, peak) in [("a1", "app", 1), ("w1", "web", 5), ("a2", "app", 2), ("w2", "web", 5), ("a3", "app", 6), ("w3", "web", 5)] {
+        create(&domain, id, id, project);
+        start(&domain, id, read(100 * GB));
+        read(100 * GB);
+        read((100 - peak) * GB);
+        let ended = read(100 * GB);
+        finish(&domain, id, ended);
+        read(100 * GB);
+    }
+    assert_eq!(reserves(domain.machine_watch(), "next", "app"), 3 * GB);
+}
+
 /// 28 November, 10:23: a high priority task that only had to run one command waited with 25.6 GB
 /// usable, because the gate counted the admissions of a task that kept handing over between its
 /// stages, and kept counting them once it was cancelled.

@@ -1,3 +1,4 @@
+// implements: antigravity-keys/key
 //! `alondra accounts`: provider accounts nodes may run on. The daemon keeps their configuration.
 //! Alondra never signs an account in: the user runs the provider's own command in Terminal, and
 //! `add` says which one. The user names an account, never a folder.
@@ -317,12 +318,18 @@ pub(crate) fn named_account(provider: Provider, name: &str) -> (Provider, String
 /// request to the daemon on this Mac; Alondra keeps it in a file of the account's folder only the
 /// user can read. A terminal it may not ask on (`no_input`) gets no prompt.
 pub fn set_key(provider: Provider, name: &str, clear: bool, no_input: bool) -> Result<()> {
+    let said = set_key_with(&daemon(), || crate::client::Client::for_user(Duration::from_secs(120)), provider, name, clear, no_input)?;
+    println!("{said}");
+    Ok(())
+}
+
+fn set_key_with(daemon: &Client, user: impl FnOnce() -> Client, provider: Provider, name: &str, clear: bool, no_input: bool) -> Result<String> {
     let (provider, name) = named_account(provider, name);
     if provider != Provider::Antigravity {
         bail!(tr!("Only an Antigravity account keeps a key: alondra accounts set-key antigravity/<account>",
             "Solo una cuenta de Antigravity guarda una clave: alondra accounts set-key antigravity/<cuenta>"));
     }
-    let seen = listing(&daemon())?;
+    let seen = listing(daemon)?;
     let row = provider_row(&seen, provider, &name)?.clone();
     if row.default {
         bail!(tr!("The default account is agy's own sign-in: add a named account for a key",
@@ -333,7 +340,7 @@ pub fn set_key(provider: Provider, name: &str, clear: bool, no_input: bool) -> R
         bail!(trf!("{shown} signs in with Google and keeps no key", "{shown} inicia sesión con Google y no guarda ninguna clave"));
     }
     let key = if clear { None } else { Some(read_secret(&trf!("Key for {shown}: ", "Clave para {shown}: "), no_input)?) };
-    let client = crate::client::Client::for_user(Duration::from_secs(120));
+    let client = user();
     let view = client.views(alondra_view_model::accounts::KEY, None).context(tr!("Alondra is not running on this Mac: start it and try again", "Alondra no está en marcha en este Mac: arráncalo y vuelve a probar"))?;
     let wanted = |action: &alondra_view_model::Action| alondra_view_model::action_id::ActionId::parse(&action.id).is_ok_and(|id|
         id.verb == alondra_view_model::action_id::Verb::AccountCredential && id.subject == row.id.as_str() && id.extra.as_deref() == Some(provider.as_str()))
@@ -349,10 +356,9 @@ pub fn set_key(provider: Provider, name: &str, clear: bool, no_input: bool) -> R
     if reply["outcome"] != "applied" {
         bail!("{}", reply["message"].as_str().unwrap_or("the key could not be saved"));
     }
-    let listed = listing(&daemon())?;
+    let listed = listing(daemon)?;
     let state = provider_row(&listed, provider, row.id.as_str()).map(state_text).unwrap_or_default();
-    println!("{}", if clear { trf!("Removed the key of {shown}: {state}", "Quitada la clave de {shown}: {state}") } else { trf!("Saved the key of {shown}: {state}", "Guardada la clave de {shown}: {state}") });
-    Ok(())
+    Ok(if clear { trf!("Removed the key of {shown}: {state}", "Quitada la clave de {shown}: {state}") } else { trf!("Saved the key of {shown}: {state}", "Guardada la clave de {shown}: {state}") })
 }
 
 /// The terminal's settings before the key prompt hid what is typed, for an interrupt to put back.
