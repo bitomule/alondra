@@ -1244,10 +1244,10 @@ fn running_shares_the_pass_with_the_remote_and_leaves_the_branch_alone() {
 fn the_standalone_program_reads_and_runs_a_probata_project() {
     let root = probata_repository("ok");
 
-    let (code, out, error) = spec_binary_printing(&root, &["run", "billing"], &[]);
+    let (code, out, error) = spec_binary_printing(&root, &["run"], &[]);
 
     assert_eq!(code, 0, "{out}{error}");
-    assert_eq!(passed_components(&root), ["billing"]);
+    assert_eq!(green_runs(&root).len(), 1, "{out}{error}");
     let (code, out, error) = spec_binary_printing(&root, &["validate", "--json"], &[]);
     let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|why| panic!("{why}: {out}"));
     assert_eq!((code, &report["engine"]["name"], &report["status"]), (0, &"probata".into(), &"clean".into()), "{out}{error}");

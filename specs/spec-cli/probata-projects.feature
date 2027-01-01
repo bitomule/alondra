@@ -62,8 +62,8 @@ Feature: The spec commands work on a Probata project
 
   Scenario: The standalone program reads and runs a Probata project too
     Given "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
-    When "alondra-spec run billing" runs there
-    Then it ends with 0 and the line of "billing" in "refs/probata/ledger" holds the current fingerprint of that component
+    When "alondra-spec run" runs there
+    Then it ends with 0 and "refs/probata/ledger" holds one green run of every test at the current content
     And "alondra-spec validate --json" then ends with 0 with "engine" named "probata", "status" "clean" and no items
 
   @id:run-shares-the-ledger
