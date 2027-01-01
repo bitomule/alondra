@@ -52,6 +52,10 @@
           "run": "python3 tools/ci/check_build.py //crates/alondra:alondra-spec"
         },
         {
+          "name": "TEMPORARY diagnostic: what Bazel says on Linux",
+          "run": "bazelisk test --config=ci --build_tests_only --keep_going //... > \"$RUNNER_TEMP/diag.log\" 2>&1 || true\ngrep -E '^(ERROR|FAIL|//)|SKIPPED|error(\\[|:)' \"$RUNNER_TEMP/diag.log\" | head -400 || true\n"
+        },
+        {
           "name": "Run every test of this tree once when the ledger holds no green run of it, and share nothing",
           "env": {
             "PROBATA_NO_SHARE": "1"
