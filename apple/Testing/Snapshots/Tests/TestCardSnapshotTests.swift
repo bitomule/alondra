@@ -50,7 +50,7 @@ final class TestCardSnapshotTests: XCTestCase {
         let detail = try await reader.read { opened(card, height: 4000) }
         for (name, said) in [("closed", closed), ("opened", detail)] {
             for expected in Self.answers {
-                XCTAssert(said.contains { $0.contains(expected) }, "the \(name) card does not say «\(expected)»: \(said)")
+                XCTAssert(said.contains(expected), "the \(name) card does not say «\(expected)»: \(said)")
             }
         }
         XCTAssert(closed.contains { $0.contains("3 steps") }, "\(closed)")
