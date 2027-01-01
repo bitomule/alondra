@@ -1,3 +1,4 @@
+// implements: phone-connection/ahead
 // implements: phone-connection/measurements
 import AlondraContract
 import AlondraDesign
@@ -50,6 +51,7 @@ public struct TaskDetailView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 32)
                 }
+                .asksAhead(as: store.screen.key.rawValue)
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaBar(edge: .bottom) { if detail.message != nil { composer(detail) } }
             } else {
@@ -321,6 +323,7 @@ public struct TaskDetailView: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(PressStyle())
+                        .leads(to: card.screenAhead)
                     }
                 }
                 .padding(16)
@@ -439,6 +442,7 @@ public struct TaskDetailView: View {
                             .contentShape(.rect)
                         }
                         .accessibilityIdentifier("task.specs.open")
+                        .leads(to: detail.specsAhead)
                         .overlay(alignment: .top) { Hairline() }
                     }
                 }

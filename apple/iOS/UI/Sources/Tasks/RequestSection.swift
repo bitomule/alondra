@@ -1,3 +1,4 @@
+// implements: phone-connection/ahead
 // implements: iphone-duo
 import AlondraContract
 import AlondraDesign
@@ -170,6 +171,7 @@ struct TaskCard: View {
             Button { if let link = line.link { open(link) } } label: { card.marksOpen(line.link, cornerRadius: 22) }
                 .buttonStyle(PressStyle())
                 .accessibilityElement(children: .combine)
+                .leads(to: line.screenAhead)
         }
     }
 
@@ -333,5 +335,6 @@ struct WaitsRow: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityElement(children: .combine)
+        .leads(to: line.screenAhead)
     }
 }

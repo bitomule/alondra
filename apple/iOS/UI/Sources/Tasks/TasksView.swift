@@ -1,3 +1,4 @@
+// implements: phone-connection/ahead
 // implements: phone-connection
 // implements: task-lists
 // implements: phone-connection/measurements
@@ -34,6 +35,7 @@ public struct TasksView: View {
             .padding(.bottom, 24)
             .animation(.smooth, value: store.board)
         }
+        .asksAhead(as: "tasks")
         .background(DawnBackground())
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.send(.refresh).finish() }

@@ -152,6 +152,22 @@ public actor FeedSession {
     /// The open views being read for the poll. They outlive it: asking again what changed, as every
     /// screen that opens does, does not cut them.
     private var readings: [String: Reading] = [:]
+    private struct AskedAhead {
+        /// Nil when the request was cut before its answer.
+        let mark: String?
+        var answeredAt: Date?
+        /// The Mac did not bring it: it is asked for again once the connection is retried.
+        var failed = false
+    }
+    /// The rows in sight of each list on screen.
+    private var inSight: [String: [ScreenInSight]] = [:]
+    private var askedAhead: [String: AskedAhead] = [:]
+    /// The keys asked for in advance, the latest at the end.
+    private var aheadOrder: [String] = []
+    private(set) var askingAhead: [String: Task<Void, Never>] = [:]
+    private static let aheadAtOnce = 2
+    private static let aheadKept = 24
+    private let mayAskAhead: @Sendable () -> Bool
     /// The last poll was refused for what this app announces, and no poll was answered since.
     private var announcementRefused = false
     /// The last poll got no answer, so what this device holds may be older than what the Mac has.
@@ -171,7 +187,7 @@ public actor FeedSession {
     private var recoveredEpoch: String?
 
     public init(transport: any ViewTransport, client: ViewClient, lang: String, openings: ScreenOpenings = ScreenOpenings(),
-                saved: SavedScreens? = nil, asksOfferFirst: Bool = false,
+                saved: SavedScreens? = nil, asksOfferFirst: Bool = false, mayAskAhead: @escaping @Sendable () -> Bool = { false },
                 retryDelay: @escaping @Sendable (Int) async throws -> Void = FeedSession.probePause,
                 restartCoalescing: Duration = .milliseconds(150),
                 now: @escaping @Sendable () -> Date = { Date() },
@@ -179,6 +195,7 @@ public actor FeedSession {
         self.transport = transport; self.client = client; self.lang = lang; self.retryDelay = retryDelay
         self.openings = openings
         self.saved = saved
+        self.mayAskAhead = mayAskAhead
         offer = asksOfferFirst ? .unknown : .known
         self.restartCoalescing = restartCoalescing
         self.now = now
@@ -381,6 +398,7 @@ public actor FeedSession {
         runningLoadTasks.removeValue(forKey: id)
         runningPriorities.removeValue(forKey: id)
         admitLoads()
+        askAhead()
     }
 
     private func currentLoad(_ key: String) -> LoadKey? {
@@ -603,6 +621,9 @@ public actor FeedSession {
             bringing.remove(key)
             guard active, leases[lease.id] != nil else { throw CancellationError() }
         }
+        if !wasOpen, behind, documents[key]?.savedAt == nil, let asked = askedAhead[key] {
+            documents[key]?.savedAt = asked.answeredAt ?? confirmedAt ?? now()
+        }
         // It may have come inside another view, which is all this device had kept of it.
         if let cached = documents[key] { saved?.keep(cached, at: cached.savedAt ?? confirmedAt ?? now()) }
         saved?.opened(key)
@@ -742,13 +763,18 @@ public actor FeedSession {
 
     private func forgetOldestClosed() {
         let room = max(0, min(Self.closedLimit, Self.pollLimit - openKeys.count))
-        for key in closed.dropLast(room) { forget(key) }
+        for key in closed.dropLast(room) {
+            guard askedAhead[key] != nil else { forget(key); continue }
+            closed.removeAll { $0 == key }
+            polled.remove(key)
+        }
     }
 
     public func stop() {
         active = false
         recoveryWanted = nil; recoveryTask?.cancel()
         cutReadings()
+        inSight.removeAll(); askedAhead.removeAll(); aheadOrder.removeAll()
         for key in Set(inFlightLoads.keys.map(\.key)) { cancelLoads(key) }
         leases.removeAll(); forgetViews()
         loadOwners.removeAll(); loadLifetimes.removeAll()
@@ -777,7 +803,7 @@ public actor FeedSession {
     }
 
     private var snapshot: FeedSnapshot {
-        FeedSnapshot(documents: documents.filter { !closed.contains($0.key) }, status: status, cursor: cursor, dataEpoch: dataEpoch, reset: reset)
+        FeedSnapshot(documents: documents.filter { !closed.contains($0.key) && !isOnlyAhead($0.key) }, status: status, cursor: cursor, dataEpoch: dataEpoch, reset: reset)
     }
 
     private var openKeys: Set<String> { Set(leases.values) }
@@ -826,6 +852,7 @@ public actor FeedSession {
         resting = true
         fallBehind()
         cutReadings()
+        for asking in askingAhead.values { asking.cancel() }
         probeOwed = probeTask != nil
         let ending = [feedTask, probeTask]
         generation &+= 1; feedTask = nil; probeTask = nil
@@ -974,6 +1001,7 @@ public actor FeedSession {
                 announcementRefused = false
                 confirm(polled)
                 announceConfirmed()
+                askAhead()
             } catch is CancellationError { return }
             catch {
                 // The cursor is kept, so the next poll resumes where this one stopped, or is
@@ -1102,6 +1130,60 @@ public actor FeedSession {
     private func fallBehind(at instant: ContinuousClock.Instant = .now) {
         behind = true
         behindSince = max(behindSince, instant)
+        askedAhead = askedAhead.filter { !$0.value.failed }
+    }
+
+    /// The rows `list` has on screen now, none once it leaves it. What they lead to is asked for in
+    /// advance, a few at a time and after everything the user is waiting for.
+    public func show(_ rows: [ScreenInSight], in list: String) {
+        inSight[list] = rows.isEmpty ? nil : rows
+        askAhead()
+    }
+
+    private func askAhead() {
+        guard active, !resting, !behind, !inSight.isEmpty, mayAskAhead(),
+              !inFlightLoads.values.contains(where: { $0.priority == .interactive }) else { return }
+        for row in inSight.sorted(by: { $0.key < $1.key }).flatMap(\.value) {
+            guard askingAhead.count < Self.aheadAtOnce else { return }
+            let key = row.key.rawValue
+            guard Self.validViewKey(key), !openKeys.contains(key), askingAhead[key] == nil, !isAhead(row) else { continue }
+            let alreadyHeld = askedAhead[key] == nil && documents[key] != nil
+            askedAhead[key] = AskedAhead(mark: row.mark, answeredAt: alreadyHeld ? confirmedAt : nil)
+            keepAhead(key)
+            if !alreadyHeld { askingAhead[key] = Task { await self.askAhead(key) } }
+        }
+    }
+
+    private func isAhead(_ row: ScreenInSight) -> Bool {
+        guard let asked = askedAhead[row.key.rawValue], asked.mark == row.mark else { return false }
+        return asked.failed || documents[row.key.rawValue] != nil
+    }
+
+    private func askAhead(_ key: String) async {
+        do {
+            _ = try await load(key, known: versions[key], priority: .background)
+            askedAhead[key]?.answeredAt = now()
+        } catch is CancellationError { askedAhead[key] = documents[key] == nil ? nil : AskedAhead(mark: nil) }
+        catch { askedAhead[key]?.failed = true }
+        askingAhead[key] = nil
+        askAhead()
+    }
+
+    private func keepAhead(_ key: String) {
+        aheadOrder.removeAll { $0 == key }
+        aheadOrder.append(key)
+        let wanted = Set(inSight.values.joined().map(\.key.rawValue))
+        while aheadOrder.count > Self.aheadKept, let oldest = aheadOrder.firstIndex(where: { !wanted.contains($0) && !openKeys.contains($0) }) {
+            let gone = aheadOrder.remove(at: oldest)
+            let wasOnlyAhead = isOnlyAhead(gone)
+            askedAhead[gone] = nil
+            if wasOnlyAhead { documents[gone] = nil; versions[gone] = nil }
+        }
+    }
+
+    /// No screen shows it and no other view brought it: it is here only in case it is opened.
+    private func isOnlyAhead(_ key: String) -> Bool {
+        askedAhead[key] != nil && !followedKeys.contains(key) && !embedded.values.contains { $0.contains(key) }
     }
 
     private func cutReadings() {

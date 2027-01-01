@@ -1,3 +1,4 @@
+// implements: phone-connection/ahead
 // implements: iphone-duo
 // implements: phone-connection
 // implements: phone-connection/measurements
@@ -39,6 +40,7 @@ public struct DeskList: View {
                 if let card = selection?.cardID { withAnimation(.smooth) { proxy.scrollTo(card) } }
             }
         }
+        .asksAhead(as: "desk")
         .environment(\.openView, store.deskSelection)
         .refreshable { await tasks.send(.refresh).finish() }
         .task { await triage.send(.task).finish() }
@@ -83,6 +85,7 @@ public struct DeskList: View {
                 ForEach(store.triage.orderedIDs, id: \.self) { id in
                     DeskCardRow(card: store.triage.cards[id: id]?.card, isNew: store.triage.arrivals.contains(id),
                                 isOpen: store.deskSelection?.cardID == id) { store.send(.deskOpened(.card(id))) }
+                        .leads(toCard: id, showing: store.triage.cards[id: id]?.card)
                         .id(id)
                 }
             }
