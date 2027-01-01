@@ -17,7 +17,7 @@ struct TableRows: View {
             let label = cell
                 .frame(maxHeight: .infinity, alignment: .top)
                 .background(comment == nil ? .clear : tint.opacity(0.14))
-            if cell.text.runs[\.link].contains(where: { link, _ in link != nil }) {
+            if cell.text.runs[\.link].contains(where: { link, _ in link != nil }) || TableCellPart.holdsImage(cell.text) {
                 label
                     .contentShape(.rect)
                     .onTapGesture { onTap(block) }
@@ -36,22 +36,28 @@ struct TableRows: View {
             }
         } card: { [comments, tint, purpose, onTap] block, card in
             let comment = comments[block.anchor]
-            Button { onTap(block) } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    card
-                        .overlay {
-                            if comment != nil {
-                                RoundedRectangle(cornerRadius: 12).strokeBorder(tint, lineWidth: 1.5)
-                            }
+            let hint = purpose.hint(written: comment != nil)
+            let label = VStack(alignment: .leading, spacing: 6) {
+                card
+                    .overlay {
+                        if comment != nil {
+                            RoundedRectangle(cornerRadius: 12).strokeBorder(tint, lineWidth: 1.5)
                         }
-                    if let comment {
-                        CommentBubble(comment: comment, tint: tint)
                     }
+                if let comment {
+                    CommentBubble(comment: comment, tint: tint)
                 }
-                .contentShape(.rect(cornerRadius: 12))
             }
-            .buttonStyle(BlockButtonStyle(tint: tint))
-            .accessibilityHint(purpose.hint(written: comment != nil))
+            .contentShape(.rect(cornerRadius: 12))
+            if card.card.holdsImage {
+                label
+                    .onTapGesture { onTap(block) }
+                    .accessibilityAction(named: Text(hint)) { onTap(block) }
+            } else {
+                Button { onTap(block) } label: { label }
+                    .buttonStyle(BlockButtonStyle(tint: tint))
+                    .accessibilityHint(hint)
+            }
         }
         .foregroundStyle(Palette.ink)
     }
