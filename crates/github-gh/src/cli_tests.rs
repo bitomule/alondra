@@ -36,7 +36,7 @@ fn secondary_limit() -> HttpAnswer {
 async fn a_branch_gh_does_not_name_within_the_limit_is_left_out() {
     let fixture = directory();
     let program = fixture.join("gh");
-    std::fs::write(&program, "#!/bin/sh\nprintf '%s' '{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}'\n").unwrap();
+    crate::write_program(&program, "#!/bin/sh\nprintf '%s' '{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}'\n").unwrap();
     std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let gh = GhCli::at(program);
     assert_eq!(gh.branch_pr_within(&fixture, Duration::from_secs(600)).await, Some(("github.com".into(), "owner/site".into(), 6)));
@@ -49,7 +49,7 @@ async fn a_branch_gh_does_not_name_within_the_limit_is_left_out() {
 async fn a_gh_without_limits_answers_however_long_the_limit_a_call_asked_for_is_overrun() {
     let fixture = directory();
     let program = fixture.join("gh");
-    std::fs::write(&program, "#!/bin/sh\nprintf '%s' '{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}'\n").unwrap();
+    crate::write_program(&program, "#!/bin/sh\nprintf '%s' '{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}'\n").unwrap();
     std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     assert_eq!(stopped_gh(&fixture).branch_pr_within(&fixture, Duration::ZERO).await, None, "the default gh gives up at the limit");
     let unbounded = GhCli::at(program).without_limits();
@@ -59,14 +59,14 @@ async fn a_gh_without_limits_answers_however_long_the_limit_a_call_asked_for_is_
 /// A `gh` that never answers: it stops itself, so it can never finish before a limit is looked at.
 fn stopped_gh(directory: &std::path::Path) -> GhCli {
     let program = directory.join("stopped-gh");
-    std::fs::write(&program, "#!/bin/sh\nkill -STOP $$\n").unwrap();
+    crate::write_program(&program, "#!/bin/sh\nkill -STOP $$\n").unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     GhCli::at(program)
 }
 
 fn scripted_gh(directory: &std::path::Path, script: &str) -> GhCli {
     let program = directory.join("gh");
-    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\n{script}", directory.join("calls").display())).unwrap();
+    crate::write_program(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\n{script}", directory.join("calls").display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
     GhCli::at(program)
 }
@@ -118,7 +118,7 @@ async fn gh_closes_a_pr_with_its_comment() {
     let fixture = directory();
     let program = fixture.join("gh");
     let log = fixture.join("calls");
-    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$*\" in *pull/7*) exit 0;; *) echo 'no pull requests found' >&2; exit 1;; esac\n", log.display())).unwrap();
+    crate::write_program(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$*\" in *pull/7*) exit 0;; *) echo 'no pull requests found' >&2; exit 1;; esac\n", log.display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
     let gh = GhCli::at(program);
     let key = ProviderPrKey("7007".into());
@@ -173,7 +173,7 @@ async fn a_graphql_read_of_a_pr_passes_the_host_query_and_variables_and_reports_
     let fixture = directory();
     let program = fixture.join("gh");
     let log = fixture.join("calls");
-    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$*\" in *number=9*) echo boom >&2; exit 1;; *) printf '%s' '{{\"data\":{{}}}}';; esac\n", log.display())).unwrap();
+    crate::write_program(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$*\" in *number=9*) echo boom >&2; exit 1;; *) printf '%s' '{{\"data\":{{}}}}';; esac\n", log.display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
     let gh = GhCli::at(program);
     let answer = gh.pr_graphql("github.com", "owner", "repo", 7, "query{x}").await.unwrap();

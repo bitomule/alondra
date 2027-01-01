@@ -71,7 +71,7 @@ async fn the_pull_requests_of_one_repository_cost_one_call_with_its_merge_method
     std::fs::write(directory.join("site"), repository("site", &site)).unwrap();
     std::fs::write(directory.join("app"), repository("app", &app)).unwrap();
     let program = directory.join("gh");
-    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$*\" in *name=site*) cat {site};; *) cat {app};; esac\n",
+    crate::write_program(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$*\" in *name=site*) cat {site};; *) cat {app};; esac\n",
         log = directory.join("calls").display(), site = directory.join("site").display(), app = directory.join("app").display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
     let gh = crate::GhCli::at(program).without_limits();

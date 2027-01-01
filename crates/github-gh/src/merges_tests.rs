@@ -61,7 +61,7 @@ async fn gh_reads_each_rulesets_bypass_and_merges_past_them_with_admin() {
     let home = directory();
     let program = home.join("gh");
     let log = home.join("calls");
-    std::fs::write(&program, format!(r#"#!/bin/sh
+    crate::write_program(&program, format!(r#"#!/bin/sh
 printf '%s\n' "$*" >> {log}
 case "$*" in
   *protection*) printf 'HTTP/2.0 404 Not Found\r\n\r\n{{"message":"Not Found"}}'; exit 1;;
@@ -87,7 +87,7 @@ async fn gh_merges_with_the_method_only_at_the_presented_head_and_reads_status_a
     let home = directory();
     let program = home.join("gh");
     let log = home.join("calls");
-    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$*\" in *statusCheckRollup*) printf '%s' '{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\",\"statusCheckRollup\":[{{\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}},{{\"name\":\"lint\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\"}}]}}';; *graphql*) echo true;; esac\n", log.display())).unwrap();
+    crate::write_program(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$*\" in *statusCheckRollup*) printf '%s' '{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\",\"statusCheckRollup\":[{{\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}},{{\"name\":\"lint\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\"}}]}}';; *graphql*) echo true;; esac\n", log.display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
     let gh = GhCli::at(program);
     let pr = PullRequest { id: "pr".into(), task_id: "t".into(), host: "github".into(), repository: "owner/repo".into(),
@@ -110,7 +110,7 @@ async fn gh_reads_the_structured_default_branch_before_retargeting_a_pr() {
     let log = home.join("calls");
     let response = home.join("default.json");
     std::fs::write(&response, r#"{"defaultBranchRef":{"name":"develop"}}"#).unwrap();
-    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nif [ \"$1 $2\" = 'repo view' ]; then cat '{}'; fi\n", log.display(), response.display())).unwrap();
+    crate::write_program(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nif [ \"$1 $2\" = 'repo view' ]; then cat '{}'; fi\n", log.display(), response.display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
     let gh = GhCli::at(program);
     let pr = PullRequest { id: "pr".into(), task_id: "t".into(), host: "github.com".into(), repository: "acme/widgets".into(),
@@ -135,7 +135,7 @@ async fn reviewed_verdict(permission: &str, can_merge_as_admin: bool, rules: &st
         "state": "OPEN", "headRefOid": HEAD, "headRefName": "work", "baseRefName": "main", "mergeable": "MERGEABLE",
         "mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED", "viewerCanMergeAsAdmin": can_merge_as_admin,
         "isDraft": false, "fullDatabaseId": "7", "id": "PR_7", "url": "https://github.com/owner/repo/pull/7"}}}});
-    std::fs::write(&program, format!(r#"#!/bin/sh
+    crate::write_program(&program, format!(r#"#!/bin/sh
 case "$*" in
   *graphql*) printf 'HTTP/2.0 200 OK\r\n\r\n%s' '{batch}';;
   *protection*) printf 'HTTP/2.0 404 Not Found\r\n\r\n{{"message":"Not Found"}}'; exit 1;;

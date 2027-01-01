@@ -750,10 +750,12 @@ fn a_group_whose_leader_ended_before_the_signal_is_ended_not_failed() {
     let mut leader = Command::new("/usr/bin/true").process_group(0).spawn().unwrap();
     let group = rustix::process::Pid::from_child(&leader);
     let deadline = Instant::now() + Duration::from_secs(10);
-    while rustix::process::test_kill_process_group(group).is_ok() {
+    let pid = group.as_raw_nonzero().get();
+    while !alondra_process_group::process(pid).unwrap().is_some_and(|leader| leader.zombie) {
         assert!(Instant::now() < deadline, "the leader never ended");
         std::thread::sleep(Duration::from_millis(5));
     }
+    #[cfg(target_os = "macos")]
     assert_eq!(
         rustix::process::kill_process_group(group, rustix::process::Signal::TERM),
         Err(rustix::io::Errno::PERM),
@@ -879,6 +881,8 @@ fn ending_a_host_spares_a_child_that_is_starting_with_a_copy_of_its_lock() {
     assert!(status.success(), "the child of another task was ended while it started: {status}");
     assert!(matches!(ended.unwrap(), Retained::Ended(_)), "the folder of the ended host is claimed");
 }
+// Only macOS says when a child that is starting has run its program.
+#[cfg(target_os = "macos")]
 #[test]
 fn ending_a_host_waits_for_a_starting_child_that_keeps_its_lock_taken() {
     use alondra_agent_runtime::owned_host::{Retained, end_holders};

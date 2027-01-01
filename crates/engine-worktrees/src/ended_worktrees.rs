@@ -476,7 +476,20 @@ fn subagent_folder(path: &Path) -> bool {
 fn orphan_entry(path: &Path) -> Option<String> {
     use std::os::unix::fs::MetadataExt as _;
     let meta = std::fs::metadata(path).ok()?;
-    Some(format!("{ORPHAN_PREFIX}{}-{}", meta.dev(), meta.ino()))
+    Some(format!("{ORPHAN_PREFIX}{}-{}{}", meta.dev(), meta.ino(), birth(&meta)))
+}
+
+/// APFS never gives an inode a second time.
+#[cfg(target_os = "macos")]
+fn birth(_: &std::fs::Metadata) -> String {
+    String::new()
+}
+
+/// ext4 hands the inode of a deleted folder to the next one made.
+#[cfg(target_os = "linux")]
+fn birth(meta: &std::fs::Metadata) -> String {
+    let born = meta.created().ok().and_then(|made| made.duration_since(std::time::UNIX_EPOCH).ok());
+    born.map_or_else(String::new, |born| format!("-{}", born.as_nanos()))
 }
 
 /// The folders a session of the task's conversations made.

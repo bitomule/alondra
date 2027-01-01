@@ -47,7 +47,7 @@ impl World {
         std::fs::create_dir_all(&*directory).unwrap();
         let file = |name: &str| directory.join(name).display().to_string();
         let program = directory.join("gh");
-        std::fs::write(&program, format!(
+        crate::write_program(&program, format!(
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$*\" in\n\
              *graphql*) cat {graphql};;\n\
              *git/ref/*) cat {base};;\n\

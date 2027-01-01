@@ -12,8 +12,35 @@ import os, select, shutil, signal, subprocess, sys
 root, owner = sys.argv[1], int(sys.argv[2])
 if sys.stdin.buffer.read() == b'done':
     sys.exit(0)
-listed = subprocess.run(['/usr/sbin/lsof', '-t', '+D', root], capture_output=True, text=True).stdout.split()
-exits, watched = select.kqueue(), 0
+def holders():
+    if sys.platform == 'darwin':
+        return subprocess.run(['/usr/sbin/lsof', '-t', '+D', root], capture_output=True, text=True).stdout.split()
+    folder, found = os.path.realpath(root), []
+    for pid in filter(str.isdigit, os.listdir('/proc')):
+        try:
+            descriptors = f'/proc/{pid}/fd'
+            held = [os.readlink(f'/proc/{pid}/cwd')] + [os.readlink(f'{descriptors}/{fd}') for fd in os.listdir(descriptors)]
+        except OSError:
+            continue
+        if any(path == folder or path.startswith(folder + os.sep) for path in held):
+            found.append(pid)
+    return found
+listed = holders()
+exits = select.kqueue() if sys.platform == 'darwin' else select.poll()
+watched = 0
+def watch(pid):
+    if sys.platform == 'darwin':
+        exits.control([select.kevent(pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD | select.KQ_EV_ONESHOT, select.KQ_NOTE_EXIT)], 0)
+    else:
+        exits.register(os.pidfd_open(pid), select.POLLIN)
+def ended():
+    if sys.platform == 'darwin':
+        return len(exits.control(None, watched))
+    ready = exits.poll()
+    for descriptor, _ in ready:
+        exits.unregister(descriptor)
+        os.close(descriptor)
+    return len(ready)
 for pid in {int(pid) for pid in listed} - {owner}:
     try:
         leads = os.getpgid(pid) == pid
@@ -22,7 +49,7 @@ for pid in {int(pid) for pid in listed} - {owner}:
     members = subprocess.run(['/usr/bin/pgrep', '-g', str(pid)], capture_output=True, text=True).stdout.split() if leads else [pid]
     for member in members:
         try:
-            exits.control([select.kevent(int(member), select.KQ_FILTER_PROC, select.KQ_EV_ADD | select.KQ_EV_ONESHOT, select.KQ_NOTE_EXIT)], 0)
+            watch(int(member))
             watched += 1
         except ProcessLookupError:
             pass
@@ -31,7 +58,7 @@ for pid in {int(pid) for pid in listed} - {owner}:
     except ProcessLookupError:
         pass
 while watched:
-    watched -= len(exits.control(None, watched))
+    watched -= ended()
 shutil.rmtree(os.path.dirname(root), ignore_errors=True)
 "#;
 
@@ -97,11 +124,25 @@ fn holding(pid: i32, lock: &Path) -> String {
     let table = alondra_process_group::table().unwrap_or_default();
     let command = |pid: i32| table.iter().find(|entry| entry.pid == pid).map_or_else(|| "?".to_owned(), |entry| entry.argv.join(" ").chars().take(200).collect());
     let parent = table.iter().find(|entry| entry.pid == pid).map(|entry| entry.parent);
-    let descriptors = std::process::Command::new("/usr/sbin/lsof").args(["-nP", "-a", "-F", "fn", "-p", &pid.to_string()]).arg("--").arg(lock).output()
-        .map(|output| String::from_utf8_lossy(&output.stdout).lines().filter_map(|line| line.strip_prefix('f')).collect::<Vec<_>>().join(","))
-        .unwrap_or_default();
+    let descriptors = descriptors(pid, lock);
     format!("command: {}; parent: {}; holds host.lock as descriptor {}",
         command(pid), parent.map_or_else(|| "?".to_owned(), |parent| format!("{parent} {}", command(parent))), if descriptors.is_empty() { "?" } else { &descriptors })
+}
+
+#[cfg(target_os = "macos")]
+fn descriptors(pid: i32, lock: &Path) -> String {
+    std::process::Command::new("/usr/sbin/lsof").args(["-nP", "-a", "-F", "fn", "-p", &pid.to_string()]).arg("--").arg(lock).output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).lines().filter_map(|line| line.strip_prefix('f')).collect::<Vec<_>>().join(","))
+        .unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
+fn descriptors(pid: i32, lock: &Path) -> String {
+    let lock = std::fs::canonicalize(lock).unwrap_or_else(|_| lock.to_path_buf());
+    std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten()
+        .filter(|descriptor| std::fs::read_link(descriptor.path()).is_ok_and(|held| held == lock))
+        .map(|descriptor| descriptor.file_name().to_string_lossy().into_owned())
+        .collect::<Vec<_>>().join(",")
 }
 
 impl std::ops::Deref for HostRoot {

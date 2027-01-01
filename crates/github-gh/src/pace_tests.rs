@@ -20,7 +20,7 @@ impl Scripted {
         std::fs::create_dir_all(&*directory).unwrap();
         let root: PathBuf = directory.to_path_buf();
         let program = directory.join("gh");
-        std::fs::write(&program, format!(
+        crate::write_program(&program, format!(
             "#!/bin/sh\nfor arg in \"$@\"; do case \"$arg\" in name=*) name=${{arg#name=}};; esac; done\ncd {root}\necho \"start $name\" >> calls\n\
              while [ -e \"hold-$name\" ]; do sleep 0.01; done\nsleep 0.02\necho \"end $name\" >> calls\n\
              if [ -e \"down-$name\" ]; then printf 'HTTP/2.0 %s\\r\\n\\r\\n{{}}' \"$(cat down-$name)\"; exit 1; fi\n\

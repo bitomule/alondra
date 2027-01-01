@@ -135,7 +135,7 @@ mod tests {
         let dir = crate::test_support::Directory::new();
         std::fs::create_dir_all(&*dir).unwrap();
         let program = dir.join("gh");
-        std::fs::write(&program, "#!/bin/sh\ncase \"$*\" in\n\
+        crate::write_program(&program, "#!/bin/sh\ncase \"$*\" in\n\
             \"search prs --author @me --state open --limit 1000 --json repository,number,url\") \
             printf '%s' '[{\"repository\":{\"nameWithOwner\":\"Owner/Site\"},\"number\":7,\"url\":\"https://github.com/Owner/Site/pull/7\"}]';;\n\
             \"pr view https://github.com/Owner/Site/pull/7 --json headRefName\") printf '%s' '{\"headRefName\":\"feature\"}';;\n\

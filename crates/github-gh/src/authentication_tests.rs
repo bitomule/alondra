@@ -15,7 +15,7 @@ fn demanding_gh(signed_in: bool) -> (crate::test_support::Directory, GhCli) {
     let program = directory.join("gh");
     std::fs::write(directory.join("anonymous"), ANONYMOUS).unwrap();
     let token = if signed_in { "echo token-of-ana; exit 0" } else { "echo 'not logged in' >&2; exit 1" };
-    std::fs::write(&program, format!(
+    crate::write_program(&program, format!(
         "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\n\
          if [ \"$1 $2\" = \"auth token\" ]; then {token}; fi\n\
          if [ \"$GH_TOKEN\" != token-of-ana ]; then cat {anonymous} >&2; exit 1; fi\n\

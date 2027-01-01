@@ -45,7 +45,7 @@ impl ScriptedGh {
         std::fs::write(directory.join("answer"), answer).unwrap();
         std::fs::write(directory.join("stderr"), stderr).unwrap();
         let program = directory.join("gh");
-        std::fs::write(&program, format!(
+        crate::write_program(&program, format!(
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$1\" in auth) echo token;; api) cat {answer};; *) cat {stderr} >&2; exit 1;; esac\n",
             log = directory.join("calls").display(), answer = directory.join("answer").display(), stderr = directory.join("stderr").display())).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -372,7 +372,7 @@ async fn an_answer_that_spent_the_last_call_holds_its_budget_until_the_reset() {
     let directory = crate::test_support::Directory::new();
     std::fs::create_dir_all(&*directory).unwrap();
     let program = directory.join("gh");
-    std::fs::write(&program, "#!/bin/sh\nprintf 'HTTP/2.0 200 OK\\r\\nDate: Tue, 01 Dec 2026 15:18:11 GMT\\r\\nX-Ratelimit-Resource: graphql\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: 1796138591\\r\\n\\r\\n{\"data\":{\"repository\":{\"p7\":{\"state\":\"OPEN\"}}}}'\n").unwrap();
+    crate::write_program(&program, "#!/bin/sh\nprintf 'HTTP/2.0 200 OK\\r\\nDate: Tue, 01 Dec 2026 15:18:11 GMT\\r\\nX-Ratelimit-Resource: graphql\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: 1796138591\\r\\n\\r\\n{\"data\":{\"repository\":{\"p7\":{\"state\":\"OPEN\"}}}}'\n").unwrap();
     std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
     let gh = crate::cli::GhCli::at(program).without_limits();
     let read = gh.read_prs("github.com", "owner/site", &[7]).await.unwrap();

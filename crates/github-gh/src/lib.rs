@@ -5,6 +5,22 @@
 #[path = "../../test_support.rs"]
 mod test_support;
 
+/// Written by another process: a descriptor open for writing here is inherited by whatever another
+/// test forks at that moment, and Linux refuses to run a program someone holds open for writing.
+#[cfg(test)]
+fn write_program(path: &std::path::Path, script: impl AsRef<[u8]>) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut writer = std::process::Command::new("/bin/sh")
+        .args(["-c", "cat > \"$0\""])
+        .arg(path)
+        .env("PATH", "/bin")
+        .stdin(std::process::Stdio::piped())
+        .spawn()?;
+    writer.stdin.take().expect("piped").write_all(script.as_ref())?;
+    assert!(writer.wait()?.success(), "could not write {}", path.display());
+    Ok(())
+}
+
 #[cfg(test)]
 mod authentication_tests;
 mod batch;
