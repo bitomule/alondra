@@ -7,7 +7,10 @@ load("@simpool_env//:env.bzl", "SIMPOOL_TEST_ENV")
 load("//apple:swift.bzl", "IOS_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 exports_files(
-    ["Support/AssertAppSnapshot.swift"],
+    [
+        "Support/AssertAppSnapshot.swift",
+        "Support/DiagramMarks.swift",
+    ],
     visibility = [
         "//apple/Mermaid:__pkg__",
         "//apple/Testing/MacSnapshots:__pkg__",
@@ -83,9 +86,11 @@ swift_library(
         "//apple/Data/Feed:AlondraFeed",
         "//apple/Data/LiveActivity:AlondraLiveActivity",
         "//apple:AlondraLiveActivityUI",
+        "//apple:AlondraiOSDesk",
         "//apple/Design:AlondraDesign",
         "//apple/Features:AlondraFeatures",
         "//apple/Data/Transport:AlondraTransport",
+        "//apple/Mermaid:AlondraMermaid",
         "//apple/iOS/UI:AlondraiOSUI",
         "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
         "@swiftpkg_swift_snapshot_testing//:SnapshotTesting",
@@ -137,7 +142,7 @@ TRIAGE_SUITE = "TriageSnapshotTests"
     )
     for name, test_filter, spec_tests in [
         ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), ["CardDetailSnapshotTests.swift"]),
-        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [TRIAGE_SUITE]]), ["DesignSnapshotTests.swift", "HugeContentTests.swift", "SpecMapScreenTests.swift", "TasksSnapshotTests.swift"]),
+        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [TRIAGE_SUITE]]), ["CardGalleryTests.swift", "ClaudeAccountsSnapshotTests.swift", "ClientScreensTests.swift", "DesignSnapshotTests.swift", "DeskLookSnapshotTests.swift", "HugeContentTests.swift", "SpecMapScreenTests.swift", "SpecMapSnapshotTests.swift", "SpecSheetSnapshotTests.swift", "TasksSnapshotTests.swift"]),
         ("AlondraTriageSnapshotTests", TRIAGE_SUITE, ["TriageSnapshotTests.swift"]),
     ]
 ]

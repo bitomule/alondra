@@ -126,7 +126,7 @@ fn usage(lang: crate::i18n::Lang, sheet: bool) -> App {
 }
 
 /// The home screen with its queue while GitHub limits reads: the header carries the line the views write.
-fn github_limited(lang: crate::i18n::Lang) -> App {
+pub(super) fn github_limited(lang: crate::i18n::Lang) -> App {
     crate::i18n::set_for_this_thread(lang);
     let (tx, _rx) = std::sync::mpsc::sync_channel(8);
     let mut app = App::new(tx);
@@ -472,7 +472,7 @@ fn escape(symbol: &str) -> String {
 }
 
 /// The rectangles of cells the TUI gave to Kitty graphics, top to bottom.
-fn image_cells(buffer: &ratatui::buffer::Buffer) -> Vec<ratatui::layout::Rect> {
+pub(super) fn image_cells(buffer: &ratatui::buffer::Buffer) -> Vec<ratatui::layout::Rect> {
     let shows = |x: u16, y: u16| buffer[(x, y)].symbol().contains(KITTY_PLACEHOLDER);
     let mut out: Vec<ratatui::layout::Rect> = vec![];
     for y in 0..buffer.area.height {
@@ -496,12 +496,27 @@ fn image_cells(buffer: &ratatui::buffer::Buffer) -> Vec<ratatui::layout::Rect> {
 }
 
 /// Rows enough for the reader to show a delivery's eight captures, each up to 20 rows, one under the other.
-const READER_TALL: u16 = 200;
+const READER_TALL: u16 = 300;
 
 /// The card of a final delivery whose pull request is open, opened in the reader of a terminal with the Kitty
 /// protocol, with its eight captures downloaded: each capture is drawn on the cells the TUI gave it, as the
 /// terminal draws Kitty graphics, and the page beside it holds the image files.
 fn delivery_captures_pages(lang: crate::i18n::Lang, out: &std::path::Path) -> [(&'static str, String); 2] {
+    let (buffer, attachments) = delivery_captures(lang, WIDTH);
+    let source = super::parity::views_fixtures("delivery-captures");
+    for name in &attachments {
+        std::fs::copy(source.join(name), out.join(name)).unwrap();
+    }
+    let cells = image_cells(&buffer);
+    let overlay: String = cells.iter().zip(&attachments).map(|(rect, name)| format!(
+        "<img src=\"{name}\" style=\"left:calc(12px + {}ch);top:calc(12px + {}em);width:{}ch;height:{}em\">",
+        rect.x, f32::from(rect.y) * 1.25, rect.width, f32::from(rect.height) * 1.25,
+    )).collect();
+    [("dark", buffer_page(&buffer, DARK, &overlay)), ("light", buffer_page(&buffer, LIGHT, &overlay))]
+}
+
+/// The reader on that card once its captures arrived, and the names of the captures in their order.
+pub(super) fn delivery_captures(lang: crate::i18n::Lang, width: u16) -> (ratatui::buffer::Buffer, Vec<String>) {
     let suffix = if lang == crate::i18n::Lang::Es { "-es" } else { "" };
     let view: alondra_views::View = serde_json::from_value(view_fixture(&format!("card-pr-captures{suffix}-tui.json"))).unwrap();
     let attachments: Vec<(String, String)> = view.sections.iter().flat_map(|section| &section.items)
@@ -511,24 +526,18 @@ fn delivery_captures_pages(lang: crate::i18n::Lang, out: &std::path::Path) -> [(
     let mut app = super::screens::card_screen(view, lang);
     app.pictures.picker.as_mut().unwrap().set_protocol_type(ratatui_image::picker::ProtocolType::Kitty);
     app.open_reader();
-    let backend = ratatui::backend::TestBackend::new(WIDTH, READER_TALL);
+    let backend = ratatui::backend::TestBackend::new(width, READER_TALL);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
     let source = super::parity::views_fixtures("delivery-captures");
     for (name, route) in &attachments {
         let load = app.pictures.loader();
         app.on_msg(Msg::File { route: route.clone(), result: Ok(load(std::fs::read(source.join(name)).unwrap())) });
-        std::fs::copy(source.join(name), out.join(name)).unwrap();
     }
     terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
     let buffer = terminal.backend().buffer().clone();
-    let cells = image_cells(&buffer);
-    assert_eq!(cells.len(), attachments.len(), "every capture is drawn whole in the reader");
-    let overlay: String = cells.iter().zip(&attachments).map(|(rect, (name, _))| format!(
-        "<img src=\"{name}\" style=\"left:calc(12px + {}ch);top:calc(12px + {}em);width:{}ch;height:{}em\">",
-        rect.x, f32::from(rect.y) * 1.25, rect.width, f32::from(rect.height) * 1.25,
-    )).collect();
-    [("dark", buffer_page(&buffer, DARK, &overlay)), ("light", buffer_page(&buffer, LIGHT, &overlay))]
+    assert_eq!(image_cells(&buffer).len(), attachments.len(), "every capture is drawn in the reader of {width} columns in {lang:?}:\n{}", super::whole_text::Drawn::of(&buffer).text());
+    (buffer, attachments.into_iter().map(|(name, _)| name).collect())
 }
 
 #[test]

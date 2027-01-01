@@ -21,16 +21,9 @@ final class CardGalleryTests: XCTestCase {
         let environment = ProcessInfo.processInfo.environment
         guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
         let outputs = try XCTUnwrap(environment["TEST_UNDECLARED_OUTPUTS_DIR"])
-        let root = URL(fileURLWithPath: try XCTUnwrap(environment["TEST_SRCDIR"]))
-            .appendingPathComponent(environment["TEST_WORKSPACE"] ?? "_main")
         for language in [SnapshotLanguage.english, .spanish] {
             let code = String(language.rawValue.prefix(2))
-            let url = root.appendingPathComponent("fixtures/views/card-catalog/card-catalog-ios-\(code).json")
-            let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
-            for (index, entry) in entries.enumerated() {
-                let name = try XCTUnwrap(entry["name"] as? String)
-                let data = try JSONSerialization.data(withJSONObject: try XCTUnwrap(entry["view"]))
-                let document = try ContractCodec.decode(ViewDocument.self, from: data)
+            for (index, (name, document)) in try Fixtures.gallery("ios", code).enumerated() {
                 for variant in [SnapshotVariant.light, .dark] {
                     let card = screen(variant, language: language) {
                         ScreenFrame(height: 1000) { CardDetailView(store: ScreenStores.cardDetail(document)) }
@@ -48,6 +41,14 @@ final class CardGalleryTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // spec: card-reading/gallery/captures-in-three-clients
+    func test_theGalleryHoldsEveryCardOfTheCatalogOnceAndInItsOrder() throws {
+        let catalog = try Fixtures.gallery("tui", "en").map(\.name)
+        XCTAssertFalse(catalog.isEmpty)
+        XCTAssertEqual(Set(catalog).count, catalog.count, "a card is there twice: \(catalog)")
+        for code in ["en", "es"] { XCTAssertEqual(try Fixtures.gallery("ios", code).map(\.name), catalog, code) }
     }
 
     /// A plan, its specs and a result that open with a summary, in Spanish.

@@ -1223,3 +1223,62 @@ fn the_actions_held_once_work_only_on_what_does_not_repeat_them() {
     assert!(app.spec.editor.is_none() && app.modal.is_none() && app.composer.is_none() && app.card_menu.is_none());
     assert!(sent(&app).is_empty());
 }
+
+fn screen_of(name: &str, lang: Lang) -> views::View {
+    super::whole_screens::view_of(&super::whole_screens::served(name, if lang == Lang::Es { "es" } else { "en" }))
+}
+
+/// Each moment of an edit in turn, with the texts it must hold and the pairs that must share a row.
+fn each_moment(lang: Lang, mut see: impl FnMut(&str, &mut App, Vec<String>, Vec<[String; 2]>)) {
+    let words = |en: &str, es: &str| if lang == Lang::Es { es.to_owned() } else { en.to_owned() };
+    let unsaved = words("changed, not saved", "cambiado, sin guardar");
+
+    let mut app = editing_with(lang, REFUNDS, 9, false, project());
+    control(&mut app, 'k');
+    release(&mut app);
+    control(&mut app, 'n');
+    let message = app.spec.editor.as_ref().unwrap().problems[0].said(crate::i18n::lang());
+    let missing = words("rule `refunds/full` needs a `then`", "a la regla `refunds/full` le falta un `then`");
+    assert_eq!(message, missing);
+    see("a problem", &mut app, vec![format!("{REFUNDS} · {unsaved} · ! 1 error"), format!("! {message}")], vec![["! 6 ".into(), "Scenario: Refund in full".into()]]);
+
+    let mut app = editing_with(lang, REFUNDS, 10, false, project());
+    type_text(&mut app, "@");
+    let mut offers: Vec<[String; 2]> = app.spec.editor.as_ref().unwrap().matching().iter().map(|offer| [offer.label.clone(), format!("{}  {}", offer.label, offer.detail)]).collect();
+    assert!(offers.iter().any(|[_, said]| *said == words("unit  runs the tests", "unit  ejecuta las pruebas")), "{offers:?}");
+    offers.truncate(4);
+    see("the completions", &mut app, vec![format!("{REFUNDS} · {unsaved}"), words("↑↓ choose", "↑↓ elegir"), words("⏎/Tab write it", "⏎/Tab escribirlo"), words("Esc close the list", "Esc cerrar la lista")], offers);
+
+    let mut app = editing_with(lang, REFUNDS, 5, true, project());
+    see("an explanation", &mut app, vec![REFUNDS.into(), words("ADR billing/hold-payments (accepted) · Hold the payment", "Decisión billing/hold-payments (aceptada) · Hold the payment")], vec![]);
+
+    let preview = screen_of("specs edited", lang);
+    let map = spec_map::map_of(&preview, None).unwrap().clone();
+    let mut app = super::screens::card_screen(preview.clone(), lang);
+    app.open_shell(preview);
+    let marks = map.nodes.iter().filter(|node| node.id.starts_with("scenario:billing/refunds/") || node.id.starts_with("spec:billing/partial")).map(|node| node.mark.as_ref().unwrap());
+    let marks: Vec<String> = marks.map(|mark| format!("{} {}", mark.symbol, mark.word)).collect();
+    assert_eq!(marks, [words("~ changed", "~ cambiado"), words("− removed", "− eliminado"), words("+ new", "+ nueva")]);
+    see("the preview", &mut app, vec![words("Your edit, not applied", "Tu edición, sin aplicar"), map.summary.clone(), words("p Apply", "p Aplicar"), marks[0].clone()], ["Refund in full", "Refund in part", "Partial refunds"].map(str::to_owned).into_iter().zip(marks.clone()).map(<[String; 2]>::from).collect());
+
+    let mut app = super::screens::card_screen(screen_of("plan with its specs edited", lang), lang);
+    press(&mut app, KeyCode::Enter);
+    see("the card of the plan", &mut app, vec![words("You edited these specs after this summary", "Has editado estas specs después de este resumen"), "Refunds can be partial".into()], vec![]);
+}
+
+// spec: task-specs-screen/spec-editor/reads-well
+#[test]
+fn each_moment_of_an_edit_is_drawn_whole_and_in_the_language_of_the_user() {
+    for lang in [Lang::En, Lang::Es] {
+        for (width, height) in [(160, 45), (80, 24)] {
+            each_moment(lang, |moment, app, texts, rows| {
+                let drawn = super::whole_text::Drawn::screen(app, width, height);
+                drawn.assert_whole(moment, &texts);
+                for [one, other] in rows {
+                    assert!(drawn.text().lines().any(|row| row.contains(&one) && row.contains(&other)), "{moment} at {width} columns lacks «{one}» with «{other}»:\n{}", drawn.text());
+                }
+                super::whole_text::assert_keys(moment, app, &drawn, width);
+            });
+        }
+    }
+}

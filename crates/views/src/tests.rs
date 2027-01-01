@@ -39,6 +39,8 @@ mod spec_view_tests;
 mod spec_summary_tests;
 #[path = "visual_summaries_tests.rs"]
 mod visual_summaries_tests;
+#[path = "client_screens_tests.rs"]
+mod client_screens_tests;
 #[path = "task_flow_tests.rs"]
 mod task_flow_tests;
 #[path = "account_usage_tests.rs"]
@@ -4307,13 +4309,18 @@ fn task_working_views_match_goldens() {
     }
 }
 
-#[test]
-fn estimated_cost_task_views_match_goldens() {
+fn estimated_cost_fixture() -> (DomainState, LiveSnapshot) {
     let (mut state, mut live) = task_working_fixture();
     state.tasks.get_mut(&"t-1".into()).unwrap().provider = alondra_core::accounts::Provider::Codex;
     live.task_costs.clear();
     live.nodes[0].model = Some("gpt-5.6-terra".into());
     live.task_estimates.insert("t-1".into(), alondra_core::model_prices::Estimate { micros: Some(3_800_000), unpriced_tokens: 0 });
+    (state, live)
+}
+
+#[test]
+fn estimated_cost_task_views_match_goldens() {
+    let (state, live) = estimated_cost_fixture();
     for (filename, lang, expected) in [
         ("task-estimated-cost-ios.json", Lang::En, include_str!("../../../fixtures/views/cards/task-estimated-cost-ios.json")),
         ("task-estimated-cost-ios-es.json", Lang::Es, include_str!("../../../fixtures/views/cards/task-estimated-cost-ios-es.json")),

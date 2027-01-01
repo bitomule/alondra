@@ -1,6 +1,7 @@
 //! The terminal's search, the pages of the ended groups and the views the daemon refuses.
 
-use super::screens::{app_on, build, rendered, task};
+use super::screens::{app_on, build_in, rendered, task};
+use super::whole_text::{assert_keys, Drawn};
 use super::*;
 use alondra_domain_model::{DomainState, Request, TaskState};
 use alondra_views::{LiveSnapshot, View};
@@ -10,13 +11,14 @@ const REFUSAL: &str = "payload_too_large";
 struct World {
     domain: DomainState,
     live: LiveSnapshot,
+    lang: crate::i18n::Lang,
 }
 
 impl World {
     fn new() -> Self {
         let mut domain = DomainState::new("task-lists");
         domain.revision = 1;
-        World { domain, live: LiveSnapshot::default() }
+        World { domain, live: LiveSnapshot::default(), lang: crate::i18n::Lang::Es }
     }
 
     /// A request with one task of its own, which last changed state at minute `at`.
@@ -37,11 +39,13 @@ impl World {
     }
 
     fn view(&self, key: &str) -> View {
-        build(&self.domain, &self.live, key)
+        build_in(self.lang, &self.domain, &self.live, key)
     }
 
     fn app(&self) -> App {
-        app_on(Screen::Tasks, self.view("tasks"))
+        let app = app_on(Screen::Tasks, self.view("tasks"));
+        crate::i18n::set_for_this_thread(self.lang);
+        app
     }
 }
 
@@ -286,6 +290,31 @@ fn a_change_while_a_page_is_on_its_way_reads_it_again() {
     answer(&mut app, &world);
     assert_eq!(asked(&app, "tasks?section=finished&after=0"), 2);
     assert_eq!(group_rows(&app, "finished").first().map(String::as_str), Some("r-hecha00"));
+}
+
+// spec: tui-task-lists/search/search-reads-well
+#[test]
+fn a_search_shows_its_results_the_marked_task_and_its_keys_whole() {
+    for (lang, hints) in [
+        (crate::i18n::Lang::En, ["↑/↓ walk the results", "⏎ chooses", "Esc leaves"]),
+        (crate::i18n::Lang::Es, ["↑/↓ recorre los resultados", "⏎ elige", "Esc sale"]),
+    ] {
+        let mut world = two_matches();
+        world.lang = lang;
+        let mut app = searched(&world, "tui");
+        press(&mut app, KeyCode::Down);
+        answer(&mut app, &world);
+        assert_eq!(app.selected_view_key().as_deref(), Some("task:t-search"));
+
+        let drawn = Drawn::screen(&mut app, 140, 40);
+        drawn.assert_whole("the search", ["Pulir la TUI", "tui search"].into_iter().chain(hints));
+        assert_keys("the search", &app, &drawn, 140);
+        let list = |y: usize| drawn.row(y).chars().take(48).collect::<String>();
+        let marked: Vec<String> = (0..40).map(list).filter(|row| row.contains('▌')).collect();
+        assert!(!marked.is_empty() && marked.iter().any(|row| row.contains("tui search")) && marked.iter().all(|row| !row.contains("Pulir")), "only the second result is marked: {marked:?}\n{}", drawn.text());
+        let detail: Vec<String> = (0..40).map(|y| drawn.row(y).chars().skip(48).collect()).collect();
+        assert!(detail.iter().any(|row| row.contains("tui search")) && detail.iter().all(|row| !row.contains("Pulir")), "the detail is the marked task's:\n{}", drawn.text());
+    }
 }
 
 fn two_ended_groups(delivered: u32, cancelled: u32) -> World {

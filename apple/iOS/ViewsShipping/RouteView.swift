@@ -6,12 +6,18 @@ import ComposableArchitecture
 import SwiftUI
 
 /// The screen of whatever was opened, wherever it shows.
-struct RouteView: View {
+public struct RouteView: View {
     let route: StoreOf<DetailRoute>
-    var part = CardPart.whole
+    let part: CardPart
     let openView: (ViewKey) -> Void
 
-    var body: some View {
+    public init(route: StoreOf<DetailRoute>, part: CardPart = .whole, openView: @escaping (ViewKey) -> Void) {
+        self.route = route
+        self.part = part
+        self.openView = openView
+    }
+
+    public var body: some View {
         switch route.case {
         case .legacy(let screen): ViewsScreenView(store: screen, openView: openView)
         case .taskDetail(let screen): TaskDetailView(store: screen).savedSince(screen.screen.document?.savedAt)

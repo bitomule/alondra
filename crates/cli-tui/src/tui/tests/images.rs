@@ -418,3 +418,82 @@ fn at_most_32_images_are_kept_and_the_one_drawn_longest_ago_gives_way() {
     assert!(app.loading.contains(&route(1)), "showing it again fetches it again");
 }
 
+
+/// The cell that starts each image of the screen, with everything it sends to the terminal.
+fn starts(buffer: &Buffer) -> Vec<String> {
+    buffer.content.iter().map(|cell| cell.symbol()).filter(|symbol| symbol.contains("_G")).map(|symbol| symbol.split(PLACEHOLDER).next().unwrap().to_owned()).collect()
+}
+
+const DRAWN: &str = "two images ";
+
+#[test]
+#[ignore = "started by inside_tmux_each_image_goes_out_through_tmux"]
+fn a_card_with_two_images_in_the_terminal_of_this_process() {
+    use ratatui_image::picker::cap_parser::Response;
+    let mut app = card_screen(card_with(&two_images(1)), Lang::En);
+    app.pictures = pictures::Pictures::new(Some(terminal_query::picker_from(&[Response::Kitty, Response::CellSize(Some((10, 20)))])));
+    frame(&mut app, 200, 60);
+    arrive(&mut app, 10, 300, 200);
+    arrive(&mut app, 11, 640, 200);
+    let buffer = frame(&mut app, 200, 60);
+    let places: Vec<[u16; 4]> = drawn(&buffer).iter().map(|place| [place.x, place.y, place.width, place.height]).collect();
+    println!("\n{DRAWN}{}", json!({"places": places, "starts": starts(&buffer)}));
+}
+
+fn drawn_with(terminal: &[(&str, &str)]) -> serde_json::Value {
+    let name = module_path!().split_once("::").unwrap().1;
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    child.args(["--ignored", "--exact", "--nocapture", &format!("{name}::a_card_with_two_images_in_the_terminal_of_this_process")]);
+    for variable in ["TERM", "TERM_PROGRAM", "TMUX", "ITERM_SESSION_ID", "WEZTERM_EXECUTABLE", "KONSOLE_VERSION"] {
+        child.env_remove(variable);
+    }
+    let out = child.env("RUST_TEST_THREADS", "1").env("PATH", "/nowhere").envs(terminal.iter().copied()).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    let line = said.lines().find_map(|line| line.strip_prefix(DRAWN)).unwrap_or_else(|| panic!("{said}\n{}", String::from_utf8_lossy(&out.stderr)));
+    serde_json::from_str(line).unwrap()
+}
+
+/// What the terminal behind tmux receives of `sent`, and what tmux keeps for itself.
+fn passed_through(sent: &str) -> (String, String) {
+    let (mut passed, mut rest) = (String::new(), sent);
+    while let Some(wrapped) = rest.strip_prefix("\u{1b}Ptmux;") {
+        let mut chars = wrapped.char_indices();
+        rest = loop {
+            match chars.next().unwrap_or_else(|| panic!("the passthrough never ends: {sent:?}")) {
+                (_, '\u{1b}') => match chars.next() {
+                    Some((_, '\u{1b}')) => passed.push('\u{1b}'),
+                    Some((at, '\\')) => break &wrapped[at + 1..],
+                    other => panic!("an escape byte is not doubled before {other:?}"),
+                },
+                (_, c) => passed.push(c),
+            }
+        };
+    }
+    (passed, rest.to_owned())
+}
+
+/// Each run draws a number of its own for every image.
+fn unnumbered(graphics: &str) -> String {
+    let mut parts = graphics.split(",i=");
+    let first = parts.next().unwrap().to_owned();
+    parts.fold(first, |out, part| out + ",i=#" + part.trim_start_matches(|c: char| c.is_ascii_digit()))
+}
+
+// spec: tui-images/inline/inside-tmux
+#[test]
+fn inside_tmux_each_image_goes_out_through_tmux() {
+    let texts = |drawn: &serde_json::Value| -> Vec<String> { serde_json::from_value(drawn["starts"].clone()).unwrap() };
+    let plain = drawn_with(&[("TERM", "xterm-kitty")]);
+    assert_eq!((texts(&plain).len(), plain["places"].as_array().unwrap().len()), (2, 2), "{plain}");
+    for terminal in [[("TERM", "tmux-256color")], [("TERM_PROGRAM", "tmux")]] {
+        let inside = drawn_with(&terminal);
+        assert_eq!(inside["places"], plain["places"], "{terminal:?}");
+        assert_eq!(texts(&inside).len(), 2, "{terminal:?}");
+        for (inside, plain) in texts(&inside).iter().zip(texts(&plain)) {
+            let (passed, kept) = passed_through(inside);
+            assert!(passed.starts_with("\u{1b}_G") && !kept.contains("_G"), "{terminal:?} sends graphics outside the passthrough: {kept:?}");
+            let graphics = &plain[..plain.rfind("\u{1b}\\").unwrap() + 2];
+            assert!(unnumbered(&passed) == unnumbered(graphics), "{terminal:?} sends other graphics than without tmux");
+        }
+    }
+}

@@ -41,6 +41,15 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
+    /// The queue as whoever draws it says the connection is.
+    private struct SavedHarness: View {
+        let store: StoreOf<TriageFeature>
+        @Environment(\.connectionState) private var connection
+        @Environment(\.savedSince) private var savedSince
+
+        var body: some View { Harness(store: store, connection: connection, savedSince: savedSince) }
+    }
+
     private func single(_ document: ViewDocument, spanish: Bool = false, edit: (inout TriageFeature.State) -> Void = { _ in }) throws
         -> StoreOf<TriageFeature> {
         let id = document.key.replacingOccurrences(of: "card:", with: "")
@@ -135,6 +144,12 @@ final class TriageSnapshotTests: XCTestCase {
         let store = try single(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
         assertScreen([.light], inWindow: true) { Harness(store: store, height: 320, savedSince: since) }
+    }
+
+    // spec: phone-connection/saved-data/saved-cards-look-saved
+    func test_theSavedQueueLooksSavedAndTheCurrentOneDoesNot() async throws {
+        let store = try single(try Fixtures.card(Fixtures.questionID))
+        try await assertLooksSaved(under: "Waiting for You") { SavedHarness(store: store) }
     }
 
     // spec: phone-connection/saved-data/saved-line
@@ -953,6 +968,34 @@ final class TriageSnapshotTests: XCTestCase {
             queue: [Fixtures.questionID], cards: [try Fixtures.spanishCard(Fixtures.questionID)], home: try githubLimitHome(spanish: true)
         )
         assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
+    }
+
+    // spec: github-reads/status-line/line-reads-well-on-the-iphone
+    func test_githubLimitTakesOneRowAndLeavesTheQuestionInView() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        for (language, line) in [(SnapshotLanguage.english, "GitHub limits reads until 16:20"), (.spanish, "GitHub limita las lecturas hasta las 16:20")] {
+            let spanish = language == .spanish
+            let question = try spanish ? Fixtures.spanishCard(Fixtures.questionID) : Fixtures.card(Fixtures.questionID)
+            let home = try githubLimitHome(spanish: spanish)
+            let store = try ScreenStores.triage(queue: [Fixtures.questionID], cards: [question], home: home)
+            let window = try reader.open(height: 852, language: language) { Harness(store: store) }
+            defer { window.isHidden = true }
+            let said = try await reader.read(window)
+            func frame(_ text: String) throws -> CGRect {
+                try XCTUnwrap(ScreenReader.elements(in: window).first { ScreenReader.spoken($0).contains(text) }, "nothing says «\(text)»: \(said)").accessibilityFrame
+            }
+            let row = try frame(line), header = try frame(XCTUnwrap(store.queueTitle))
+            XCTAssertGreaterThanOrEqual(row.minY, header.maxY, "the line is not under the header")
+            XCTAssertLessThan(row.height, 48, "the line takes more than one row")
+            let card = try XCTUnwrap(ScreenStores.cardState(question).card)
+            for text in [card.title] + card.actions.prefix(2).map({ $0.label.replacingOccurrences(of: "★ ", with: "") }) {
+                let shown = try frame(text)
+                XCTAssertTrue(shown.minY >= row.maxY && window.bounds.contains(shown), "«\(text)» is out of view: \(shown)")
+            }
+            let limit = try XCTUnwrap(home.status.githubLimit)
+            assertReads(try await reader.read(width: row.width, height: 200, language: language, whole: true) { GitHubLimitBanner(limit) }, [line])
+        }
     }
 
     func test_usageExhausted() throws {

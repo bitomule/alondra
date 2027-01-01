@@ -161,6 +161,10 @@ pub(super) fn busy() -> (DomainState, LiveSnapshot) {
 }
 
 pub(super) fn build(domain: &DomainState, live: &LiveSnapshot, key: &str) -> views::View {
+    build_in(crate::i18n::Lang::Es, domain, live, key)
+}
+
+pub(super) fn build_in(lang: crate::i18n::Lang, domain: &DomainState, live: &LiveSnapshot, key: &str) -> views::View {
     views::build(
         key,
         RenderContext {
@@ -168,7 +172,7 @@ pub(super) fn build(domain: &DomainState, live: &LiveSnapshot, key: &str) -> vie
             index: &alondra_domain_model::ReadIndex::build(&domain),
             live,
             client: Client::Tui,
-            lang: Lang::Es,
+            lang: if lang == crate::i18n::Lang::Es { Lang::Es } else { Lang::En },
             transport: Transport::Loopback,
             cursor: "c",
             rendered_at: "",

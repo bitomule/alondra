@@ -12,6 +12,7 @@ import AlondraAccount
 import AlondraFeed
 import AlondraDemo
 import AlondraLiveActivity
+import AlondraiOSDesk
 import AlondraiOSUI
 import ComposableArchitecture
 import Observation

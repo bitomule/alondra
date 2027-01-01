@@ -4,6 +4,7 @@ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_test")
 load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 SHARED = [
+    "Tests/MacScreenReader.swift",
     "Tests/SnapshotViewportTests.swift",
     "Tests/SnapshotWindow.swift",
 ]
@@ -58,11 +59,16 @@ SUITES = [
         args = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"],
         srcs = SHARED + sources + [
             "//apple/Testing/Snapshots:Support/AssertAppSnapshot.swift",
+            "//apple/Testing/Snapshots:Support/DiagramMarks.swift",
+            "//apple/Testing/Fixtures:ClientScreenTexts.swift",
+            "//apple/Testing/Fixtures:DrawnPicture.swift",
+            "//apple/Testing/Fixtures:DrawnTexts.swift",
             "//apple/Testing/Fixtures:FixtureEdits.swift",
             "//apple/Testing/Fixtures:Fixtures.swift",
             "//apple/Testing/Fixtures:Gate.swift",
             "//apple/Testing/Fixtures:RequestedFormCard.swift",
             "//apple/Testing/Fixtures:Responses.swift",
+            "//apple/Testing/Fixtures:ScreenTexts.swift",
             "//apple/Testing/Fixtures:SpanishTestData.swift",
             "//apple/Testing/Fixtures:SpecMapGallery.swift",
             "//apple/Testing/Fixtures:SpecMapMac.swift",
@@ -92,6 +98,7 @@ SUITES = [
             "//apple/Data/Transport:AlondraTransport",
             "//apple/Design:AlondraDesign",
             "//apple/Features:AlondraFeatures",
+            "//apple/Mermaid:AlondraMermaid",
             "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
             "@swiftpkg_swift_snapshot_testing//:SnapshotTesting",
             "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",

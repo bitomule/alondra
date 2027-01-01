@@ -115,6 +115,12 @@ final class CardDetailSnapshotTests: XCTestCase {
         }
     }
 
+    // spec: phone-connection/saved-data/saved-cards-look-saved
+    func test_aSavedCardLooksSavedAndACurrentOneDoesNot() async throws {
+        let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
+        try await assertLooksSaved(under: "Choose the welcome copy") { ScreenFrame(height: 852) { CardDetailView(store: store) } }
+    }
+
     /// An answer the phone could not save keeps the detail open with what was written and why.
     func test_anAnswerThatCouldNotBeSavedKeepsItsTextAndWhy() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID)) {
@@ -328,15 +334,31 @@ final class CardDetailSnapshotTests: XCTestCase {
 
     // MARK: The cards of a stack of pull requests
 
-    func test_stackCard1_es() throws { try assertStackCard("card-stack-1-es") }
-    func test_stackCard2_es() throws { try assertStackCard("card-stack-2-es") }
-    func test_stackCard3_es() throws { try assertStackCard("card-stack-3-es") }
+    // spec: delivery-card/stack-cards/stack-cards-in-every-client
+    func test_stackCard1_es() async throws { try await assertStackCard(ClientScreenTexts.stack[0]) }
+    // spec: delivery-card/stack-cards/stack-cards-in-every-client
+    func test_stackCard2_es() async throws { try await assertStackCard(ClientScreenTexts.stack[1]) }
+    // spec: delivery-card/stack-cards/stack-cards-in-every-client
+    func test_stackCard3_es() async throws { try await assertStackCard(ClientScreenTexts.stack[2]) }
 
-    private func assertStackCard(_ name: String, testName: String = #function, line: UInt = #line) throws {
-        let store = ScreenStores.cardDetail(try Fixtures.document(name))
+    private func assertStackCard(_ card: ClientScreenTexts.StackCard, testName: String = #function, line: UInt = #line) async throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document(card.name))
         assertScreen([.light], language: .spanish, inWindow: true, testName: testName, line: line) {
             ScreenFrame(height: 852) { CardDetailView(store: store) }
         }
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        let texts = DrawnTexts()
+        let window = try reader.open(language: .spanish) { ScreenFrame(height: 4000) { CardDetailView(store: store) }.watched(by: texts) }
+        defer { window.isHidden = true }
+        assertReads(try await reader.read(window), card.reads, line: line)
+        texts.assertWhole("in \(card.name)", line: line)
+        let merges = ScreenReader.elements(in: window).filter { element in
+            let label = element.accessibilityLabel ?? ""
+            return element.accessibilityTraits.contains(.button) && label != ClientScreenTexts.leave && label.lowercased().contains("merge")
+        }
+        XCTAssertEqual(merges.map { $0.accessibilityLabel ?? "" }, [card.merge].compactMap(\.self), line: line)
+        XCTAssertFalse(merges.contains { $0.accessibilityTraits.contains(.notEnabled) }, "its merge button cannot be pressed", line: line)
     }
 
     // MARK: A final delivery with its specs

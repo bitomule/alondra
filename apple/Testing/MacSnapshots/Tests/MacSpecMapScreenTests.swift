@@ -64,60 +64,13 @@ final class MacSpecMapScreenTests: XCTestCase {
     /// Puts the view in a window of its own. Whoever reads it or types on it waits until it stops changing.
     private func show<Content: View>(_ size: CGSize, spanish: Bool = false, dark: Bool = false, files: StoredFiles = MacSpecMapScreenTests.files, @ViewBuilder _ content: () -> Content) -> NSView {
         window?.close()
-        let hosting = NSHostingView(rootView: content()
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(nsColor: .windowBackgroundColor))
-            .environment(\.locale, Locale(identifier: spanish ? "es_ES" : "en_US"))
-            .environment(\.storedFiles, files))
-        let window = snapshotWindow(size: size, styleMask: [.titled])
-        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentView = hosting
-        hosting.frame = CGRect(origin: .zero, size: size)
-        window.orderFrontRegardless()
-        window.makeKey()
+        let window = readingWindow(size, spanish: spanish, dark: dark) { content().environment(\.storedFiles, files) }
         self.window = window
-        return hosting
+        return window.contentView ?? NSView()
     }
 
     private func detail(_ store: StoreOf<MacPresentationFeature>, _ size: CGSize = CGSize(width: 1200, height: 1000), spanish: Bool = false) -> NSView {
         show(size, spanish: spanish) { MacServiceDetail(presentation: store) }
-    }
-
-    /// What it says of every element, as an assistive client reads it. SwiftUI builds that tree only
-    /// while the app thinks one is reading.
-    private func said(_ view: NSView, line: UInt = #line) -> [String] {
-        assistiveClient(reading: true)
-        defer { assistiveClient(reading: false) }
-        XCTAssertTrue(settle(view), "the window never stopped changing", line: line)
-        func walk(_ element: AnyObject, _ depth: Int) -> [String] {
-            guard depth < 80 else { return [] }
-            let value: Any? = element.accessibilityValue?() ?? nil
-            let own: [String] = [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil, value as? String].compactMap { $0 }.filter { !$0.isEmpty }
-            let words = own.reduce(into: [String]()) { said, text in if !said.contains(text) { said.append(text) } }.joined(separator: ", ")
-            let children = (element.accessibilityChildren?() ?? nil) ?? []
-            return (words.isEmpty ? [] : [words]) + children.flatMap { walk($0 as AnyObject, depth + 1) }
-        }
-        let said = walk(view, 0)
-        XCTAssertFalse(said.isEmpty, "nothing is said", line: line)
-        return said
-    }
-
-    /// Presses the control labelled by `label`, as an assistive client does.
-    private func unfold(_ label: String, in view: NSView, line: UInt = #line) {
-        assistiveClient(reading: true)
-        defer { assistiveClient(reading: false) }
-        XCTAssertTrue(settle(view), "the window never stopped changing", line: line)
-        func find(_ element: AnyObject, _ depth: Int) -> AnyObject? {
-            let named: [String] = [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil].compactMap { $0 }
-            if named.contains(where: { $0.hasPrefix(label) }), element.accessibilityPerformPress?() == true { return element }
-            guard depth < 80 else { return nil }
-            for child in (element.accessibilityChildren?() ?? nil) ?? [] {
-                if let found = find(child as AnyObject, depth + 1) { return found }
-            }
-            return nil
-        }
-        XCTAssertNotNil(find(view, 0), "nothing to press is labelled «\(label)»", line: line)
-        XCTAssertTrue(settle(view), "the window never stopped changing", line: line)
     }
 
     // spec: card-reading/plan-detail/nothing-is-said-twice
@@ -147,37 +100,6 @@ final class MacSpecMapScreenTests: XCTestCase {
         unfold("Specs · 26 validated", in: view)
         XCTAssertEqual(store.openSections, ["specs"])
         assertSays(said(view), ["Specs · 26 validated", "billing.partial", "billing.refunds", "See the specs"])
-    }
-
-    /// Presses the first button with those words, as an assistive client does.
-    private func press(_ words: String, in view: NSView, line: UInt = #line) throws {
-        assistiveClient(reading: true)
-        defer { assistiveClient(reading: false) }
-        XCTAssertTrue(settle(view), line: line)
-        func find(_ element: AnyObject, _ depth: Int) -> AnyObject? {
-            guard depth < 80 else { return nil }
-            if element.accessibilityRole?() == .button, [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil].contains(words) { return element }
-            let children = (element.accessibilityChildren?() ?? nil) ?? []
-            return children.lazy.compactMap { find($0 as AnyObject, depth + 1) }.first
-        }
-        let button = try XCTUnwrap(find(view, 0), "there is no button «\(words)»", line: line)
-        XCTAssertEqual(button.accessibilityPerformPress?(), true, line: line)
-    }
-
-    private func assistiveClient(reading: Bool) {
-        _ = NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: reading as NSNumber, with: "AXEnhancedUserInterface")
-    }
-
-    private func assertSays(_ said: [String], _ expected: [String], line: UInt = #line) {
-        var rest = said[...]
-        for text in expected {
-            guard let index = rest.firstIndex(where: { $0.contains(text) }) else { return XCTFail("does not say «\(text)» there: \(said)", line: line) }
-            rest = rest[(index + 1)...]
-        }
-    }
-
-    private func assertNeverSays(_ said: [String], _ unexpected: [String], line: UInt = #line) {
-        for text in unexpected { XCTAssertFalse(said.contains { $0.contains(text) }, "says «\(text)»: \(said)", line: line) }
     }
 
     /// Presses the key as the keyboard sends it.
@@ -285,14 +207,14 @@ final class MacSpecMapScreenTests: XCTestCase {
         assertNeverSays(drawn, Self.mermaid)
         XCTAssertFalse(drawn.contains("+ Part of an order · new"), "\(drawn)")
 
-        try press("List", in: view)
+        try pressButton("List", in: view)
         let listed = said(view)
         let lines = ["billing", "~ Refunds", "~ Refund in full · changed", "− Refund in part · removed", "· Receipts", "1 unchanged scenario", "+ Partial refunds", "+ Part of an order · new", "+ Two refunds at the same time · new"]
         let button = try XCTUnwrap(listed.firstIndex(of: "Diagram"), "\(listed)")
         XCTAssertEqual(Array(listed[(button + 1)...].prefix(9)), lines)
         assertNeverSays(listed, Self.mermaid + ["└"])
 
-        try press("Diagram", in: view)
+        try pressButton("Diagram", in: view)
         XCTAssertEqual(said(view), drawn)
     }
 
@@ -312,29 +234,14 @@ final class MacSpecMapScreenTests: XCTestCase {
         XCTAssertTrue(view.bounds.contains(drawing.convert(drawing.bounds, to: view)), "it stays inside its block")
 
         let rest = ["List", "Specs of “billing”"]
-        let before = try rest.map { try frame($0, in: view) }
+        let before = try rest.map { try spokenFrame($0, in: view) }
         let window = try XCTUnwrap(window)
         XCTAssertTrue(window.frame.contains(before[0]), "the button is whole: \(before[0])")
         drawing.contentView.scroll(to: CGPoint(x: width - drawing.contentView.bounds.width, y: 0))
         drawing.reflectScrolledClipView(drawing.contentView)
         XCTAssertTrue(settle(view))
         XCTAssertGreaterThan(drawing.contentView.bounds.minX, 0)
-        XCTAssertEqual(try rest.map { try frame($0, in: view) }, before, "the rest of the node stays")
-    }
-
-    /// Where the first element that says exactly those words is on the screen.
-    private func frame(_ words: String, in view: NSView, line: UInt = #line) throws -> CGRect {
-        assistiveClient(reading: true)
-        defer { assistiveClient(reading: false) }
-        XCTAssertTrue(settle(view), line: line)
-        func find(_ element: AnyObject, _ depth: Int) -> CGRect? {
-            guard depth < 80 else { return nil }
-            let value: Any? = element.accessibilityValue?() ?? nil
-            if [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil, value as? String].contains(words) { return element.accessibilityFrame?() }
-            let children = (element.accessibilityChildren?() ?? nil) ?? []
-            return children.lazy.compactMap { find($0 as AnyObject, depth + 1) }.first
-        }
-        return try XCTUnwrap(find(view, 0), "nothing says «\(words)»", line: line)
+        XCTAssertEqual(try rest.map { try spokenFrame($0, in: view) }, before, "the rest of the node stays")
     }
 
     // spec: spec-map-apps/diagrams/a-diagram-that-cannot-be-drawn-opens-as-its-list
@@ -527,6 +434,31 @@ final class MacSpecMapScreenTests: XCTestCase {
         return scene.opensMap || scene.showsList || scene.node != nil ? try map(mac, node: scene.node ?? "summary") : try card(mac)
     }
 
+    // spec: spec-map-apps/captures/captures-judged
+    func test_everyScreenReadsWhatTheDaemonWroteInBothLanguages() async throws {
+        await draw(try SpecMapMac.diagrams(invented: true))
+        for spanish in [false, true] {
+            for scene in SpecMapGallery.scenes {
+                let store = try gallery(scene, spanish: spanish), texts = DrawnTexts()
+                let view = show(scene.macSize, spanish: spanish) { screen(scene, store).watched(by: texts) }
+                let text = said(view)
+                try scene.assertReads(text, spanish: spanish)
+                texts.assertWhole("in \(scene.name): \(text)", turning: { _ = settle(view, stableTurns: 1, limit: 2) })
+                for part in try scene.mockups(spanish: spanish) {
+                    XCTAssertGreaterThan(try picture(of: view).vivid(within: drawnFrame(part.alt, in: view)), 1000, "«\(part.title)» is not drawn")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func screen(_ scene: SpecMapGallery.Scene, _ store: StoreOf<MacPresentationFeature>) -> some View {
+        if scene.showsList, let specs = store.scope(state: \.specs, action: \.specs) {
+            ChangeRequestsList(store: specs)
+        } else {
+            MacServiceDetail(presentation: store).environment(\.opensDiagramsAsLists, scene.opensDiagramsAsLists)
+        }
+    }
+
     /// Writes the pictures of the pull request and checks nothing: `tools/card_gallery.py` joins them into sheets.
     func test_gallery() async throws {
         let environment = ProcessInfo.processInfo.environment
@@ -536,15 +468,12 @@ final class MacSpecMapScreenTests: XCTestCase {
         for (code, spanish) in [("en", false), ("es", true)] {
             for (index, scene) in SpecMapGallery.scenes.enumerated() {
                 let store = try gallery(scene, spanish: spanish)
-                let size = scene.showsList ? CGSize(width: 520, height: 620) : CGSize(width: 1100, height: scene.macHeight)
                 for (theme, dark) in [("light", false), ("dark", true)] {
-                    let view = show(size, spanish: spanish, dark: dark) {
-                        if scene.showsList, let specs = store.scope(state: \.specs, action: \.specs) { ChangeRequestsList(store: specs) } else { MacServiceDetail(presentation: store).environment(\.opensDiagramsAsLists, scene.opensDiagramsAsLists) }
-                    }
+                    let view = show(scene.macSize, spanish: spanish, dark: dark) { screen(scene, store) }
                     window?.makeFirstResponder(nil)
                     XCTAssertTrue(settle(view), scene.name)
                     _ = verifySnapshot(
-                        of: view, as: .image(size: size), named: String(format: "%@-%@-%02d-%@", code, theme, index, scene.name),
+                        of: view, as: .image(size: scene.macSize), named: String(format: "%@-%@-%02d-%@", code, theme, index, scene.name),
                         record: .all, snapshotDirectory: "\(outputs)/spec-map-apps/mac", testName: "card"
                     )
                 }

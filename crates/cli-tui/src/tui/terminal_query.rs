@@ -75,7 +75,7 @@ fn readable(input: RawFd, wait: Duration) -> bool {
     }
 }
 
-fn picker_from(answers: &[Response]) -> Picker {
+pub(super) fn picker_from(answers: &[Response]) -> Picker {
     let font = answers.iter().find_map(|answer| match answer {
         Response::CellSize(Some((width, height))) => Some(FontSize::new(*width, *height)),
         _ => None,

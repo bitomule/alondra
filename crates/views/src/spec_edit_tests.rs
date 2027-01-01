@@ -52,7 +52,18 @@ fn read_check(read: ProbataMap) -> SpecCheck {
     SpecCheck { probata: Some(read.into()), ..SpecCheck::default() }
 }
 
-fn edited() -> DomainState {
+/// The plan once the user applied their edit: its summary is the one the author wrote before it.
+pub(super) fn applied() -> DomainState {
+    let mut state = edited();
+    let specs = &mut state.tasks.get_mut(&"t-1".into()).unwrap().specs;
+    specs.edit = None;
+    let draft = specs.draft.as_mut().unwrap();
+    draft.edited = true;
+    draft.summary = Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds can be partial"));
+    state
+}
+
+pub(super) fn edited() -> DomainState {
     let mut state = with_map(read_map());
     edit_of(&mut state, "t-1", read_check(read_map()));
     let card = state.interactions.get_mut(&"i-1".into()).unwrap();

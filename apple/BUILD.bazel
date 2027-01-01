@@ -321,13 +321,40 @@ ios_application(
     deps = [":AlondraiOSViewsEntry"],
 )
 
+# The desk of the iPhone Duo and the screens it opens, apart from the app's entry so its snapshot
+# tests draw the same views without the account, the network and the app itself.
+DESK_SOURCES = [
+    "iOS/ViewsShipping/DeskView.swift",
+    "iOS/ViewsShipping/Room.swift",
+    "iOS/ViewsShipping/RouteView.swift",
+    "iOS/ViewsShipping/ViewsScreenView.swift",
+]
+
+swift_library(
+    name = "AlondraiOSDesk",
+    target_compatible_with = IOS_ONLY,
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = DESK_SOURCES,
+    module_name = "AlondraiOSDesk",
+    visibility = ["//apple/Testing/Snapshots:__pkg__"],
+    deps = [
+        "//apple/Contract:AlondraContract",
+        "//apple/Data/Feed:AlondraFeed",
+        "//apple/Design:AlondraDesign",
+        "//apple/Features:AlondraFeatures",
+        "//apple/iOS/UI:AlondraiOSUI",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+    ],
+)
+
 swift_library(
     name = "AlondraiOSViewsEntry",
     target_compatible_with = IOS_ONLY,
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
-    srcs = glob(["iOS/ViewsShipping/*.swift"]),
+    srcs = glob(["iOS/ViewsShipping/*.swift"], exclude = DESK_SOURCES),
     module_name = "AlondraiOS",
     deps = [
+        ":AlondraiOSDesk",
         "//apple/Design:AlondraDesign",
         "//apple/Data/Transport:AlondraTransport",
         "//apple/Data/Account:AlondraAccount",

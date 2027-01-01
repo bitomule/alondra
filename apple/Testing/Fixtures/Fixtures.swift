@@ -27,11 +27,29 @@ enum Fixtures {
 
     /// A plan, its specs, a plan without specs and a result, each opening with its summary, as the daemon serves them to `client`.
     static func summaries(_ client: String) throws -> [(name: String, document: ViewDocument)] {
-        let url = try directory().deletingLastPathComponent().appendingPathComponent("card-catalog/visual-summaries-\(client).json")
+        try catalog("visual-summaries-\(client)").map { ($0.name, $0.document) }
+    }
+
+    /// The cards of the catalog in its order, as the gallery of `client` draws them.
+    static func gallery(_ client: String, _ code: String) throws -> [(name: String, document: ViewDocument)] {
+        try catalog("card-catalog-\(client)-\(code)").map { ($0.name, $0.document) }
+    }
+
+    /// When the daemon rendered the screens of `clientScreen`.
+    static let clientScreensDate = Date(timeIntervalSince1970: 1_796_032_800)
+
+    /// A screen with the same invented world in every client, as the daemon serves it to `client`.
+    static func clientScreen(_ client: String, _ name: String, _ code: String) throws -> ViewDocument {
+        let screens = try catalog("client-screens-\(client)")
+        return try XCTUnwrap(screens.first { $0.name == name && $0.language == code }, "\(name) (\(code)) is not rendered for \(client)").document
+    }
+
+    private static func catalog(_ file: String) throws -> [(name: String, language: String?, document: ViewDocument)] {
+        let url = try directory().deletingLastPathComponent().appendingPathComponent("card-catalog/\(file).json")
         let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
         return try entries.map { entry in
             let view = try JSONSerialization.data(withJSONObject: XCTUnwrap(entry["view"]))
-            return (try XCTUnwrap(entry["name"] as? String), try ContractCodec.decode(ViewDocument.self, from: view))
+            return (try XCTUnwrap(entry["name"] as? String), entry["lang"] as? String, try ContractCodec.decode(ViewDocument.self, from: view))
         }
     }
 
