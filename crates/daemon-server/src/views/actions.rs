@@ -1432,9 +1432,14 @@ fn execute_value(
             Err(problem) => return Ok(rejected_field(lang, "text", &format!("{}: {problem}", localize(lang, "Alondra could not save the secret")))),
         }
     }
+    let pressed = attachments.is_empty().then_some(request.option_id.clone()).flatten()
+        .filter(|_| request.input.content.is_none() && request.input.text.as_deref().is_none_or(|text| text.trim().is_empty()));
     let (command, stamp) = match map_domain_action(&state, &action, &request, attachments, lang) {
         Ok(mapped) => mapped,
-        Err(refusal) => return Ok(refused_value(&refusal, lang)),
+        Err(refusal) => return Ok(match already_ended(&state, &action, &pressed, &authorize, lang) {
+            Some(done) => done,
+            None => refused_value(&refusal, lang),
+        }),
     };
     let expected_revision = expected_revision(&state, &command, &action);
     let conflicts = (action.verb == Verb::Conflicts)
@@ -1456,12 +1461,23 @@ fn execute_value(
         || authorize().map_err(|_| DomainError::new("forbidden", "device approval was revoked").into())) {
         Ok(outcome) => outcome,
         Err(alondra_engine_ports::journal::StoreError::Domain(error)) => {
-            return Ok(domain_refusal_value(&error, lang));
+            return Ok(already_ended(&domain.state(), &action, &pressed, &authorize, lang).unwrap_or_else(|| domain_refusal_value(&error, lang)));
         }
         Err(alondra_engine_ports::journal::StoreError::Storage(error)) => return Err(error.into()),
     };
     let response = json!({"protocol":VIEWS_PROTOCOL,"outcome":"applied","stamp":stamp,"revision":outcome.revision});
     Ok(response)
+}
+
+/// What a press answers on the card of a provider's hold that ended before it arrived: what the
+/// press asks for, the task going on, is done. Nothing changes; `pressed` is the option alone,
+/// since words written with it would reach nobody.
+fn already_ended(state: &alondra_domain_model::DomainState, action: &ActionId, pressed: &Option<String>, authorize: impl Fn() -> anyhow::Result<()>, lang: Lang) -> Option<Value> {
+    let card = state.interactions.get(&InteractionId(action.subject.clone())).filter(|_| action.verb == Verb::Ans)?;
+    let hold = alondra_domain_model::ProviderHold::of(card)?;
+    if state.open(card) || *pressed != Some(hold.option().id) || authorize().is_err() { return None; }
+    let stamp = if lang == Lang::Es { "Ya estaba hecho" } else { "Already done" };
+    Some(json!({"protocol":VIEWS_PROTOCOL,"outcome":"applied","stamp":stamp,"revision":state.revision}))
 }
 
 /// The open card whose secret this action's text is: the text goes to the card's file, never to
@@ -3929,6 +3945,62 @@ for line in sys.stdin:
         assert_eq!(execute(&*domain, &client, &home.0, "test-device", request, None,
             || anyhow::bail!("revoked")).await.status(), StatusCode::FORBIDDEN);
         assert!(std::fs::read_to_string(alondra_core::options::path_in(&home.0)).unwrap().contains("max_working_nodes = 4"));
+    }
+
+    /// Task `task` held by the sign-in of the Claude account, and its card.
+    fn signed_out_task(domain: &dyn alondra_engine_ports::Runtime) -> InteractionId {
+        use alondra_core::accounts::{AccountState, AccountStatus, Provider};
+        let run = |id: &str, actor: Actor, command: Command| apply_seed_command(domain, actor, id, command);
+        run("accounts", Actor::System, Command::RecordAccounts { reserve: alondra_core::usage::default_reserve(), accounts: vec![AccountStatus {
+            antigravity: None, provider: Provider::Claude, id: alondra_core::accounts::AccountKey::native(Provider::Claude).account, name: "Personal".into(), state: AccountState::SignedIn, native_identity: None,
+            email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None }] });
+        run("agent", Actor::System, Command::RegisterAgent { agent_id: "agent-a".into(), name: "Agent A".into(), at: 0 });
+        run("request", Actor::User { user_id: "user".into() }, Command::CreateRequest {
+            request_id: "request".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
+        run("task", Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+            task_id: "task".into(), request_id: "request".into(), title: "Task".into(), agent_id: None, review_prs: false,
+            dependencies: Default::default(), stack: None, launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) });
+        alondra_engine_kernel::domain_store::admit_through_sdk(domain.kernel(), &"task".into(), "agent-a");
+        let input = domain.state().lifecycle_journal[&"task".into()].iter().find_map(|record| match record {
+            alondra_domain_model::LifecycleRecord::Planned { input } => Some(input.clone()), _ => None }).unwrap();
+        run("start", Actor::System, Command::RecordRuntimeFacts { task_id: "task".into(), generation: 1, facts: vec![
+            alondra_domain_model::RuntimeObservation::ResourceAvailable,
+            alondra_domain_model::RuntimeObservation::TurnStarted { turn: "turn-1".into(), input } ] });
+        run("expire", Actor::System, Command::RecordTurnBoundary { task_id: "task".into(), generation: 1, turn: "turn-1".into(), failed: None,
+            failure: Some(alondra_domain_model::SdkApiFailure { error: "authentication_failed".into(), status: Some(401), resets_at: None, ..Default::default() }) });
+        domain.state().sign_in_holds().into_iter().next().unwrap().card
+    }
+
+    // 2026-12-31: the user signed in, pressed "I signed in" on a card Alondra had just withdrawn for
+    // that same sign-in, and read a red error.
+    // spec: usage-hold/signed-out-account-keeps-its-work/pressing-i-signed-in-on-a-card-that-already-ended-is-a-success
+    #[tokio::test]
+    async fn pressing_i_signed_in_on_a_card_that_already_ended_is_a_success() {
+        const SIGNED_IN: &str = "signed_in";
+        for already_pressed in [false, true] {
+            let (home, domain, client) = action_home();
+            let card = signed_out_task(&*domain);
+            let action = ActionId::new(Verb::Ans, &card.0, domain.state().interactions[&card].revision, None).unwrap().to_string();
+            if already_pressed {
+                let first = action_request(&*domain, "5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a10", "es", action.clone(), Some(SIGNED_IN), json!({}));
+                let first = execute_action(&*domain, &client, &home.0, "test-device", first, None, || Ok(())).await.unwrap();
+                assert_eq!(first["outcome"], "applied", "{first}");
+            } else {
+                let account = alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude);
+                apply_seed_command(&*domain, Actor::System, "worked", Command::RecordSessionWorked { account, cards: vec![card.clone()] });
+            }
+            let settled = domain.state().revision;
+            for (id, lang, stamp) in [("7a1d3c5e-2b4f-4a6c-8d9e-0f1a2b3c4d5e", "es", "Ya estaba hecho"), ("7a1d3c5e-2b4f-4a6c-8d9e-0f1a2b3c4d5f", "en", "Already done")] {
+                let late = action_request(&*domain, id, lang, action.clone(), Some(SIGNED_IN), json!({}));
+                let late = execute_action(&*domain, &client, &home.0, "test-device", late, None, || Ok(())).await.unwrap();
+                assert_eq!((late["outcome"].as_str(), late["stamp"].as_str()), (Some("applied"), Some(stamp)), "already pressed {already_pressed}: {late}");
+            }
+            let mut written = action_request(&*domain, "7a1d3c5e-2b4f-4a6c-8d9e-0f1a2b3c4d60", "es", action.clone(), Some(SIGNED_IN), json!({}));
+            written.input.text = Some("Use the other account".into());
+            let written = execute_action(&*domain, &client, &home.0, "test-device", written, None, || Ok(())).await.unwrap();
+            assert_ne!(written["outcome"], "applied", "words that reach nobody are never said to have arrived: {written}");
+            assert_eq!(domain.state().revision, settled, "a late press changes nothing");
+        }
     }
 
     #[tokio::test]

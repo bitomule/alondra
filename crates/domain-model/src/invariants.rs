@@ -3,6 +3,7 @@
 //!
 //! The tests of this crate check them after every command; another crate's tests turn the check on
 //! with [`check_after_every_command`]. The installed daemon never turns it on.
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use alondra_domain::Await;
@@ -53,11 +54,16 @@ pub fn violations(state: &DomainState) -> Vec<String> {
         if obligation.is_some_and(|owed| owed.party == alondra_domain::Party::User) && !answered_or_interrupted && !has_a_card_for_the_user(state, task) {
             found.push(format!("task {} waits on the user and no card asks them anything", task.id));
         }
-        if let Some(Await::User(card) | Await::Orchestrator(card)) = lifecycle.awaits() {
+        let awaited = match lifecycle.awaits() { Some(Await::User(card) | Await::Orchestrator(card)) => Some(card), _ => None };
+        let held: BTreeSet<_> = lifecycle.cards().into_iter().map(|(card, _)| card).chain(awaited).collect();
+        for card in held {
             match state.interactions.get(card) {
                 None => found.push(format!("task {} waits on card {card}, which does not exist", task.id)),
                 Some(interaction) if interaction.withdrawn => {
                     found.push(format!("task {} waits on card {card}, which was withdrawn", task.id))
+                }
+                Some(interaction) if ProviderHold::of(interaction).is_some() && DomainState::answered_question(interaction) => {
+                    found.push(format!("task {} waits on card {card}, which was already answered", task.id))
                 }
                 Some(_) => {}
             }

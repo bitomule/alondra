@@ -1,4 +1,5 @@
-name = "an expired sign-in holds only the tasks on its account, while a general outage holds every account without asking anyone to sign in"
+# implements: usage-hold/signed-out-account-keeps-its-work
+name = "an expired sign-in holds only the tasks on its account behind one card, which ends by itself when the user signs in, while a general outage holds every account without asking anyone to sign in"
 max_virtual = "2h"
 
 [world]
@@ -16,12 +17,22 @@ id = "t2"
 title = "Add the PDF export"
 
 [[step]]
+do = "task"
+id = "t3"
+title = "Add the print view"
+
+[[step]]
 do = "node"
 task = "t1"
 
 [[step]]
 do = "node"
 task = "t2"
+account = "work"
+
+[[step]]
+do = "node"
+task = "t3"
 account = "work"
 
 [[step]]
@@ -37,6 +48,10 @@ do = "turn_end"
 task = "t2"
 
 [[step]]
+do = "turn_end"
+task = "t3"
+
+[[step]]
 do = "rest"
 max = "10m"
 
@@ -48,7 +63,7 @@ screens = ["home", "tasks"]
 [[step.expect]]
 check = "view_shows"
 screen = "home"
-text = "claude-signed-out-t2"
+text = "The sign-in of Work expired and 2 tasks wait."
 
 [[step.expect]]
 check = "view_shows"
@@ -62,13 +77,41 @@ task = "t1"
 state = "running"
 
 [[step]]
+do = "keep_home"
+
+# Signing in is all the user does: they press nothing.
+[[step]]
 do = "login_restored"
 account = "work"
+recorded = true
 
 [[step]]
-do = "answer"
-card = "claude-signed-out-t2"
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "signed-in-again"
+screens = ["home"]
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "task_state"
+task = "t2"
+state = "running"
+
+[[step.expect]]
+check = "task_state"
+task = "t3"
+state = "running"
+
+[[step]]
+do = "answer_kept"
+card = "claude-signed-out"
 option = "signed_in"
+stamp = "Ya estaba hecho"
 
 [[step]]
 do = "rest"
