@@ -96,6 +96,7 @@ fn a_test_that_fails_is_named_with_what_its_runner_said() {
 
 // spec: merge-queue/expired-suites/timed-out-suite-goes-back
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "Probata stops a runner with `kill` without `--`, which on Linux can signal every process")]
 fn a_runner_still_running_after_its_time_limit_is_stopped() {
     let project = project("time.sleep(60)");
     let methods = std::fs::read_to_string(project.root.join("specs/probata.toml")).unwrap();
