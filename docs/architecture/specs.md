@@ -752,8 +752,8 @@ Since Probata 0.14 a rule with a test is valid when a file cites it and the comp
 the content of the commit; a test waiting for that run is not listed, the run is, and one failing test
 keeps every rule with a test unproved. No group of rules is reviewed: a parent rule is proved by its
 own checks and its children, and a composition an earlier version recorded counts for nothing.
-The complete run includes the Apple tests, so it is made on a Mac; the check of a pull request on
-Linux runs every test Linux can run and then requires that run in the ledger.
+The complete run includes the Apple tests, so it is made on a Mac; the check of a pull request runs
+no test and requires that run in the ledger.
 
 The ledger lives outside every branch, so nothing is committed after validating and the delivery
 asks for two things more, once nothing else is left:

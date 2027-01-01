@@ -15,7 +15,6 @@ if [ -n "$BUILDBUDDY_API_KEY" ]; then printf '%s\\n' "$BUILDBUDDY_API_KEY" > "$R
 """
 PROSE_GUARD = "python3 tools/tests/test_prose_decisions.py"
 VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate --base HEAD^1"
-LINUX_TESTS = "bazelisk test --config=ci --build_tests_only //..."
 
 
 def workflow_text():
@@ -74,8 +73,6 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(len(builds), 1)
         self.assertGreater(builds[0], 0)
         self.assertEqual(steps[-1]["run"], VALIDATE)
-        self.assertEqual(steps[-2]["run"], LINUX_TESTS)
-        self.assertNotIn("env", steps[-2])
         self.assertIn("common --symlink_prefix=.bazel-links/bazel-", (ROOT / ".bazelrc").read_text().splitlines())
         self.assertGreater(len(steps) - 1, builds[0])
 

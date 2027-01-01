@@ -3,15 +3,11 @@
 Feature: A pull request is checked against its specs
   The check GitHub requires before a pull request merges into main is one job named "CI". It
   compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration,
-  from the tree of the pull request itself. It then runs every test Linux can run with
-  "bazelisk test --config=ci --build_tests_only //...": a pattern, so Bazel skips each target whose
-  BUILD file declares with "target_compatible_with" that it needs macOS or another Apple platform,
-  and every test that depends on one, and names those tests as skipped. Last it runs "alondra-spec validate",
-  which runs no test and writes nothing: it ends with 0 only when every run and judgment the specs
-  list is valid for that tree and every file the pull request changes is covered by a spec. With
-  Probata 0.14 that includes a green run of every test at the content of the tree, Apple tests
-  included, which a Mac records in "refs/probata/ledger" with "alondra-spec run": the check never
-  stands for the tests Linux skipped. Nothing of musts is downloaded or run.
+  from the tree of the pull request itself, and runs "alondra-spec validate", which runs no test and
+  writes nothing: it ends with 0 only when every run and judgment the specs list is valid for that tree
+  and every file the pull request changes is covered by a spec. With Probata 0.14 that includes a green
+  run of every test at the content of the tree, which a Mac records in "refs/probata/ledger" with
+  "alondra-spec run". Nothing of musts is downloaded or run.
   A pull request whose branch lives in this repository, and a manual run, hold one secret: a key that
   reads the remote cache and cannot write to it. A pull request from a fork holds none and uses no
   remote cache. The job can publish nothing. That build, and a release's, refuses a dependency change
@@ -30,7 +26,6 @@ Feature: A pull request is checked against its specs
     When they are read in order
     Then the first checks out the pull request with "actions/checkout"
     And a later step runs "python3 tools/ci/check_build.py //crates/alondra:alondra-spec" in that checkout, which builds that target with bazelisk and the "ci" configuration
-    And the step before the last runs "bazelisk test --config=ci --build_tests_only //..."
     And the last step runs, in that checkout, the "alondra-spec" that build produced with the arguments "validate --base HEAD^1", so its exit code is the job's
 
   @id:pinned-rust

@@ -19,7 +19,7 @@
     "CI": {
       "name": "CI",
       "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 150,
+      "timeout-minutes": 60,
       "environment": {
         "name": "pull-request",
         "deployment": false
@@ -50,10 +50,6 @@
             "COMMIT_SHA": "${{ github.event.pull_request.head.sha || github.sha }}"
           },
           "run": "python3 tools/ci/check_build.py //crates/alondra:alondra-spec"
-        },
-        {
-          "name": "Run every test Linux can run; Bazel skips the ones that need macOS",
-          "run": "bazelisk test --config=ci --build_tests_only //..."
         },
         {
           "name": "Require every suite and judgment validated for this tree and a spec for every changed file",
