@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 PROTOCOL = "probata.methods/1"
 LABEL = re.compile(r"(?:@@?[\w.+~-]+)?//[^:\s]*:[^:\s*]+")
 # How long Bazel may take to exit after it reported its end, and to stop after an interrupt.
-FINISH_GRACE = 60
+FINISH_GRACE = 300
 STOP_GRACE = 10
 # Why Bazel left out a target that does not fit the platform.
 SKIPPED = "SKIPPED"
@@ -226,6 +226,9 @@ def summaries(path, code):
     finished = None
     with path.open(encoding="utf-8") as events:
         for line in events:
+            # A Bazel stopped while it closed may leave its last line half written.
+            if finished is not None and not line.endswith("\n"):
+                break
             event = json.loads(line)
             if not isinstance(event, dict) or not isinstance(event.get("id"), dict):
                 raise ValueError("invalid Bazel event id")
@@ -263,19 +266,21 @@ def cut(proc, clock, sleep):
             return
 
 
-def ends_the_build(line):
-    """Whether this report line is the event that ends the build, not a mention of it: the first
-    event lists `buildFinished` among the events to come."""
+def reported_exit(line):
+    """The exit code in the report line that ends the build; None for any other line, also the first
+    event, which only lists `buildFinished` among the events to come."""
     try:
-        return "buildFinished" in json.loads(line).get("id", {})
-    except (ValueError, AttributeError):
-        return False
+        event = json.loads(line)
+        return event["finished"]["exitCode"].get("code", 0) if "buildFinished" in event["id"] else None
+    except (ValueError, AttributeError, KeyError, TypeError):
+        return None
 
 
 def supervise(proc, report, limit, clock=time.monotonic, sleep=time.sleep):
     """Waits for Bazel and returns its exit code. A queued invocation writes no event, so the
-    execution clock starts at the first event of the report; the queue wait never counts."""
-    started = finished = None
+    execution clock starts at the first event of the report; the queue wait never counts. A Bazel
+    that reported its end and does not exit is stopped, and its exit code is the one it reported."""
+    started = finished = ended = None
     seen = 0
     while True:
         code = proc.poll()
@@ -290,13 +295,15 @@ def supervise(proc, report, limit, clock=time.monotonic, sleep=time.sleep):
                     chunk = f.read()
                 complete = chunk[: chunk.rfind(b"\n") + 1]
                 seen += len(complete)
-                if finished is None and any(ends_the_build(line) for line in complete.splitlines()):
-                    finished = now
+                if finished is None:
+                    ended = next((c for c in map(reported_exit, complete.splitlines()) if c is not None), None)
+                    finished = None if ended is None else now
         if code is not None:
             return code
         if finished is not None and now - finished > FINISH_GRACE:
             cut(proc, clock, sleep)
-            raise ValueError(f"Bazel reported its end but did not exit within {FINISH_GRACE}s: cut, nothing recorded")
+            print(f"Bazel reported its end but did not exit within {FINISH_GRACE}s: stopped, its report counts", file=sys.stderr)
+            return ended
         if started is not None and finished is None and limit is not None and now - started > limit:
             cut(proc, clock, sleep)
             raise ValueError(f"the tests ran more than {limit}s after Bazel started (queue wait not counted): cut, nothing recorded")

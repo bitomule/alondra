@@ -112,8 +112,9 @@ how long the tests run, not how long Bazel waits for its turn. A queued Bazel
 invocation writes no event to its report, so the clock starts at the report's
 first event. Tests still running when the limit is over are interrupted, and
 killed if Bazel does not stop within ten seconds; nothing is recorded. A Bazel
-that reports its end and does not exit within a minute is stopped the same way,
-and a report without its end or without any event records nothing. The host's
+that reports its end and does not exit within five minutes, as on a busy machine,
+is stopped the same way, but its report is complete and counts as if it had exited.
+A report without its end or without any event records nothing. The host's
 `hang` setting bounds the whole call, queue included.
 
 ```toml
