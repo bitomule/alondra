@@ -5,14 +5,15 @@ Feature: Validating a Probata project lists the changed files no spec covers
   validated gives the same answer as Alondra's delivery. "alondra spec validate" compares the files
   as they are now with the commit where they leave a base, and lists each changed file no spec
   covers as one more thing left. A file is covered when a comment in it names a component or a rule,
-  when a check reads it, when a component exempts it, when "ignore" in "alondra.toml" matches it, or
+  when a check reads it, when a runner is it or names it in its "inputs" or "selectors", when "global"
+  in "probata.toml" names it, when a component exempts it, when "ignore" in "alondra.toml" matches it, or
   when it is a file of the specs, decisions or reference. Specs are added little by little: a file
   without a spec that nobody changes is never listed. The base is the commit "--base" names, and
   without it the default branch of "origin".
 
   Background:
     Given a git checkout whose "alondra.toml" has "engine = 'probata'" in "[specs]" and ignore = ["Cargo.lock"]
-    And "specs/billing/billing.feature" is the component "billing", every check of it is validated and "specs/billing/billing.toml" exempts "fixtures/order.json"
+    And "specs/billing/billing.feature" is the component "billing", every check of it is validated, the run of every test is green at the content each scenario validates, and "specs/billing/billing.toml" exempts "fixtures/order.json"
     And the base commit "b1" holds "tools/old.py", which no spec covers
 
   @id:uncovered-is-listed
@@ -40,7 +41,7 @@ Feature: Validating a Probata project lists the changed files no spec covers
       | adds "src/tax.rs" with the comment "// implements: billing"     |
       | adds "src/round.rs" with the comment "// implements: billing/full", a rule of "billing" |
       | adds "tests/full.rs" with the comment "// spec: billing/full", a rule of "billing" |
-      | changes "fixtures/rates.json", which names nothing and is an input of the runner that verifies "billing" |
+      | changes "fixtures/rates.json", which names nothing and the "selectors" of the runner that verifies "billing" name |
       | changes "specs/billing/billing.toml"                            |
       | adds the decision "specs/billing/adr/round-up.md"               |
       | changes "docs/reference/billing.md", in the reference folder "alondra.toml" turns on |

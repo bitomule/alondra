@@ -1925,7 +1925,6 @@ impl Context<'_> {
         use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict};
         let Some(top) = self.worktrees.get(task).filter(|top| reads_probata(top)) else { return Ok(()) };
         let kind = match kind {
-            ValidationKind::Composition => RecordKind::Composition,
             ValidationKind::Judged => RecordKind::Judged,
             _ => return Ok(()),
         };

@@ -887,7 +887,7 @@ fn only_judgments_with_a_verdict_hold_a_ledger_entry() {
     assert!(judgments(&suite_met()).is_empty(), "a suite's entry comes from running it");
     assert!(judgments(&json!({"task_id":"t-1","subject":"billing.partial/part","check":"adequate","verdict":"incomplete"})).is_empty(), "an incomplete check holds no verdict");
     assert_eq!(judgments(&json!({"task_id":"t-1","subject":"docs/section","check":"reference","verdict":"met"})).len(), 1, "the single form is written too");
-    assert_eq!(judgments(&json!({"task_id":"t-1","subject":"billing/refunds","check":"composition","verdict":"met"})).len(), 1, "a composition is a judgment");
+    assert!(judgments(&json!({"task_id":"t-1","subject":"billing/refunds","check":"composition","verdict":"met"})).is_empty(), "no group of rules is reviewed");
 }
 
 #[test]
@@ -901,20 +901,20 @@ fn a_refused_ledger_entry_tells_the_node_to_send_the_same_call_again() {
 #[test]
 fn every_judgment_that_was_not_written_is_named_after_the_others_are_written() {
     let call = json!({"task_id":"t-1","results":[
-        {"subject":"billing/refunds","check":"composition","verdict":"met","reasoning":"Both cover it"},
-        {"subject":"billing/totals","check":"composition","verdict":"met"},
+        {"subject":"billing/receipt [agent]","check":"judged","verdict":"met","reasoning":"It shows the total"},
+        {"subject":"billing/totals [agent]","check":"judged","verdict":"met"},
         {"subject":"billing/refund-what-is-left [agent]","check":"judged","verdict":"met","reasoning":"It shows what is left"},
-        {"subject":"billing/receipt [agent]","check":"judged","verdict":"incomplete","reasoning":"No capture"}]});
+        {"subject":"billing/screen [agent]","check":"judged","verdict":"incomplete","reasoning":"No capture"}]});
     let mut written = vec![];
 
     let error = write_judgments_to_ledger(&call, None, &mut |_, judgment, said| match judgment.subject.as_str() {
-        "billing/refunds" => { said.write_all(b"name the nearest wrong behaviour").unwrap(); Ok(false) }
-        "billing/totals" => anyhow::bail!("git could not list the files"),
+        "billing/receipt [agent]" => { said.write_all(b"no rule `billing/receipt`").unwrap(); Ok(false) }
+        "billing/totals [agent]" => anyhow::bail!("git could not list the files"),
         subject => { written.push(subject.to_owned()); Ok(true) }
     }).unwrap_err().to_string();
 
     assert_eq!(written, ["billing/refund-what-is-left [agent]"]);
-    for said in ["billing/refunds: name the nearest wrong behaviour", "billing/totals: git could not list the files", "send the same record_validation again", "billing/receipt [agent], because it is incomplete"] {
+    for said in ["billing/receipt [agent]: no rule `billing/receipt`", "billing/totals [agent]: git could not list the files", "send the same record_validation again", "billing/screen [agent], because it is incomplete"] {
         assert!(error.contains(said), "{said}: {error}");
     }
 }
@@ -940,7 +940,7 @@ fn record_validation_takes_a_list_of_results_or_the_fields_of_one() {
     assert_eq!((results["minItems"].as_u64(), results["maxItems"].as_u64()), (Some(1), Some(100)));
     assert_eq!(results["items"]["required"], json!(["subject", "check", "verdict"]));
     assert_eq!(tool["inputSchema"]["required"], json!(["task_id"]));
-    let one = json!({"subject":"billing/refunds","check":"composition","verdict":"met"});
+    let one = json!({"subject":"billing/refunds [agent]","check":"judged","verdict":"met"});
     let mut single = one.clone();
     single["task_id"] = json!("t-1");
     assert_eq!(check_arguments(&catalog, "record_validation", &single), Ok(()));

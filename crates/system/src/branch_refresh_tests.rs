@@ -709,11 +709,12 @@ fn a_branch_that_merged_its_base_is_replayed_as_one_commit_with_the_same_change(
 }
 
 const PROBATA_SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\n";
-const PROBATA_METHODS: &str = "[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n";
+const PROBATA_METHODS: &str = "[runner.unit]\npath = \"tools/runner.sh\"\n";
 const PROBATA_BILLING: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
 const PROBATA_TEST: &str = concat!("// ", "spec: billing/refund-what-is-left\nfn refunds() {}\n");
 const PROBATA_CODE: &str = concat!("// ", "implements: billing\nfn refund() {}\n");
-const PROBATA_CHECK: &str = "billing/refund-what-is-left [unit]";
+/// The run of every test, which Probata 0.14 asks for again at every content it has not passed at.
+const PROBATA_COMPLETE: &str = "complete";
 /// A runner of the methods protocol whose one check reads `src/refund.rs` and passes.
 const PROBATA_RUNNER: &str = r#"#!/bin/sh
 read -r request
@@ -722,6 +723,10 @@ case "$request" in
   *) echo '{"protocol":"probata.methods/1","tasks":[{"id":"all","satisfies":["billing/refund-what-is-left[unit]"],"inputs":["src/refund.rs"],"payload":{}}]}' ;;
 esac
 "#;
+
+fn complete_run_owed() -> Result<Owed, String> {
+    Ok(Owed { tests: vec![PROBATA_COMPLETE.to_owned()], ..Default::default() })
+}
 
 /// A Probata project whose task branch passed its one test.
 fn probata_task_validated() -> Fixture {
@@ -750,7 +755,7 @@ fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_che
 
     let new = ready(&planned).new_head.clone();
     assert_eq!(fixture.worktree_head(), new);
-    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed { tests: vec![PROBATA_CHECK.to_owned()], ..Default::default() }));
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), complete_run_owed());
 }
 
 // spec: merge-queue/queue/a-worktree-released-before-the-updated-head-was-read-is-made-again-to-read-it
@@ -762,7 +767,7 @@ fn a_probata_commit_is_read_in_the_checkout_that_holds_it_and_in_no_other() {
     let new = ready(&planned).new_head.clone();
     run(&fixture.main, &["fetch", "--quiet", "origin", "task"]);
 
-    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed::default()));
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), complete_run_owed());
     let elsewhere = run(&fixture.main, &["rev-parse", "HEAD"]);
     let unread = GitBranchRefresher.expired(&fixture.main, &new).expect_err("the other checkout is at another commit");
     assert!(unread.contains(&elsewhere[..7]), "{unread}");
@@ -792,7 +797,7 @@ fn a_replayed_probata_branch_is_read_in_its_worktree_moved_to_the_new_head() {
 
     GitBranchRefresher.follow(&fixture.task, &above, &new).expect("the worktree is clean at the replaced head");
 
-    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed::default()));
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), complete_run_owed());
     assert_eq!(fixture.worktree_head(), new);
     assert!(fixture.worktree_clean());
     assert_eq!(run(&fixture.task, &["symbolic-ref", "--short", "HEAD"]), "task");

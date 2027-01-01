@@ -35,7 +35,6 @@ an-accepted-pull-request-behind-another-is-updated-and-tested-in-its-released-fo
 an-accepted-pull-request-behind-another-runs-its-expired-test-and-merges-without-the-node	10.00
 an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node	4.52
 an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
-an-accepted-pull-request-whose-merge-would-leave-a-part-unjudged-is-updated-and-goes-back-to-judge-it	14.35
 an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
 an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
 an-accepted-task-whose-folder-was-released-goes-on-when-told-what-it-owes	4.61

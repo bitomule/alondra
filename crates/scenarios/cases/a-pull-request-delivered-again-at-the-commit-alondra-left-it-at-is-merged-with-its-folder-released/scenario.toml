@@ -32,7 +32,7 @@ text = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['to
 
 [[step.base]]
 path = "specs/probata.toml"
-text = "[runner.unit]\npath = \"tools/runner.py\"\n\n[runner.invoice]\npath = \"tools/runner.py\"\ninputs = [\"src/shipping.rs\"]\n"
+text = "[runner.unit]\npath = \"tools/runner.py\"\n\n[runner.invoice]\npath = \"tools/runner.py\"\ninputs = [\"src/refund.rs\", \"src/shipping.rs\"]\n"
 
 [[step.base]]
 path = "specs/billing/billing.feature"

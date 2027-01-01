@@ -11,7 +11,7 @@ fn what_the_tool_validates_lists_what_is_left_and_writes_nothing() {
 
     assert_eq!((report["status"].as_str(), report["total"].as_u64()), (Some("pending"), Some(1)), "{report}");
     let item = &report["items"][0];
-    assert_eq!((item["subject"].as_str(), item["method"].as_str(), item["state"].as_str()), (Some("billing/refund-what-is-left"), Some("unit"), Some("missing")), "{report}");
+    assert_eq!((item["kind"].as_str(), item["subject"].as_str(), item["state"].as_str()), (Some("run"), Some("complete"), Some("missing")), "the run of every test, in place of each test waiting for it: {report}");
     assert_eq!(tree(&project.dir), before);
 
     project.run();

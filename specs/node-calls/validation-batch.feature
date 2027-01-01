@@ -63,12 +63,12 @@ Feature: Several validation results in one call
   @id:guide-records-together @agent
   Scenario: The validator's guide tells it to record a spec's or suite's results together
     Criteria: they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
-    Criteria: they tell it that record_validation writes the ledger entry of each judgment and composition into its checkout, also in a Probata project, and that it writes none itself
+    Criteria: they tell it that record_validation writes the ledger entry of each judgment into its checkout, also in a Probata project, and that it writes none itself
     Criteria: no line of the spec-validation skill still tells it to record each result in a call of its own
     Given the spec-validation skill and the text Alondra gives a validator when it starts
     When a validator reads them
     Then they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
-    And they tell it that record_validation writes the ledger entry of each judgment and composition into its checkout, also in a Probata project, and that it writes none itself
+    And they tell it that record_validation writes the ledger entry of each judgment into its checkout, also in a Probata project, and that it writes none itself
     And no line of the spec-validation skill still tells it to record each result in a call of its own
 
   @id:judgments-are-written-to-the-ledger @bazel
@@ -79,10 +79,10 @@ Feature: Several validation results in one call
     And the validator's checkout holds the ledger entries of "billing.partial/part" and "billing.partial/screen" and none for "billing/unit", whose entry comes from running it
 
   @id:probata-judgments-are-written-to-the-ledger @bazel
-  Scenario: In a Probata project the same call writes its judgments and compositions
-    Given a Probata project where the judgment "billing/refund-what-is-left [agent]" and the composition of "billing/refunds" are the only checks left
-    When the validator records in one call "billing/refund-what-is-left [agent]" (judged) met with its reasoning and "billing/refunds" (composition) met with its reasoning and nearest wrong
-    Then "refs/probata/ledger" holds verdict "met" for both, each with its reasoning, and the composition with its nearest wrong
+  Scenario: In a Probata project the same call writes its judgments
+    Given a Probata project with the parent rule "billing/refunds" where the judgment "billing/refund-what-is-left [agent]" is the only check left
+    When the validator records in one call "billing/refund-what-is-left [agent]" (judged) met with its reasoning
+    Then "refs/probata/ledger" holds verdict "met" for it, with its reasoning, and no composition of "billing/refunds" was asked
     And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
 
   @id:the-answer-names-what-was-not-written @bazel
@@ -95,8 +95,8 @@ Feature: Several validation results in one call
 
     Examples:
       | other                                                                        | named           | reason                               |
-      | "billing/refunds" (composition) met with its reasoning and no nearest wrong  | billing/refunds | what Probata says is missing         |
-      | "billing/refunds" (composition) met with no reasoning                        | billing/refunds | that a judgment needs its reasoning  |
+      | "billing/receipt [agent]" (judged) met with its reasoning, a rule Probata does not know | billing/receipt [agent] | what Probata says is missing         |
+      | "billing/receipt [agent]" (judged) met with no reasoning                                 | billing/receipt [agent] | that a judgment needs its reasoning  |
 
   @id:an-incomplete-judgment-is-named @bazel
   Scenario: A judgment that could not run has no ledger entry and the answer says so
