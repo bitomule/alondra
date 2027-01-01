@@ -22,6 +22,7 @@ pub mod admission;
 mod build_volumes;
 mod engine;
 pub mod machine_hooks;
+mod turn_permit;
 pub mod machine_state;
 pub mod machine_watch;
 pub mod load_log;

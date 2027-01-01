@@ -151,7 +151,7 @@ fn a_task_nobody_can_move_lends_its_slot() {
         assert_eq!(working(&domain), 0, "{what}");
         let queued = vec![];
         let state = domain.state().unwrap();
-        let given = grant_turns(&*domain, &state, &mut domain.admission().lock(), queued, BASE);
+        let given = grant_turns(&*domain, &state, &mut domain.admission().lock(), &Default::default(), queued, BASE);
         assert_eq!(given.given, [TaskId::from("t-b")], "{what}");
         assert_eq!(working(&domain), 1, "{what}");
         assert!(owns(&domain, "t-a"), "{what}");

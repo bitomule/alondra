@@ -9,6 +9,7 @@ use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_daemon_engine_model::{LaunchOptionsFile as _, WrittenFailure as _};
 use alondra_engine_ports::gate::GateOf as _;
+use alondra_engine_ports::hosts::{Carrier, Claim, ExecutionHold};
 use alondra_engine_ports::Runtime;
 use crate::engine::EngineOf as _;
 use alondra_engine_ports::sdk::{SessionStart, StartKind};
@@ -202,7 +203,7 @@ impl Drop for TakeoverTurn<'_> {
 }
 
 /// Whether an owner of this daemon holds the host of the task's node.
-fn owned_now(domain: &dyn Runtime, task: &TaskId) -> bool {
+pub(crate) fn owned_now(domain: &dyn Runtime, task: &TaskId) -> bool {
     domain.state().tasks.get(task).and_then(|task| task.agent_id.clone()).is_some_and(|agent| domain.owns_sdk_host(&agent))
 }
 
@@ -265,6 +266,7 @@ impl Drop for WorktreeMoving {
         owners.worktree_moving.lock_or_recover("the tasks whose worktree moves").remove(&self.task);
         drop(held);
         owners.worktree_moved.notify_all();
+        self.domain.gate().poke();
         self.domain.wake_subscribers();
     }
 }
@@ -277,6 +279,10 @@ impl Drop for InHand {
             if *count == 0 {
                 held.remove(&self.task);
                 drop(held);
+                // One that ends with no host gives the turn it carried back to the wait.
+                if !owned_now(&*self.domain, &self.task) && !being_retaken(&*self.domain, &self.task) {
+                    self.domain.gate().owner_ended(&self.task, &|| {});
+                }
                 if self.domain.sdk_owners().worktree_waits.lock_or_recover("the worktrees that wait to move").remove(&self.task) {
                     self.domain.wake_subscribers();
                 }
@@ -1737,13 +1743,65 @@ fn node_paused(state: &DomainState, task: &TaskId) -> bool {
 /// The gate ended the pause of a task whose execution no owner of this daemon holds, as one whose
 /// host was lost while it was paused: a host that resumes the same session takes it over and is
 /// handed what the task goes on with.
-pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) {
-    let state = domain.state();
-    if to_take(domain, &state, task) {
-        if crate::provider_transition::resume_elsewhere(domain, task) { return; }
-        log!("{task} was resumed with no SDK host of its own: one that resumes its session takes it over");
-        retake(domain, task.clone());
+pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) -> Claim {
+    if owned_now(domain, task) {
+        return Claim::Taken(Carrier::Owner);
     }
+    if being_retaken(domain, task) {
+        return Claim::Taken(Carrier::Takeover);
+    }
+    if let Some(hold) = execution_hold(domain, task) {
+        return Claim::Held(hold);
+    }
+    if execution_in_hand(domain, task) || crate::provider_transition::holds_execution(domain, task) {
+        return Claim::Taken(Carrier::Takeover);
+    }
+    if !to_take(domain, &domain.state(), task) {
+        return Claim::Held(ExecutionHold::NothingToTake);
+    }
+    if crate::provider_transition::resume_elsewhere(domain, task) {
+        return Claim::Held(ExecutionHold::AccountChange);
+    }
+    log!("{task} was resumed with no SDK host of its own: one that resumes its session takes it over");
+    retake(domain, task.clone());
+    if being_retaken(domain, task) || owned_now(domain, task) {
+        Claim::Taken(Carrier::Takeover)
+    } else {
+        Claim::Held(ExecutionHold::NothingToTake)
+    }
+}
+
+/// What keeps a host from starting for `task`, which no owner runs. A change of role that waits for
+/// the gate's word holds nothing back: it carries that turn itself.
+// implements: turn-permit
+pub(crate) fn execution_hold(domain: &dyn Runtime, task: &TaskId) -> Option<ExecutionHold> {
+    if owned_now(domain, task) || being_retaken(domain, task) {
+        return None;
+    }
+    let owners = domain.sdk_owners();
+    if owners.worktree_moving.lock_or_recover("the tasks whose worktree moves").contains(task) {
+        return Some(ExecutionHold::WorktreeMove);
+    }
+    // Whoever has the execution in hand carries its turn, and may be the one asking for it.
+    if owners.in_hand.lock_or_recover("the executions in hand").contains_key(task) {
+        return None;
+    }
+    if crate::account_move::holds_execution(domain, task) {
+        return Some(ExecutionHold::AccountChange);
+    }
+    if crate::provider_transition::holds_execution(domain, task) && !crate::provider_transition::waits_for_the_gate(domain, task) {
+        return Some(ExecutionHold::SessionChange);
+    }
+    if domain.state().lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released() && lifecycle.held_by_pause()) {
+        return Some(ExecutionHold::Card);
+    }
+    if owners.waiting_for_space.lock_or_recover("the tasks waiting for space").contains(task) {
+        return Some(ExecutionHold::DiskSpace);
+    }
+    if domain.sdk().is_none() && backend::still_starting(domain) {
+        return Some(ExecutionHold::DaemonStart);
+    }
+    None
 }
 
 /// Records in the task's slot that one of its hosts started or ended.
@@ -1806,7 +1864,7 @@ pub fn close_hosts_of_ended_nodes(domain: &dyn Runtime, state: &DomainState) {
             continue;
         }
         log!("the node {agent} ended with its task, but its SDK host still runs: it is closed");
-        retakes.push((task, Retake::spawn(runtime, move |runtime| {
+        retakes.push((task.clone(), Retake::spawn(runtime, task, move |runtime| {
             if let Err(failed) = runtime.close_sdk_host(&agent) {
                 log!("the SDK host of the ended node {agent} did not close: {failed}");
             }
@@ -1917,7 +1975,7 @@ fn retake_with_policy(domain: &dyn Runtime, task: TaskId, retaking: Retaking) {
         return;
     }
     let refusal = crate::domain_store::carried_refusal();
-    retakes.push((task.clone(), Retake::spawn(runtime, move |runtime| {
+    retakes.push((task.clone(), Retake::spawn(runtime, task.clone(), move |runtime| {
         refusal();
         while take_again(runtime, &backend, &task, retaking) {}
     })));
@@ -2013,7 +2071,7 @@ pub fn halt(domain: &dyn Runtime, task: TaskId, agent: AgentId) {
     if retakes.iter().any(|(taking, _)| *taking == task) {
         return;
     }
-    retakes.push((task.clone(), Retake::spawn(runtime, move |runtime| {
+    retakes.push((task.clone(), Retake::spawn(runtime, task.clone(), move |runtime| {
         match runtime.halt_sdk_host(&agent) {
             None => return,
             Some(Ok(())) => log!("the SDK host of {task} and every process under it stopped for its pause"),
@@ -2088,7 +2146,7 @@ fn recover_blocked_after(domain: &dyn Runtime, task: TaskId, agent: AgentId, exp
     let mut retakes = domain.sdk_owners().retakes.lock_or_recover("the retakes");
     retakes.retain(|(_, retake)| !retake.is_finished());
     if retakes.iter().any(|(taking, _)| *taking == task) { return false; }
-    retakes.push((task.clone(), Retake::spawn(runtime, move |runtime| {
+    retakes.push((task.clone(), Retake::spawn(runtime, task.clone(), move |runtime| {
         if !block_recovery_allowed(&runtime.state(), &task, &agent)
             || block_recovery_held(&**runtime, &task, &agent) { return; }
         let owner = {
@@ -2122,12 +2180,16 @@ pub struct Retake {
 }
 
 impl Retake {
-    fn spawn(runtime: Arc<dyn Runtime>, work: impl FnOnce(&Arc<dyn Runtime>) + Send + 'static) -> Self {
+    /// A takeover of `task` that ends with no owner gives the turn it carried back to the wait.
+    fn spawn(runtime: Arc<dyn Runtime>, task: TaskId, work: impl FnOnce(&Arc<dyn Runtime>) + Send + 'static) -> Self {
         let done = Arc::new(AtomicBool::new(false));
         let finished = Arc::clone(&done);
         let thread = alondra_core::clock::spawn_thread(move || {
             work(&runtime);
             finished.store(true, Ordering::SeqCst);
+            if !owned_now(&*runtime, &task) && !being_retaken(&*runtime, &task) {
+                runtime.gate().owner_ended(&task, &|| {});
+            }
             runtime.wake_subscribers();
             runtime.sdk_owners().retakes_held_after_waking.wait();
         });
@@ -4258,8 +4320,12 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
         halt(runtime, task, agent);
     }
 
-    fn take_if_unowned(&self, runtime: &dyn Runtime, task: &TaskId) {
-        take_if_unowned(runtime, task);
+    fn take_if_unowned(&self, runtime: &dyn Runtime, task: &TaskId) -> Claim {
+        take_if_unowned(runtime, task)
+    }
+
+    fn execution_hold(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<ExecutionHold> {
+        execution_hold(runtime, task)
     }
 
     fn close_hosts_of_ended_nodes(&self, runtime: &dyn Runtime, state: &DomainState) {
