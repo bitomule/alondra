@@ -25,6 +25,8 @@ mod card_catalog_tests;
 mod session_recovery_language_tests;
 #[path = "disk_gate_tests.rs"]
 mod disk_gate_tests;
+#[path = "test_card_tests.rs"]
+mod test_card_tests;
 #[path = "metrics_report_tests.rs"]
 mod metrics_report_tests;
 #[path = "settings_screen_tests.rs"]
