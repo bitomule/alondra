@@ -16,6 +16,7 @@ enum DemoWorkspace {
         return ViewsClient(
             load: load,
             open: { _ in },
+            current: { _ in nil },
             openScreen: { _, _ in },
             closeScreen: { _ in },
             feed: { AsyncStream { $0.finish() } },

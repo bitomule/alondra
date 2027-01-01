@@ -67,6 +67,69 @@ final class ReconnectReadsTests: XCTestCase {
         await session.stop()
     }
 
+    // spec: app-resend/reads/a-screen-that-changed-while-it-was-closed-is-read-once-on-coming-back
+    func testAScreenThatChangedWhileItWasClosedIsReadOnceOnComingBack() async throws {
+        let mac = CountingMac(["home": "h1", "task:a": "a1"])
+        let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
+        var queue = observe("home", in: session)
+        try await wait(for: "h1", in: &queue)
+        await session.close(try await session.open("task:a").lease)
+        await mac.holding(naming: ["home", "task:a"])
+        await mac.forgetReads()
+
+        for change in 2 ... 4 {
+            await mac.change("task:a", to: "a\(change)")
+            await mac.holding(naming: ["home"])
+        }
+        let whileClosed = await mac.reads
+        XCTAssertEqual(whileClosed, [], "a closed screen is not read until someone opens it")
+
+        let back = try await session.open("task:a")
+        await mac.holding(naming: ["home", "task:a"])
+        XCTAssertEqual(back.document?.version, "a4")
+        let reads = await mac.reads
+        XCTAssertEqual(reads, ["task:a"])
+        await session.stop()
+    }
+
+    func testOnlyTheEightScreensClosedLastAreRemembered() async throws {
+        let keys = (1 ... 9).map { "task:t\($0)" }
+        let mac = CountingMac(Dictionary(uniqueKeysWithValues: (["home"] + keys).map { ($0, "v1") }))
+        let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
+        var queue = observe("home", in: session)
+        try await wait(for: "v1", in: &queue)
+        for key in keys { await session.close(try await session.open(key).lease) }
+        await mac.holding(naming: Set(["home"] + keys.dropFirst()))
+        await mac.forgetReads()
+
+        for key in keys.dropFirst() { await session.close(try await session.open(key).lease) }
+        let remembered = await mac.reads
+        XCTAssertEqual(remembered, [])
+        _ = try await session.open(keys[0])
+        let forgotten = await mac.reads
+        XCTAssertEqual(forgotten, [keys[0]])
+        await session.stop()
+    }
+
+    func testTheClosedScreensAreForgottenWhenTheMacStartsItsDataAgain() async throws {
+        let mac = CountingMac(["home": "h1", "task:a": "a1"])
+        let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
+        var queue = observe("home", in: session)
+        try await wait(for: "h1", in: &queue)
+        await session.close(try await session.open("task:a").lease)
+        await mac.holding(naming: ["home", "task:a"])
+
+        await mac.startDataAgain()
+        await mac.holding(naming: ["home"])
+        await mac.forgetReads()
+
+        let back = try await session.open("task:a")
+        XCTAssertEqual(back.document?.dataEpoch, "e2")
+        let reads = await mac.reads
+        XCTAssertEqual(reads, ["task:a"])
+        await session.stop()
+    }
+
     // spec: app-resend/reads/a-mac-that-went-back-to-an-older-version-is-read-again-as-that-version-writes
     func testAMacThatWentBackToAnOlderVersionIsReadAgainAsThatVersionWrites() async throws {
         for older in [CountingMac.Older.offersNothing, .refusesAnnouncements] {
@@ -123,7 +186,10 @@ private actor CountingMac: ViewTransport {
     private var refusesPolls = false
     private var waitingForRefusals: (count: Int, continuation: CheckedContinuation<Void, Never>)?
     private var versions: [String: String]
+    private var epoch = "e"
     private var held: [UUID: AsyncStream<Void>.Continuation] = [:]
+    private var heldNames: [UUID: Set<String>] = [:]
+    private var waitingForNames: (names: Set<String>, continuation: CheckedContinuation<Void, Never>)?
     private(set) var questionsAnsweredAtOnce = 0
     private var answeredAtOnce: Bool { questionsAnsweredAtOnce > 0 }
     private var waitingForHold: CheckedContinuation<Void, Never>?
@@ -152,12 +218,24 @@ private actor CountingMac: ViewTransport {
     func change(_ key: String, to version: String) {
         versions[key] = version
         for poll in held.values { poll.finish() }
-        held = [:]
+        held = [:]; heldNames = [:]
     }
 
     func holding() async {
         if !held.isEmpty { return }
         await withCheckedContinuation { waitingForAnyHold = $0 }
+    }
+
+    /// Returns once the latest poll that waits for a change names exactly these views.
+    func holding(naming names: Set<String>) async {
+        if heldNames.values.contains(names) { return }
+        await withCheckedContinuation { waitingForNames = (names, $0) }
+    }
+
+    func startDataAgain() {
+        epoch = "e2"
+        for poll in held.values { poll.finish() }
+        held = [:]; heldNames = [:]
     }
 
     /// Returns once the poll that is answered at once was, and the next one holds.
@@ -176,7 +254,7 @@ private actor CountingMac: ViewTransport {
         guard let version = versions[key] else { throw FeedError.missingView }
         if known == version { return .unchanged(cursor: "c") }
         let json = """
-        {"protocol":1,"view":"\(key)","key":"\(key)","client":"ios","version":"\(version)","cursor":"c","data_epoch":"e",
+        {"protocol":1,"view":"\(key)","key":"\(key)","client":"ios","version":"\(version)","cursor":"c","data_epoch":"\(epoch)",
         \(Self.status),"sections":[]\(service)}
         """
         return try ContractCodec.decode(ViewFetch.self, from: Data(json.utf8))
@@ -191,10 +269,10 @@ private actor CountingMac: ViewTransport {
         if refusesPolls { try refuse(answeredAtOnce: wait == 0) }
         try hear(capabilities)
         if wait == 0 { questionsAnsweredAtOnce += 1 }
-        if wait > 0, stale(views).isEmpty { try await hold() }
+        if wait > 0, stale(views).isEmpty { try await hold(naming: Set(views.map(\.key))) }
         let names = stale(views).map { "\"\($0)\"" }.joined(separator: ",")
         let json = """
-        {"protocol":1,"cursor":"c","data_epoch":"e",\(Self.status),"stale":[\(names)],"reset":false,"superseded":false\(service)}
+        {"protocol":1,"cursor":"c","data_epoch":"\(epoch)",\(Self.status),"stale":[\(names)],"reset":false,"superseded":false\(service)}
         """
         return try ContractCodec.decode(ViewFeed.self, from: Data(json.utf8))
     }
@@ -221,14 +299,19 @@ private actor CountingMac: ViewTransport {
         views.filter { $0.version != versions[$0.key] }.map(\.key)
     }
 
-    private func hold() async throws {
+    private func hold(naming names: Set<String>) async throws {
         let id = UUID()
         let (change, continuation) = AsyncStream<Void>.makeStream()
         held[id] = continuation
+        heldNames[id] = names
+        if let waiting = waitingForNames, waiting.names == names {
+            waitingForNames = nil
+            waiting.continuation.resume()
+        }
         waitingForAnyHold?.resume(); waitingForAnyHold = nil
         if answeredAtOnce { waitingForHold?.resume(); waitingForHold = nil }
         for await _ in change {}
-        held[id] = nil
+        held[id] = nil; heldNames[id] = nil
         try Task.checkCancellation()
     }
 

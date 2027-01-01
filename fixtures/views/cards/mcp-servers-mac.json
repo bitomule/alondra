@@ -4,7 +4,7 @@
   "view": "mcp_servers",
   "key": "mcp_servers",
   "client": "mac",
-  "version": "v1bc69ee0a1a30ead",
+  "version": "v4206178c9184edd8",
   "cursor": "cursor-1",
   "title": "MCP servers",
   "summary": "9 servers · 3 need sign-in",
@@ -159,7 +159,7 @@
               "resolves_card": false
             },
             {
-              "id": "mcp_sign_out:mcp-server-261a33ad2940f5cd@6",
+              "id": "mcp_sign_out:mcp-server-261a33ad2940f5cd@0",
               "label": "Sign out",
               "style": "destructive",
               "role": "risk",
@@ -178,7 +178,7 @@
               "resolves_card": false
             },
             {
-              "id": "mcp_remove:mcp-server-261a33ad2940f5cd@6",
+              "id": "mcp_remove:mcp-server-261a33ad2940f5cd@0",
               "label": "Delete",
               "style": "destructive",
               "role": "risk",
@@ -235,7 +235,7 @@
               "resolves_card": false
             },
             {
-              "id": "mcp_remove:mcp-server-2696df8ba5973213@6",
+              "id": "mcp_remove:mcp-server-2696df8ba5973213@0",
               "label": "Delete",
               "style": "destructive",
               "role": "risk",
@@ -271,7 +271,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "mcp_remove:mcp-server-d70fca280fdb7759@6",
+              "id": "mcp_remove:mcp-server-d70fca280fdb7759@0",
               "label": "Delete",
               "style": "destructive",
               "role": "risk",
@@ -307,7 +307,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "mcp_remove:mcp-server-b8475db4bb355e28@6",
+              "id": "mcp_remove:mcp-server-b8475db4bb355e28@0",
               "label": "Delete",
               "style": "destructive",
               "role": "risk",
@@ -454,7 +454,7 @@
               "resolves_card": false
             },
             {
-              "id": "mcp_remove:mcp-server-6a1eff41a1ccc3b6.mcp-project-c5924fae93560d14@6",
+              "id": "mcp_remove:mcp-server-6a1eff41a1ccc3b6.mcp-project-c5924fae93560d14@0",
               "label": "Delete",
               "style": "destructive",
               "role": "risk",
@@ -513,7 +513,7 @@
           ],
           "actions": [
             {
-              "id": "mcp_check:mcp-project-a827b9ca384b21f5@6",
+              "id": "mcp_check:mcp-project-a827b9ca384b21f5@0",
               "label": "Check again",
               "style": "secondary",
               "role": "neutral",
@@ -537,7 +537,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "mcp_check:mcp-project-50cf015439b89e73@6",
+              "id": "mcp_check:mcp-project-50cf015439b89e73@0",
               "label": "Check",
               "style": "secondary",
               "role": "neutral",

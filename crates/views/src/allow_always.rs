@@ -134,7 +134,7 @@ pub(super) fn section(context: &super::RenderContext<'_>) -> Option<super::Secti
         let subject = format!("rule-{}", rule.id);
         let mut row = super::common::row(&subject, "machine", super::Icon::Check, rule_words(&rule.rule, lang), Some(facts.join(" · ")));
         row.link = None;
-        let mut remove = super::common::action(super::action_id::Verb::RemoveRule, &subject, context.domain.revision,
+        let mut remove = super::common::action(super::action_id::Verb::RemoveRule, &subject, super::common::ANY_MOMENT,
             t!(lang, "Remove", "Quitar"), super::Style::Destructive)?;
         remove.stamp = Some(t!(lang, "Removed", "Quitado").into());
         row.actions.push(remove);

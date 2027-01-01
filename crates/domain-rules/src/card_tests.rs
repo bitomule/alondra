@@ -911,7 +911,6 @@ fn inbox_selection_keeps_user_cards_current_final_delivery_and_action_guards() {
     ok(&mut s, agent(), present("final", text(), true, review()));
     let final_order = s.revision;
     ok(&mut s, orchestrator(), inform("a-notice", Scope::Orchestrator { request_id: None }, "Second notice"));
-    let revision = s.revision;
     let before = s.clone();
     let inbox = selected_inbox(&s);
     assert_eq!(inbox.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
@@ -925,9 +924,9 @@ fn inbox_selection_keeps_user_cards_current_final_delivery_and_action_guards() {
     assert_eq!(inbox[0].agent_id, Some("a".into()));
     assert!(inbox[0].pending);
     assert!(inbox[0].available_actions.iter().any(|a| a.kind == "accept_delivery" && a.enabled
-        && a.presentation_id == Some("final".into()) && a.expected_revision == revision));
+        && a.presentation_id == Some("final".into()) && a.expected_revision == final_order));
     assert!(inbox[1].available_actions.iter().any(|a| a.kind == "mark_read" && a.enabled
-        && a.expected_revision == revision));
+        && a.expected_revision == notice_order));
     assert_eq!(s, before, "reading the inbox changes nothing");
     ok(&mut s, user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: text() });
     ok(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });

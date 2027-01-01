@@ -9,6 +9,8 @@ use alondra_domain_model::{
 use std::collections::{BTreeMap, BTreeSet};
 use crate::domain_fixtures::inbox_items;
 
+#[path = "unchanged_view_tests.rs"]
+mod unchanged_view_tests;
 #[path = "command_runs_tests.rs"]
 mod command_runs_tests;
 #[path = "client_language_tests.rs"]
@@ -1548,7 +1550,7 @@ fn the_orchestrator_key_holds_only_the_message_to_alondra() {
     assert_eq!(view.key, "orchestrator");
     let actions: Vec<_> = view.sections.iter().flat_map(|section| &section.items).filter_map(|item|
         if let Item::Actions(bar) = item { Some(bar.actions.iter().map(|action| action.id.clone())) } else { None }).flatten().collect();
-    assert_eq!(actions, [format!("msg:view@{}", state.revision)]);
+    assert_eq!(actions, ["msg:view@0"]);
 }
 
 /// The orchestrator's screen says how close its conversation is to starting anew and why it
@@ -3253,7 +3255,7 @@ fn an_unresolvable_pr_offers_only_removal_and_removal_touches_nothing() {
                 let offered: Vec<(Option<Verb>, &str)> = card.actions.iter().chain(&card.more).chain(&card.reply)
                     .map(|action| (ActionId::parse(&action.id).ok().map(|id| id.verb), action.label.as_str())).collect();
                 assert_eq!(offered, [(Some(Verb::DetachPr), label)], "{at}: only the removal");
-                assert_eq!(card.actions[0].id, format!("detach_pr:github.com/example/repo#12@{}", state.revision), "{at}");
+                assert_eq!(card.actions[0].id, "detach_pr:github.com/example/repo#12@1", "{at}");
                 let why = card.why.as_deref().unwrap_or_default();
                 assert!(why.starts_with(&format!("{reason_text}. {note}")), "{at}: {why}");
                 assert_eq!(card.state.as_ref().map(|state| state.text.as_str()), Some(chip), "{at}");
@@ -9004,7 +9006,7 @@ fn the_mcp_servers_screen_offers_what_each_server_needs_per_project() {
     assert_eq!((github.badges[0].text.as_str(), labels(&github)), ("Conectado", vec!["Reconectar".to_owned(), "Cerrar sesión".to_owned(), "Borrar".to_owned()]));
     let sign_out = github.actions.iter().find(|a| a.label == "Cerrar sesión").unwrap();
     let github_target = McpServerKey { name: "github".into(), url: Some("https://api.githubcopilot.com/mcp".into()) }.target();
-    assert_eq!(sign_out.id, format!("mcp_sign_out:{github_target}@{}", state.revision));
+    assert_eq!(sign_out.id, format!("mcp_sign_out:{github_target}@0"));
     assert_eq!(sign_out.confirm.as_ref().map(|c| c.title.as_str()), Some("¿Cerrar sesión en github?"));
     let revenuecat = row("yours", "revenuecat");
     assert_eq!(labels(&revenuecat), ["Borrar"], "found by a check, with no task to act through: only deleting it from the user's settings");
@@ -9020,7 +9022,7 @@ fn the_mcp_servers_screen_offers_what_each_server_needs_per_project() {
         "a checked project lists only its own servers");
     assert_eq!(lumo.actions.iter().map(|a| a.label.as_str()).collect::<Vec<_>>(), ["Comprobar otra vez"]);
     let blurcamera = row("idle_projects", "blurcamera");
-    assert_eq!(blurcamera.actions[0].id, format!("mcp_check:{}@{}", mcp_servers::project_target("blurcamera"), state.revision));
+    assert_eq!(blurcamera.actions[0].id, format!("mcp_check:{}@0", mcp_servers::project_target("blurcamera")));
     assert!(rows("idle_projects").iter().all(|row| row.title != "alondra" && row.title != "quill"), "a project a task runs in is not checked");
 
     let mut checking = live.clone();
@@ -9047,7 +9049,7 @@ fn only_a_server_in_the_user_s_own_settings_offers_delete_and_says_what_it_delet
 
     let github = deletes(&rows.iter().find(|row| row.title == "github").unwrap()).unwrap();
     let github_target = McpServerKey { name: "github".into(), url: Some("https://api.githubcopilot.com/mcp".into()) }.target();
-    assert_eq!(github.id, format!("mcp_remove:{github_target}@{}", state.revision));
+    assert_eq!(github.id, format!("mcp_remove:{github_target}@0"));
     assert_eq!((github.style, github.resolves_card, github.stamp.as_deref()), (Style::Destructive, true, Some("Borrado")),
         "red, and the row goes the moment it is confirmed");
     let confirm = github.confirm.unwrap();
@@ -9056,7 +9058,7 @@ fn only_a_server_in_the_user_s_own_settings_offers_delete_and_says_what_it_delet
 
     let db = deletes(&rows.iter().find(|row| row.title == "db").unwrap()).unwrap();
     let db_target = McpServerKey { name: "db".into(), url: None }.target();
-    assert_eq!(db.id, format!("mcp_remove:{db_target}.{}@{}", mcp_servers::project_target("quill"), state.revision),
+    assert_eq!(db.id, format!("mcp_remove:{db_target}.{}@0", mcp_servers::project_target("quill")),
         "a project's own server names its project");
     assert_eq!(db.confirm.unwrap().message, "Alondra lo borra de tu configuración de Claude Code para quill. Las tareas que ya lo usan lo mantienen hasta que vuelvan a arrancar.");
     assert_eq!(view.summary.as_deref(), Some("9 servidores · 3 piden iniciar sesión"),

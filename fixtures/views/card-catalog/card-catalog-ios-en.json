@@ -129,7 +129,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Free up disk space: only 1.0 GB left",
-      "version": "vf75f6610c380617c",
+      "version": "v5d4ac28ec4814a21",
       "view": "card"
     }
   },
@@ -280,7 +280,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Allow Alondra to use this Mac's local network",
-      "version": "ve93116cea788a404",
+      "version": "v0b7c28633005c926",
       "view": "card"
     }
   },
@@ -447,7 +447,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Report r-20261120-1a2b3c4d is not being sent: report.repo changed",
-      "version": "vb21072763468cba9",
+      "version": "v056838a7c35e3d78",
       "view": "card"
     }
   },
@@ -598,7 +598,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "New tasks can't start: Alondra has no room for another node",
-      "version": "v61aeae3e0ce81a72",
+      "version": "v49cf3b424350d0ba",
       "view": "card"
     }
   },
@@ -775,7 +775,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Sign in to example: a task waits for it",
-      "version": "vb62cd51a2671fcaf",
+      "version": "v39ccebed972d01d8",
       "view": "card"
     }
   },
@@ -909,7 +909,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Sign in to Claude outside Alondra",
-      "version": "v9b1b7af729c9254d",
+      "version": "v5683f95231e86eff",
       "view": "card"
     }
   },
@@ -1043,7 +1043,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Claude's API is failing: a task waits",
-      "version": "v9e5509a913684977",
+      "version": "v8b643d9f68132b54",
       "view": "card"
     }
   },
@@ -1171,7 +1171,7 @@
         "version": "v383f74b9d230e724"
       },
       "title": "Claude's usage limit is reached: a task waits",
-      "version": "v24f6399dbe8b96bc",
+      "version": "v941862089ce1c98c",
       "view": "card"
     }
   },
@@ -1322,7 +1322,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Alondra could not resume its session",
-      "version": "v39fa914db7658b05",
+      "version": "v98af7e2738f3eadf",
       "view": "card"
     }
   },
@@ -1495,7 +1495,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Claude does not start even in a new session",
-      "version": "v95e88445a929d928",
+      "version": "v73dc6fc6191f9db3",
       "view": "card"
     }
   },
@@ -1665,7 +1665,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Its work folder was deleted and could not be recreated",
-      "version": "v27149c7744e900d7",
+      "version": "vfc088ee7168012cd",
       "view": "card"
     }
   },
@@ -1835,7 +1835,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "A new session could not be started",
-      "version": "va7cafa58225f1533",
+      "version": "v6ec17466f49b72d4",
       "view": "card"
     }
   },
@@ -2005,7 +2005,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start even in a new session",
-      "version": "v38c87788d2564c4e",
+      "version": "v1336406ab755e898",
       "view": "card"
     }
   },
@@ -2156,7 +2156,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "This Antigravity account does not let nodes use Alondra's tools",
-      "version": "v037c4a5f2c65fcf3",
+      "version": "v7b91b218cbf69c40",
       "view": "card"
     }
   },
@@ -2307,7 +2307,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Stopped without delivering or asking: tell it how to go on",
-      "version": "va9819d91470a9109",
+      "version": "vde90550fa827c106",
       "view": "card"
     }
   },
@@ -2458,7 +2458,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Interrupted when its session closed: tell it how to go on",
-      "version": "v89b8b284e686af19",
+      "version": "vfe67b3926c5e6bc9",
       "view": "card"
     }
   },
@@ -2609,7 +2609,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It may not have read your message: send it again?",
-      "version": "v418dcda6a2b966c4",
+      "version": "v3d5e9edf4f0ab4b9",
       "view": "card"
     }
   },
@@ -2760,7 +2760,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Stopped waiting for your decision: tell it how to go on",
-      "version": "vd9487d989bacacfd",
+      "version": "v34988615f174dbee",
       "view": "card"
     }
   },
@@ -2911,7 +2911,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Claude didn't get to read your message",
-      "version": "v67bdea1135872e55",
+      "version": "vf396bc7a8b2e3c08",
       "view": "card"
     }
   },
@@ -3062,7 +3062,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Stopped without a word",
-      "version": "vd6a168df72572463",
+      "version": "vd92c3bf2749732f1",
       "view": "card"
     }
   },
@@ -3217,7 +3217,7 @@
         "version": "v5089fd3b578aaf7c"
       },
       "title": "You no longer need to answer",
-      "version": "vd4d5d7a8d87c0bbc",
+      "version": "v1c1cb7accb90b074",
       "view": "card"
     }
   },
@@ -3386,7 +3386,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start",
-      "version": "v8771baaf76fcdc09",
+      "version": "v9f9aa0713109df07",
       "view": "card"
     }
   },
@@ -3539,7 +3539,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Its launch plan is not valid",
-      "version": "vbf3701748d3e9771",
+      "version": "vcd1e1488b3246a0e",
       "view": "card"
     }
   },
@@ -3707,7 +3707,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Trust app so it can start",
-      "version": "vad215c2edd4912fd",
+      "version": "v8d5c7fa1a851484b",
       "view": "card"
     }
   },
@@ -3857,7 +3857,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Relaunch it or cancel it",
-      "version": "ve28c0d110f22ab64",
+      "version": "vf91f6b17a79eff67",
       "view": "card"
     }
   },
@@ -4007,7 +4007,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "“A task it depends on” was cancelled: start without it?",
-      "version": "vdf7f668939b1c70d",
+      "version": "v0f38a913c84cde0c",
       "view": "card"
     }
   },
@@ -4176,7 +4176,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Claude API errors keep cutting its work",
-      "version": "v2a0f3f46f7463ffa",
+      "version": "v9df36a2d1c4e4d2a",
       "view": "card"
     }
   },
@@ -4345,7 +4345,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start on claude/claude-2",
-      "version": "vf371511d98fe65ea",
+      "version": "vb7b60f279c46e92e",
       "view": "card"
     }
   },
@@ -4513,7 +4513,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "The validator does not start",
-      "version": "vb737c580d5d35310",
+      "version": "v00751a47228ff574",
       "view": "card"
     }
   },
@@ -4694,7 +4694,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "The implementer does not start",
-      "version": "v3f5c0dc3ecfd3493",
+      "version": "v5a0d4cc305802a84",
       "view": "card"
     }
   },
@@ -4879,7 +4879,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Is what was left after the merge done?",
-      "version": "ve5ce5782b485d57e",
+      "version": "v004413876aafcf4c",
       "view": "card"
     }
   },
@@ -5058,7 +5058,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Alondra can't close its session",
-      "version": "v1cd0f1fe75821795",
+      "version": "v1d94b10185bcbb79",
       "view": "card"
     }
   },
@@ -5237,7 +5237,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Its work is merged: close it or resume it?",
-      "version": "vfaddb1d710118e95",
+      "version": "v5668f34eebac10ba",
       "view": "card"
     }
   },
@@ -5417,7 +5417,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It has unsaved changes in 1 file: delete them?",
-      "version": "v01ff09bd26e9b40f",
+      "version": "v976dd38857df984e",
       "view": "card"
     }
   },
@@ -5602,7 +5602,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Its scheduled run did not start",
-      "version": "v435ae9f1b2d9928e",
+      "version": "vfa6f7d5d80a374a5",
       "view": "card"
     }
   },
@@ -5781,7 +5781,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "The orchestrator stopped halfway: decide whether to run it again",
-      "version": "vff36c09843ff92f5",
+      "version": "v99aec469594b4624",
       "view": "card"
     }
   },
@@ -5932,7 +5932,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Alondra cannot finish processing your requests",
-      "version": "v40e78ac5e223d97e",
+      "version": "ve1a2ae5a383d73d6",
       "view": "card"
     }
   },
@@ -6093,7 +6093,7 @@
         "version": "v1c3efb04e15c870f"
       },
       "title": "Subida la versión 1.2 a TestFlight",
-      "version": "v5ce374ba887c3dc4",
+      "version": "v3cf95bb8d84ae6f8",
       "view": "card"
     }
   },
@@ -6242,7 +6242,7 @@
         "version": "v1c3efb04e15c870f"
       },
       "title": "I created the task for your request",
-      "version": "vfb78f792ed5fb8fc",
+      "version": "vee39cdf6596d7998",
       "view": "card"
     }
   },
@@ -6393,7 +6393,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Your request was not turned into tasks",
-      "version": "vac89689be14a7a84",
+      "version": "vb66a1b0286331d1e",
       "view": "card"
     }
   },
@@ -6544,7 +6544,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Sign in to Claude outside Alondra",
-      "version": "vde415cebbe754609",
+      "version": "vdc721dbe6299e03b",
       "view": "card"
     }
   },
@@ -6758,7 +6758,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Stopped several times and waits for your choice",
-      "version": "v2dddf51901b3dba7",
+      "version": "v4a9df16334404c2c",
       "view": "card"
     }
   },
@@ -6909,7 +6909,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "A question still has no answer",
-      "version": "vdf5c2e90b394c7a2",
+      "version": "vf09e2054efb78894",
       "view": "card"
     }
   },
@@ -7060,7 +7060,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "Some plans wait to be reviewed",
-      "version": "v6f3b5ceafcc1f124",
+      "version": "v8063cca9002ab3e5",
       "view": "card"
     }
   },
@@ -7283,7 +7283,7 @@
         "version": "v373eae28b1bd0fe8"
       },
       "title": "Run bazelisk test",
-      "version": "v6791e7723c69c612",
+      "version": "v0cca0e6e3402e22a",
       "view": "card"
     }
   },
@@ -7490,7 +7490,7 @@
         "version": "v373eae28b1bd0fe8"
       },
       "title": "Discard the uncommitted changes of its folder",
-      "version": "v9e0f25ba9a2fbbb1",
+      "version": "v177276dbd8c4f167",
       "view": "card"
     }
   }

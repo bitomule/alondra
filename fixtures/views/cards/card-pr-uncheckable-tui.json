@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:github.com/example/repo#12",
   "client": "tui",
-  "version": "v16ad278743746b90",
+  "version": "vcd42ec3da79be39c",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -128,7 +128,7 @@
           "detail": "included",
           "actions": [
             {
-              "id": "detach_pr:github.com/example/repo#12@6",
+              "id": "detach_pr:github.com/example/repo#12@1",
               "label": "Remove from Alondra",
               "style": "primary",
               "role": "advance",

@@ -4,7 +4,7 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "v7820471a77472646",
+  "version": "v2a8d2e812326a1fe",
   "cursor": "metrics-cursor",
   "title": "Metrics",
   "status": {

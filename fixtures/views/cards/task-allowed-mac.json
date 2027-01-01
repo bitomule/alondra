@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "mac",
-  "version": "vfebddae600c459bc",
+  "version": "vbaff0e8da1f77674",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -495,7 +495,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "revoke_grant:t-651c38484cd2f34e74d5107ba05f7f15@6~decision-t-651c-1-3",
+              "id": "revoke_grant:t-651c38484cd2f34e74d5107ba05f7f15@1~decision-t-651c-1-3",
               "label": "Revoke",
               "style": "destructive",
               "role": "risk",
@@ -520,7 +520,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "revoke_grant:t-651c38484cd2f34e74d5107ba05f7f15@6~decision-t-651c-1-4",
+              "id": "revoke_grant:t-651c38484cd2f34e74d5107ba05f7f15@1~decision-t-651c-1-4",
               "label": "Revoke",
               "style": "destructive",
               "role": "risk",
@@ -545,7 +545,7 @@
           "type": "actions",
           "actions": [
             {
-              "id": "task_msg:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "task_msg:t-651c38484cd2f34e74d5107ba05f7f15@0",
               "label": "Message",
               "style": "secondary",
               "role": "neutral",
@@ -561,7 +561,7 @@
               "resolves_card": false
             },
             {
-              "id": "set_priority:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "set_priority:t-651c38484cd2f34e74d5107ba05f7f15@1",
               "label": "Priority",
               "style": "secondary",
               "role": "neutral",
@@ -603,7 +603,7 @@
               "resolves_card": false
             },
             {
-              "id": "cancel:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "cancel:t-651c38484cd2f34e74d5107ba05f7f15@1",
               "label": "Cancel Task",
               "style": "destructive",
               "role": "risk",

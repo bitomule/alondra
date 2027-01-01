@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t",
   "client": "tui",
-  "version": "v89324cf5d8f71cf8",
+  "version": "v1921e8adfe82fc2f",
   "cursor": "cursor-1",
   "title": "Fix it",
   "status": {
@@ -152,7 +152,7 @@
           "type": "actions",
           "actions": [
             {
-              "id": "msg:a@9~t",
+              "id": "msg:a@0~t",
               "label": "Message",
               "style": "secondary",
               "role": "neutral",

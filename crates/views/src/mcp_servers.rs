@@ -94,7 +94,7 @@ fn remove_action(server: &McpServerState, project: Option<&str>, context: &Rende
             "Alondra lo borra de tu configuración de Claude Code para {project}. Las tareas que ya lo usan lo mantienen hasta que vuelvan a arrancar.")),
         _ => return None,
     };
-    let mut remove = common::action(Verb::McpRemove, &subject, context.domain.revision, t!(lang, "Delete", "Borrar"), Style::Destructive)?;
+    let mut remove = common::action(Verb::McpRemove, &subject, common::ANY_MOMENT, t!(lang, "Delete", "Borrar"), Style::Destructive)?;
     let name = &server.name;
     remove.confirm = Some(super::Confirm { cancel: None,
         title: tf!(lang, "Delete {name}?", "¿Borrar {name}?"),
@@ -145,7 +145,7 @@ fn server_row(used: &Used<'_>, waiting: usize, project: Option<&str>, context: &
                 row.actions.push(local_button(t!(lang, "Reconnect", "Reconectar"), LocalLink::McpReconnect { card: target.clone() }));
             }
             if used.reported.iter().any(|(_, server, _)| server.signs_in())
-                && let Some(mut sign_out) = common::action(Verb::McpSignOut, &target, context.domain.revision, t!(lang, "Sign out", "Cerrar sesión"), Style::Destructive)
+                && let Some(mut sign_out) = common::action(Verb::McpSignOut, &target, common::ANY_MOMENT, t!(lang, "Sign out", "Cerrar sesión"), Style::Destructive)
             {
                 let name = &server.name;
                 sign_out.confirm = Some(super::Confirm { cancel: None,
@@ -214,7 +214,7 @@ fn project_of(task: &TaskId, context: &RenderContext<'_>) -> Option<String> {
 fn check_action(project: &str, again: bool, context: &RenderContext<'_>) -> Option<Action> {
     let lang = context.lang;
     let label = if again { t!(lang, "Check again", "Comprobar otra vez") } else { t!(lang, "Check", "Comprobar") };
-    let mut check = common::action(Verb::McpCheck, &project_target(project), context.domain.revision, label, Style::Secondary)?;
+    let mut check = common::action(Verb::McpCheck, &project_target(project), common::ANY_MOMENT, label, Style::Secondary)?;
     check.description = Some(t!(lang, "Starts the agent in the project without asking it anything", "Arranca el agente en el proyecto sin pedirle nada").into());
     Some(check)
 }

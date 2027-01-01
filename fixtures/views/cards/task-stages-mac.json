@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "mac",
-  "version": "v4fb6d4c2d1e87ec5",
+  "version": "v39b590bf4b8901ae",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -501,7 +501,7 @@
           "type": "actions",
           "actions": [
             {
-              "id": "task_msg:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "task_msg:t-651c38484cd2f34e74d5107ba05f7f15@0",
               "label": "Message",
               "style": "secondary",
               "role": "neutral",
@@ -517,7 +517,7 @@
               "resolves_card": false
             },
             {
-              "id": "set_priority:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "set_priority:t-651c38484cd2f34e74d5107ba05f7f15@1",
               "label": "Priority",
               "style": "secondary",
               "role": "neutral",
@@ -559,7 +559,7 @@
               "resolves_card": false
             },
             {
-              "id": "cancel:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "cancel:t-651c38484cd2f34e74d5107ba05f7f15@1",
               "label": "Cancel Task",
               "style": "destructive",
               "role": "risk",

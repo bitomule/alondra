@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "vebabf9f05ef03742",
+  "version": "v561da1e45927351c",
   "cursor": "cursor-1",
   "title": "Claude no arranca ni en una sesión nueva",
   "status": {

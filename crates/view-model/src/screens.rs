@@ -222,13 +222,22 @@ pub struct PushContent {
 pub const PUSH_TITLE_CHARS: usize = 80;
 pub const PUSH_BODY_CHARS: usize = 180;
 
+/// Whether a client draws the status that came inside this view. The others take it from the answer
+/// of the feed, so a count that moved elsewhere is no reason to read them again.
+fn draws_status(view: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let text = |field: &str| view.get(field).and_then(|value| value.as_str());
+    matches!((text("client"), text("key")), (Some("mac"), Some("sidebar")) | (Some("tui"), Some("home" | "tasks" | "schedules")))
+}
+
 pub fn version<T: serde::Serialize>(value: &T) -> String {
     let mut json = serde_json::to_value(value).expect("view serialization");
     if let Some(object) = json.as_object_mut() {
         object.remove("version");
         object.remove("cursor");
-        for card in object.get_mut("first_cards").and_then(|cards| cards.as_array_mut()).into_iter().flatten() {
-            card.as_object_mut().map(|card| card.remove("cursor"));
+        if !draws_status(object) { object.remove("status"); }
+        for card in object.get_mut("first_cards").and_then(|cards| cards.as_array_mut()).into_iter().flatten().filter_map(|card| card.as_object_mut()) {
+            card.remove("cursor");
+            card.remove("status");
         }
     }
     let bytes = serde_json::to_vec(&json).expect("canonical JSON");

@@ -4,7 +4,7 @@
   "view": "sidebar",
   "key": "sidebar",
   "client": "mac",
-  "version": "v2f0a5162e15acf94",
+  "version": "v8a7cdf79152c66d6",
   "cursor": "cursor-1",
   "status": {
     "version": "vcce27471134a8c96",
@@ -281,7 +281,7 @@
       "view": "card",
       "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "vaeaa277b267f0711",
+      "version": "veb312ca9f1e630c3",
       "cursor": "cursor-1",
       "title": "Choose the welcome copy",
       "status": {
@@ -516,7 +516,7 @@
       "view": "card",
       "key": "card:8fa4034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "v152c8963a26d7db3",
+      "version": "v259bd64d31e6d981",
       "cursor": "cursor-1",
       "title": "Ship the compact schedule editor with this beta?",
       "status": {
@@ -721,7 +721,7 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "mac",
-      "version": "v30144552a14de25b",
+      "version": "v829b5a9d1d154ce1",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
@@ -810,7 +810,7 @@
               "why": "Two checks passed; one is still running, and the branch is up to date with main.",
               "meta": "example/repo · feature/compact-schedule-editor → main · 2 of 3 passed, 1 running",
               "reply": {
-                "id": "changes:github.com/example/repo#12@6~abcdef12",
+                "id": "changes:github.com/example/repo#12@1~abcdef12",
                 "label": "Request changes",
                 "style": "secondary",
                 "role": "neutral",

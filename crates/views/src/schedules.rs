@@ -412,7 +412,7 @@ pub(super) fn editor(key: &str, context: &RenderContext<'_>) -> Result<View, Bui
     let submit = common::action(
         Verb::SchedSave,
         &subject,
-        schedule.map_or(context.domain.revision, |s| s.revision as u64),
+        schedule.map_or(common::ANY_MOMENT, |s| s.revision as u64),
         t!(context.lang, "Save Schedule", "Guardar programación"),
         Style::Primary,
     )
