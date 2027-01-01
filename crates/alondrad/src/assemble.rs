@@ -406,6 +406,7 @@ pub(crate) async fn assemble_with(
     ));
     tasks.spawn(provider_access::run(domain.clone()));
     tasks.spawn(accounts::run(domain.clone(), config.home.clone()));
+    tasks.spawn(alondra_daemon_engine::sign_in_records::follow(domain.clone(), config.home.clone()));
     tasks.spawn(usage_probe::run(domain.clone(), config.home.clone()));
     tasks.spawn(mcp_waits::run(domain.clone()));
     tasks.spawn(alondra_command_runs::run(domain.clone()));

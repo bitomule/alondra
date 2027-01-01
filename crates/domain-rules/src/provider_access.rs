@@ -110,7 +110,9 @@ pub(crate) fn refuses_work_off_a_hold(domain: &DomainState, task: &TaskId, targe
 /// holds a task stays signed out until Claude answers on it, whatever its sign-in check says,
 /// and one seen signed in again after it was signed out counts its credential's next generation.
 pub(crate) fn record_accounts(domain: &mut DomainState, seen: &[alondra_core::accounts::AccountStatus]) {
-    let held: BTreeSet<AccountKey> = domain.claude_held().into_iter().filter(|held| held.hold == ProviderHold::SignedOut).map(|held| AccountKey::new(held.provider,held.account)).collect();
+    let held: BTreeSet<AccountKey> = domain.claude_held().into_iter()
+        .filter(|held| held.hold == ProviderHold::SignedOut && domain.interactions.get(&held.card).is_some_and(|card| domain.open(card)))
+        .map(|held| AccountKey::new(held.provider,held.account)).collect();
     let before = std::mem::take(&mut domain.accounts);
     let mut replaced = BTreeSet::new();
     let mut credentials_changed = BTreeSet::new();

@@ -251,6 +251,15 @@ impl DomainState {
         self.holds_on(false)
     }
 
+    /// The open tasks an expired sign-in holds, whichever credential of their account they stopped on.
+    pub fn sign_in_holds(&self) -> Vec<ProviderHeld> {
+        self.claude_held().into_iter().chain(self.stale_holds()).filter(|held| held.hold == ProviderHold::SignedOut).collect()
+    }
+
+    fn is_open(&self, card: &InteractionId) -> bool {
+        self.interactions.get(card).is_some_and(|card| self.open(card))
+    }
+
     fn holds_on(&self, current_credentials: bool) -> Vec<ProviderHeld> {
         let mut held = vec![];
         for (task, journal) in &self.lifecycle_journal {
@@ -288,11 +297,17 @@ impl DomainState {
     /// What a hold's card waits for.
     pub fn provider_card_waits_for(&self, card: &Interaction) -> Option<HoldWait> {
         let hold = ProviderHold::of(card)?;
-        if !self.current_hold_credentials(card) { return None; }
+        if !self.waits_with_its_account(card, hold) { return None; }
         let Scope::Task { task_id } = &card.scope else {
             return Some(HoldWait { provider: Provider::Claude, hold, account: hold.of_account(&AccountId::default_account()), pool: None });
         };
         Some(self.hold_waits_for(task_id, hold))
+    }
+
+    /// Whether a hold's card stands with the others of its account. Every expired sign-in does,
+    /// whichever credential it stopped on: signing in once ends them all.
+    fn waits_with_its_account(&self, card: &Interaction, hold: ProviderHold) -> bool {
+        hold == ProviderHold::SignedOut || self.current_hold_credentials(card)
     }
 
     fn hold_waits_for(&self, task: &TaskId, hold: ProviderHold) -> HoldWait {
@@ -305,7 +320,9 @@ impl DomainState {
             .iter()
             .filter(|(task, _)| self.tasks.get(*task).is_some_and(|t| !t.over()))
             .filter_map(|(task, journal)| match last_hold(journal, &self.interactions) {
-                Some((card, false, false)) if self.interactions.get(card).is_none_or(|card| self.current_hold_credentials(card)) => self.claude_hold(card).map(|hold| self.hold_waits_for(task, hold)),
+                Some((card, false, false)) => self.interactions.get(card)
+                    .and_then(|card| ProviderHold::of(card).filter(|hold| self.waits_with_its_account(card, *hold)))
+                    .map(|hold| self.hold_waits_for(task, hold)),
                 _ => None,
             })
             .collect()
@@ -382,7 +399,7 @@ impl DomainState {
         let key = self.task_account_key(task);
         let account = key.account.clone();
         let announce = hold == ProviderHold::SignedOut
-            && !self.claude_held().iter().any(|held| (held.provider, held.hold, &held.account) == (key.provider, hold, &account));
+            && !self.sign_in_holds().iter().any(|held| self.is_open(&held.card) && (held.provider, &held.account) == (key.provider, &account));
         if hold == ProviderHold::SignedOut {
             self.account_signed_out(&key);
         }
@@ -407,7 +424,8 @@ impl DomainState {
     /// answer frees of the limit only the tasks of the pool it came from, and those of none.
     pub fn claude_answered(&mut self, source: &TaskId, account: &AccountKey, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
         let answered = self.task_pool(source).map(|pool| pool.kind.clone());
-        for held in self.claude_held() {
+        let left_behind = self.stale_holds().into_iter().filter(|held| held.hold == ProviderHold::SignedOut);
+        for held in self.claude_held().into_iter().chain(left_behind) {
             if held.task != *source && held.pool.is_some() && held.pool != answered { continue; }
             if account.provider == Provider::Codex && held.task != *source { continue; }
             if held.provider == account.provider && (held.hold == ProviderHold::Outage || held.account == account.account) {
@@ -484,34 +502,56 @@ impl DomainState {
     }
 
 
-    /// The tasks an expired sign-in held on an earlier credential of their account, once the
-    /// account they run on is signed in on a later one: each card is withdrawn and its task goes
-    /// on, or, when a move already left it what to start with, starts with that. A hold its
-    /// lifecycle cannot end now stays for the user's answer or a move.
+    /// The tasks an expired sign-in held on an earlier credential of their account, or on a card
+    /// nobody can answer any more, once the account they run on is signed in: each card is
+    /// withdrawn and its task goes on, or, when a move already left it what to start with, starts
+    /// with that. A hold its lifecycle cannot end now stays for the user's answer or a move.
     pub fn release_stale_sign_ins(&mut self, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
-        for held in self.stale_holds() {
+        for held in self.sign_in_holds() {
             let key = AccountKey::new(held.provider, held.account.clone());
             let Some(status) = self.accounts.iter().find(|status| status.provider == key.provider && status.id == key.account) else { continue };
             let later = self.interactions.get(&held.card).and_then(|card| card.card.cause.as_ref()).is_some_and(|cause| *cause != credential_cause(&key, status.sign_ins + 1));
-            if held.hold != ProviderHold::SignedOut || status.state != AccountState::SignedIn || !later {
-                continue;
+            if status.state == AccountState::SignedIn && (later || !self.is_open(&held.card)) {
+                self.release_sign_in(&held, lifecycles)?;
             }
-            let mut probe = self.lifecycle_of(&held.task)?;
-            let waiting = !probe.pending_inputs().is_empty();
-            let record = if waiting { LifecycleRecord::PauseEnded { card: held.card.clone() } }
-                else { LifecycleRecord::Resumed { card: held.card.clone(), input: self.next_input(&held.task), text: None } };
-            if self.judge(&held.task, &mut probe, &record).is_err() {
-                continue;
-            }
-            self.withdraw_hold(&held.card);
-            if waiting { self.decide(lifecycles, &held.task, record)?; } else { self.resume_held(&held, None, lifecycles)?; }
         }
         Ok(())
     }
 
+    /// The program of `account`'s provider recorded that the account's session worked after the
+    /// sign-ins of `cards` expired: their tasks go on, each card withdrawn, and unless another
+    /// task still waits for its sign-in the account is signed in, with its credential's next
+    /// generation. A hold on its usage limit waits on for that credential.
+    pub fn session_worked(&mut self, account: &AccountKey, cards: &[InteractionId], lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
+        let of_account = |held: &ProviderHeld| held.provider == account.provider && held.account == account.account;
+        for held in self.sign_in_holds().into_iter().filter(|held| of_account(held) && cards.contains(&held.card)) {
+            self.release_sign_in(&held, lifecycles)?;
+        }
+        if self.sign_in_holds().iter().any(of_account) { return Ok(()); }
+        let Some(status) = self.accounts.iter_mut().find(|status| status.provider == account.provider && status.id == account.account && status.state == AccountState::SignedOut) else { return Ok(()) };
+        status.state = AccountState::SignedIn;
+        status.sign_ins += 1;
+        let generation = status.sign_ins;
+        self.model_catalogs.retain(|catalog| catalog.account != *account);
+        self.retie_holds(account, generation);
+        Ok(())
+    }
+
+    fn release_sign_in(&mut self, held: &ProviderHeld, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
+        let mut probe = self.lifecycle_of(&held.task)?;
+        let waiting = !probe.pending_inputs().is_empty();
+        let record = if waiting { LifecycleRecord::PauseEnded { card: held.card.clone() } }
+            else { LifecycleRecord::Resumed { card: held.card.clone(), input: self.next_input(&held.task), text: None } };
+        if self.judge(&held.task, &mut probe, &record).is_err() {
+            return Ok(());
+        }
+        self.withdraw_hold(&held.card);
+        if waiting { self.decide(lifecycles, &held.task, record) } else { self.resume_held(held, None, lifecycles) }
+    }
+
     pub fn withdraw_hold(&mut self, card: &InteractionId) {
         let revision = self.revision + 1;
-        if let Some(card) = self.interactions.get_mut(card) {
+        if let Some(card) = self.interactions.get_mut(card).filter(|card| !Self::answered_question(card)) {
             card.withdrawn = true;
             card.revision = revision;
         }

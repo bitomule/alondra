@@ -2544,6 +2544,114 @@ fn i_signed_in_on_the_card_of_an_earlier_sign_in_lets_its_task_go_on() {
     }
 }
 
+/// Three tasks of `provider`'s default account held by its expired sign-in, the first of them on an
+/// earlier credential than the other two, and the pushes their stops sent.
+fn three_held_on_two_sign_ins(provider: alondra_core::accounts::Provider) -> (DomainState, usize) {
+    let (mut state, _) = held_signed_out(provider, "right@example.invalid");
+    state.accounts.iter_mut().find(|account| account.provider == provider).unwrap().sign_ins = 2;
+    must(&mut state, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
+    let mut pushes = 1;
+    for (task, node) in [("u", "b"), ("v", "c")] {
+        sdk_turn_on_provider(&mut state, provider, task, node, "turn-1", None);
+        pushes += notices(&fail_turn(&mut state, task, "turn-1", "authentication_failed", Some(401)));
+    }
+    (state, pushes)
+}
+
+// 2026-12-31: six tasks of one account stopped on different credentials of it, and each showed a
+// card of its own, in English, that no other card stood for.
+// spec: usage-hold/signed-out-account-keeps-its-work/every-task-of-a-signed-out-account-waits-behind-one-card-whichever-sign-in-each-card-names
+#[test]
+fn tasks_that_stopped_on_different_sign_ins_of_an_account_wait_behind_one_card() {
+    use alondra_core::accounts::Provider;
+    for provider in [Provider::Claude, Provider::Codex] {
+        let (state, pushes) = three_held_on_two_sign_ins(provider);
+        assert_eq!((state.claude_held().len(), state.stale_holds().len()), (2, 1), "one names an earlier credential");
+        assert_eq!(sign_in_cards(&state).len(), 3);
+        let listed = listed_holds(&state);
+        assert_eq!(listed.len(), 1, "one card asks for the account's sign-in: {listed:?}");
+        assert_eq!(state.claude_waiting(&state.interactions[&InteractionId::from(listed[0].as_str())]), 3, "and counts every task behind it");
+        assert_eq!(pushes, 1);
+    }
+}
+
+#[test]
+fn the_model_answering_lets_a_task_of_an_earlier_sign_in_go_on_too() {
+    let (mut state, _) = three_held_on_two_sign_ins(alondra_core::accounts::Provider::Claude);
+    let newest = state.claude_held().into_iter().find(|held| held.task == TaskId::from("v")).unwrap().card;
+    must(&mut state, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: newest, option_id: SIGNED_IN.into(), inputs: BTreeMap::new() });
+    turn_on_resumed(&mut state, "v", "turn-2");
+    must(&mut state, Actor::System, Command::RecordRuntimeFacts { task_id: "v".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
+    assert!(state.sign_in_holds().is_empty() && sign_in_cards(&state).is_empty(), "{:?}", state.sign_in_holds());
+}
+
+#[test]
+fn a_session_that_worked_ends_the_waits_its_cards_name_and_signs_the_account_in() {
+    use alondra_core::accounts::{AccountKey, AccountState, Provider};
+    for provider in [Provider::Claude, Provider::Codex] {
+        let (mut state, _) = three_held_on_two_sign_ins(provider);
+        let key = AccountKey::native(provider);
+        let status = |state: &DomainState| state.accounts.iter().find(|account| account.provider == provider).map(|account| (account.state, account.sign_ins)).unwrap();
+        let cards: Vec<_> = ["t", "u", "v"].map(|task| state.sign_in_holds().into_iter().find(|held| held.task == TaskId::from(task)).unwrap().card).into();
+        assert_eq!(exec(&mut state, user(), Command::RecordSessionWorked { account: key.clone(), cards: cards.clone() }).unwrap_err().code, "forbidden");
+        must(&mut state, Actor::System, Command::RecordSessionWorked { account: key.clone(), cards: cards[..2].to_vec() });
+        assert!(released_from(&state, "t", &cards[0]) && released_from(&state, "u", &cards[1]));
+        assert!(!state.interactions[&cards[2]].withdrawn, "a card the session does not answer for waits on");
+        assert_eq!(status(&state), (AccountState::SignedOut, 2), "and its account stays signed out");
+        must(&mut state, Actor::System, Command::RecordSessionWorked { account: key.clone(), cards: cards[2..].to_vec() });
+        assert!(released_from(&state, "v", &cards[2]) && sign_in_cards(&state).is_empty());
+        assert_eq!(status(&state), (AccountState::SignedIn, 3));
+        assert_aggregate_rules(&state);
+    }
+}
+
+// spec: usage-hold/signed-out-account-keeps-its-work/a-task-that-waits-on-a-sign-in-card-nobody-can-answer-goes-on
+#[test]
+fn a_task_left_waiting_on_a_sign_in_card_nobody_can_answer_goes_on_when_the_accounts_are_checked() {
+    use alondra_core::accounts::Provider;
+    for answered in [false, true] {
+        let (mut state, hold) = held_signed_out(Provider::Claude, "right@example.invalid");
+        let card = state.interactions.get_mut(&hold).unwrap();
+        if answered {
+            let InteractionPayload::Question { answer, .. } = &mut card.payload else { panic!("a hold's card is a question") };
+            *answer = Some(Answer { attachments: vec![], option_id: SIGNED_IN.into(), inputs: BTreeMap::new(), responder: "user".into(), at_revision: 1, decision: None });
+        } else {
+            card.withdrawn = true;
+        }
+        let stuck = alondra_domain_model::invariants::violations(&state);
+        assert!(stuck.iter().any(|why| why.contains(&hold.0)), "a task that waits on a closed card breaks the domain: {stuck:?}");
+        signed_in_as(&mut state, Provider::Claude, "right@example.invalid");
+        assert!(released_from(&state, "t", &hold));
+        assert_eq!(DomainState::answered_question(&state.interactions[&hold]), answered, "an answer stays as it was given");
+        assert_eq!(alondra_domain_model::invariants::violations(&state), Vec::<String>::new());
+    }
+}
+
+// spec: usage-hold/signed-out-account-keeps-its-work/waiting-for-you-lists-a-question-only-while-its-answer-would-be-accepted
+#[test]
+fn waiting_for_you_lists_a_question_only_while_its_answer_would_be_accepted() {
+    let mut state = world();
+    let asked = |state: &mut DomainState, task: &str, node_id: &str, id: &str| must(state, node(node_id), Command::AskQuestion {
+        attachments: vec![], interaction_id: id.into(), scope: Scope::Task { task_id: task.into() }, recipient: Recipient::User, body: "Which one?".into(), blocking: false,
+        options: vec![QuestionOption { id: "one".into(), label: "The first".into(), description: None }, QuestionOption { id: "two".into(), label: "The second".into(), description: None }],
+        card: CardSpec::derived(CardKind::Decide, "Choose which one the work uses") });
+    task(&mut state, "t", Some("a"));
+    task(&mut state, "u", Some("b"));
+    for id in ["open", "withdrawn", "answered"] { asked(&mut state, "t", "a", id); }
+    asked(&mut state, "u", "b", "ended");
+    let answer = |id: &str| Command::AnswerQuestion { attachments: vec![], interaction_id: id.into(), option_id: "one".into(), inputs: BTreeMap::new() };
+    must(&mut state, node("a"), Command::Withdraw { interaction_id: "withdrawn".into() });
+    must(&mut state, user(), answer("answered"));
+    must(&mut state.clone(), user(), answer("open"));
+    state.tasks.get_mut(&TaskId::from("u")).unwrap().state = TaskState::Done;
+    let listed: Vec<String> = alondra_domain_model::inbox_items(&state).into_iter().filter(|item| item.pending)
+        .map(|item| { let InboxSubject::Interaction { interaction_id, .. } = item.subject; interaction_id.0 }).collect();
+    assert_eq!(listed, ["open"]);
+    for (id, code) in [("withdrawn", "withdrawn"), ("answered", "question_already_answered"), ("ended", "task_not_active")] {
+        assert_eq!(exec(&mut state.clone(), user(), answer(id)).unwrap_err().code, code);
+    }
+}
+
 #[test]
 fn same_identity_reauthentication_keeps_its_usage_wait_attached_to_the_existing_session() {
     use alondra_core::accounts::{AccountKey, AccountState, Provider};

@@ -24,6 +24,7 @@ pub mod config;
 pub use alondra_foundation::daemon_log;
 pub use alondra_foundation::log as run_log;
 pub mod event;
+pub mod file_changes;
 pub mod issues;
 pub mod machine_incident;
 pub mod markdown;
