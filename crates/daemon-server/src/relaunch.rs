@@ -366,6 +366,7 @@ mod tests {
     /// A child another thread forks holds a copy of every descriptor this process had open, the
     /// write descriptor of a binary just written included, until its `exec`. macOS still runs the
     /// binary meanwhile: its preflight needs no wait for that child.
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_binary_a_paused_fork_holds_open_for_writing_runs_its_preflight() {
         use std::io::{Read, Write};

@@ -481,6 +481,7 @@ fn a_dropped_host_is_reaped_and_its_group_ends_after_sigterm_or_sigkill() {
         stopper.kill().unwrap();
     }
 }
+#[cfg(target_os = "macos")]
 #[test]
 fn a_live_host_dropped_then_adopted_is_reaped_when_its_new_owner_stops_it() {
     let directory = support::directory();

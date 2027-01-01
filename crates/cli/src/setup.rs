@@ -944,6 +944,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the launchd plist with plutil")]
     fn legacy_default_profile_resolution_uses_actual_child_environment() {
         let scratch_directory = crate::test_support::Directory::new();
         use std::os::unix::fs::PermissionsExt;
@@ -1000,6 +1001,7 @@ printf '{"loggedIn":%s}' "$state"
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the launchd plist with plutil")]
     fn custom_profile_retry_keeps_auth_plugins_and_watcher_together() {
         let scratch_directory = crate::test_support::Directory::new();
         use std::os::unix::fs::PermissionsExt;
@@ -1039,6 +1041,7 @@ esac
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the launchd plist with plutil")]
     fn setup_from_a_node_on_an_added_account_keeps_its_folder_out_of_the_service() {
         let scratch = crate::test_support::Directory::new();
         let mut paths = paths();

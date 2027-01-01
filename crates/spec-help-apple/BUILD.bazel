@@ -31,6 +31,7 @@ rust_for_apple(
     name = "spec_help_object",
     functions = FUNCTIONS,
     library = ":spec_help_archive",
+    target_compatible_with = select({"@platforms//os:linux": ["@platforms//:incompatible"], "//conditions:default": []}),
 )
 
 cc_import(

@@ -239,6 +239,7 @@ fn stderr(output: &Output) -> String {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "restarts a launchd service")]
 fn a_service_behind_the_installed_binary_restarts_into_it_with_sigusr1_and_never_with_kickstart() {
     let mac = Mac::new();
     mac.installed_service("0.3.19", &["--after-usr1", "0.3.20"]);
@@ -256,6 +257,7 @@ fn a_service_behind_the_installed_binary_restarts_into_it_with_sigusr1_and_never
 }
 
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "restarts a launchd service")]
 fn update_restarts_a_daemon_that_did_not_relaunch_with_sigusr1_and_never_with_kickstart() {
     let mac = Mac::new();
     let installed = mac.root.join("opt/alondra/bin");
@@ -291,6 +293,7 @@ fn a_binary_that_fails_its_startup_check_is_not_run_and_the_reason_is_said() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "restarts a launchd service")]
 fn fix_fails_when_the_restarted_service_answers_with_another_version() {
     let mac = Mac::new();
     mac.daemon_wait.set(GIVEN_UP);
@@ -303,6 +306,7 @@ fn fix_fails_when_the_restarted_service_answers_with_another_version() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "restarts a launchd service")]
 fn fix_fails_when_the_restarted_service_is_not_run_by_launchd() {
     let mac = Mac::new();
     mac.daemon_wait.set(GIVEN_UP);
@@ -337,6 +341,7 @@ fn the_login_item_is_read_without_running_sfltool() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "restarts a launchd service")]
 fn a_daemon_that_holds_the_home_without_answering_and_has_no_job_is_reclaimed_after_a_yes() {
     let mac = Mac::new();
     with_a_service_file(&mac);
@@ -361,6 +366,7 @@ fn a_daemon_that_holds_the_home_without_answering_and_has_no_job_is_reclaimed_af
 }
 
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "restarts a launchd service")]
 fn a_holder_that_ignores_sigusr1_is_ended_so_the_service_takes_the_home() {
     let mac = Mac::new();
     with_a_service_file(&mac);

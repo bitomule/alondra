@@ -34,7 +34,7 @@ mod probata_changes;
 mod probata_merge;
 mod probata_reading;
 pub mod rehearsal;
-#[cfg(target_os = "macos")]
+#[cfg_attr(target_os = "linux", path = "schedule_clock_linux.rs")]
 pub mod schedule_clock;
 pub mod secret_files;
 mod shared_files;
@@ -89,6 +89,8 @@ pub fn wire_with(registry: &Registry, claude_home: fn() -> PathBuf, rehearsal: b
     registry.provide::<dyn SignInReturns>(Arc::new(Listeners));
     #[cfg(target_os = "macos")]
     registry.provide::<dyn alondra_engine_ports::schedule_clock::ScheduleClock>(Arc::new(schedule_clock::MacClock));
+    #[cfg(target_os = "linux")]
+    registry.provide::<dyn alondra_engine_ports::schedule_clock::ScheduleClock>(Arc::new(schedule_clock::LinuxClock));
 }
 
 pub struct Listeners;
@@ -464,7 +466,7 @@ mod tests {
         assert_eq!(worktrees.worktree_of("0123abcd-session"), Some(made.clone()));
         assert_eq!(worktrees.origin("0123abcd-session"), Some(WorktreeOrigin::Made(made)));
         assert_eq!(worktrees.worktree_of("ffffffff-other"), None, "a session without a job has none");
-        assert!(registry.missing().iter().all(|port| !matches!(*port, "Accounts" | "Disk" | "MachineProbe" | "Plugins" | "Processes" | "SignInReturns" | "Worktrees") && (*port != "ScheduleClock" || cfg!(not(target_os = "macos")))), "{:?}", registry.missing());
+        assert!(registry.missing().iter().all(|port| !matches!(*port, "Accounts" | "Disk" | "MachineProbe" | "Plugins" | "Processes" | "ScheduleClock" | "SignInReturns" | "Worktrees")), "{:?}", registry.missing());
     }
 }
 

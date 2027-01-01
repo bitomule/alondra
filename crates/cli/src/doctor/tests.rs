@@ -395,6 +395,7 @@ fn a_daemon_that_answers_is_running_whatever_launchd_prints() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "reads the launchd plist with plutil")]
 fn a_binary_launch_agent_is_read_as_data() {
     let dir = crate::test_support::Directory::new();
     std::fs::create_dir_all(&dir).unwrap();
@@ -1239,6 +1240,7 @@ fn alondra_opens_the_wizard_only_on_a_mac_never_set_up_with_someone_to_ask() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "reads the launchd plist with plutil")]
 fn set_up_means_a_config_or_a_launch_agent_for_alondrad() {
     let root = crate::test_support::Directory::new();
     let (home, agents) = (root.join(".alondra"), root.join("LaunchAgents"));
