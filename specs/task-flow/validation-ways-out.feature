@@ -13,7 +13,11 @@ Feature: A round of validation always has a way out
   all of the round hands the work to an implementer instead of being refused. A round holds a
   delivery only while a validator works on it or a change of role to one is pending: a round its
   own agent left unfinished in a task without stages, or one no validator will ever take, holds
-  nothing, and the delivered commit is judged by what the spec engine lists on it. A delivery
+  nothing, and the delivered commit is judged by what the spec engine lists on it. A validator that
+  delivered has no round left, so when the commit of its pull request turns out to owe validations,
+  also after the user accepted it and Alondra brought it up to date, the task hands over to a new
+  implementer instead of staying with a validator that can record nothing. Only tests left on a commit
+  whose merge is accepted are not handed over, because Alondra runs them itself. A delivery
   always carries an interaction id its agent has not used: the id of a card Alondra already
   stored, withdrawn or not, is refused at once and says so, because a stored card is answered as
   already recorded without reading the commit again, so an unread commit would stay unread on
@@ -89,6 +93,30 @@ Feature: A round of validation always has a way out
     And no validator has started yet
     When the implementer presents its final result
     Then the result is refused with "validation_open"
+
+  @id:accepted-commit-that-owes-goes-to-an-implementer
+  Scenario: An accepted commit Alondra brought up to date that owes validations goes to an implementer
+    Given a task in stages whose validator delivered pull request #7, and the user accepted its merge
+    And Alondra brought pull request #7 up to date with "main" at commit "c2"
+    When Alondra reads that the spec engine lists "billing.partial/part" as not validated on "c2"
+    Then the task hands over to a new implementer, who can call "ready_for_validation" on "c2"
+    And the delivery no longer stands
+
+  @id:accepted-commit-that-owes-nothing-wakes-nobody
+  Scenario: An accepted commit Alondra brought up to date that owes nothing wakes nobody
+    Given a task in stages whose validator delivered pull request #7, and the user accepted its merge
+    And Alondra brought pull request #7 up to date with "main" at commit "c2"
+    When Alondra reads that the spec engine lists nothing on "c2"
+    Then the merge the user accepted still stands
+    And the task hands over to no agent and its node is told nothing
+
+  @id:accepted-commit-that-owes-only-tests-stays
+  Scenario: An accepted commit that owes only tests Alondra runs itself stays where it is
+    Given a task in stages whose validator delivered pull request #7, and the user accepted its merge
+    And Alondra brought pull request #7 up to date with "main" at commit "c2"
+    When Alondra reads that the spec engine lists only the test "billing/refund-in-part [unit]" as not validated on "c2"
+    Then the merge the user accepted still stands
+    And the task hands over to no agent
 
   @id:used-delivery-id
   Scenario: A delivery sent with the id of a card already stored is refused at once

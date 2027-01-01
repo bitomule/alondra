@@ -364,3 +364,85 @@ fn a_round_a_validator_is_coming_for_still_holds_the_implementers_delivery() {
 
     assert_eq!(refused.code, "validation_open");
 }
+
+const UPDATED_HEAD: &str = "9999999999999999999999999999999999999999";
+
+/// What Alondra read of the head its own update left pull request 7 at.
+fn updated_head_owing(owed: Vec<ValidationItem>) -> Command {
+    Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+        commit: UPDATED_HEAD.into(), worktree: false, specs: true, owed, problems: vec![], since: Some(HEAD.into()), changed: vec![],
+        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None } }
+}
+
+/// The user accepted what the validator delivered, and Alondra brought its pull request up to date.
+fn accepted_then_updated() -> DomainState {
+    let mut s = delivered_staged();
+    must(&mut s, user(), Command::AuthorizeMerge { authorization_id: "go".into(), presentation_id: "validated".into(), pr_id: PR.into(),
+        expected_head: PR_HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false });
+    must(&mut s, Actor::System, Command::RecordBranchRefresh { pr_id: PR.into(), from_head: PR_HEAD.into(), to_head: UPDATED_HEAD.into() });
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: PR.into(), head: UPDATED_HEAD.into(), base: "main".into(), state: PrState::Open, merged_head: None });
+    must(&mut s, Actor::System, Command::SettleBranchRefresh { pr_id: PR.into() });
+    s
+}
+
+fn acceptance_stands(s: &DomainState) -> bool {
+    s.merge_authorizations[&AuthorizationId::from("go")].valid
+}
+
+// spec: validation-rounds/validation-ways-out/accepted-commit-that-owes-goes-to-an-implementer
+#[test]
+fn an_accepted_commit_alondra_updated_that_owes_validations_goes_to_an_implementer() {
+    let mut s = accepted_then_updated();
+    let owed = staged_item("billing.partial/part", ValidationKind::Adequate);
+
+    must(&mut s, Actor::System, updated_head_owing(vec![owed]));
+
+    let task = the(&s, "t");
+    let handover = task.stages.handover.clone().expect("someone who can finish it takes the work");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::WorkReturned));
+    assert!(task.final_presentation.is_none() && s.interactions[&InteractionId::from("validated")].withdrawn, "the delivery is not left standing on work that is owed");
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().pending_inputs().is_empty(), "the change of role has an input to start with");
+    assert_aggregate_rules(&s);
+    next_stage(&mut s, "d", 4);
+    must(&mut s, node("d"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: UPDATED_HEAD.into(),
+        items: vec![staged_item("billing.partial/part", ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
+    assert_eq!(the(&s, "t").stages.handover.map(|handover| handover.to), Some(ExecutionRole::Validator));
+}
+
+// spec: validation-rounds/validation-ways-out/accepted-commit-that-owes-nothing-wakes-nobody
+#[test]
+fn an_accepted_commit_alondra_updated_that_owes_nothing_wakes_nobody() {
+    let mut s = accepted_then_updated();
+    let told = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len();
+
+    must(&mut s, Actor::System, updated_head_owing(vec![]));
+
+    assert!(the(&s, "t").stages.handover.is_none() && acceptance_stands(&s));
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), told);
+}
+
+// spec: validation-rounds/validation-ways-out/accepted-commit-that-owes-only-tests-stays
+#[test]
+fn an_accepted_commit_alondra_updated_that_owes_only_tests_stays_for_alondra_to_run_them() {
+    let mut s = accepted_then_updated();
+
+    must(&mut s, Actor::System, updated_head_owing(vec![staged_item("billing/refund-in-part [unit]", ValidationKind::Check)]));
+
+    assert!(the(&s, "t").stages.handover.is_none() && acceptance_stands(&s));
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-waits/wait-is-a-dependency/accepted-merge-stands
+#[test]
+fn a_dependency_added_to_a_task_whose_merge_the_user_accepted_leaves_the_acceptance_standing() {
+    let mut s = accepted_then_updated();
+    task(&mut s, "fix", None);
+
+    must(&mut s, orchestrator(), Command::SetDependencies { task_id: "t".into(), dependencies: ["fix".into()].into(), stack: None, reason: Some("It fixes main".into()) });
+
+    assert_eq!(the(&s, "t").dependencies, BTreeSet::from(["fix".into()]));
+    let InteractionPayload::Delivery { acceptance: Some(acceptance), .. } = &s.interactions[&InteractionId::from("validated")].payload else { panic!("an accepted delivery") };
+    assert!(acceptance.valid && acceptance_stands(&s));
+    assert_eq!(s.merge_authorizations[&AuthorizationId::from("go")].lapse, None);
+    assert_aggregate_rules(&s);
+}
