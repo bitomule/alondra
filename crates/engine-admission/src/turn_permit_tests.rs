@@ -19,7 +19,6 @@ fn permit(domain: &DomainRuntime) -> bool {
     domain.admission().gave_slot(&"t-a".into())
 }
 
-// spec: turn-permit/turn-permit/a-carrier-that-ends-before-handing-the-input-gives-the-turn-back
 // spec: turn-permit/TurnPermit/carrier-takes-it
 // spec: turn-permit/TurnPermit/carrier-ends
 #[test]
@@ -50,4 +49,14 @@ fn a_permit_ends_once_the_node_reads_the_input_or_the_turn_is_no_longer_asked_fo
         look(&domain, BASE);
         assert!(!permit(&domain), "read: {read}");
     }
+}
+
+// spec: turn-permit/TurnPermit/turn-is-withdrawn
+#[test]
+fn a_turn_withdrawn_while_it_waits_never_gets_a_permit() {
+    let (_home, domain) = resting_with_a_message();
+    assert!(domain.state().unwrap().waits_for_turn(&"t-a".into()) && !permit(&domain), "its turn waits without a permit");
+    run(&domain, Actor::User { user_id: "u".into() }, Command::CancelTask { task_id: "t-a".into(), reason: None });
+    look(&domain, BASE);
+    assert!(!permit(&domain));
 }

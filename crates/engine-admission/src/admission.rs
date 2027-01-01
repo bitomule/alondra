@@ -2066,13 +2066,19 @@ pub(crate) fn queued_text(domain: &dyn Runtime, task: &TaskId, now: Millis) -> S
 
 /// Starts the queued launches whose turn came, and wakes the callers that asked the gate.
 pub async fn run(domain: Arc<dyn Runtime>, home: PathBuf) {
+    run_every(domain, home, TICK, || {}).await
+}
+
+/// `run`, looking again every `tick` when nothing wakes it; `looked` is told of each look.
+pub async fn run_every(domain: Arc<dyn Runtime>, home: PathBuf, tick: Duration, looked: impl Fn() + Send) {
     let mut changes = domain.subscribe();
     loop {
         if let Err(error) = pass(&*domain, &home).await {
             log!("the admission gate could not start a queued launch: {error:#}");
         }
+        looked();
         tokio::select! {
-            () = alondra_core::clock::sleep(TICK) => {}
+            () = alondra_core::clock::sleep(tick) => {}
             () = domain.admission().changed.notified() => {}
             changed = changes.changed() => if changed.is_err() { return },
         }

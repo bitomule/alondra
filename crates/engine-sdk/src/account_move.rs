@@ -175,7 +175,6 @@ fn undo(domain: &dyn Runtime, moving: &AccountMove, why: &str) -> Result<(), Str
     domain.store().lock_or_exit("the domain store").record_move_undone(&moving.task, moving.number, why)
         .map_err(|error| format!("recording that the move was undone: {error:#}"))?;
     log!("{} stays on account {}: {why}", moving.task, moving.plan.from);
-    domain.gate().poke();
     crate::sdk_owner::retake(domain, moving.task.clone());
     Ok(())
 }
