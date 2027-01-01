@@ -72,6 +72,36 @@ final class DesignSnapshotTests: XCTestCase {
         assertAppSnapshot(of: screen { RemoteImageSample().padding() }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
     }
 
+    // spec: node-content/apps/an-image-in-a-table-is-drawn-in-its-cell
+    func test_markdownTableImages() async throws {
+        let captures = [TableImagesSample.before: TableImagesSample.png(.systemOrange), TableImagesSample.after: TableImagesSample.png(.systemTeal)]
+        let files = StoredFiles { try XCTUnwrap(captures[$0.fetch]) }
+        for reference in captures.keys {
+            _ = try await files.fetch(try stored(reference))
+        }
+        let sample = try TableImagesSample()
+        assertAppSnapshot(of: screen { sample.padding().environment(\.storedFiles, files) }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
+    }
+
+    // spec: node-content/apps/an-image-that-could-not-be-loaded-says-why
+    func test_markdownImagesNotLoaded() async throws {
+        let gone = FailedImagesSample.gone
+        let unreadable = FailedImagesSample.unreadable
+        let files = StoredFiles(fetch: { attachment in
+            guard attachment.fetch != unreadable else { return Data("not an image".utf8) }
+            throw attachment.fetch == gone ? URLError(.fileDoesNotExist) : URLError(.timedOut)
+        }, isGone: { ($0 as? URLError)?.code == .fileDoesNotExist })
+        for reference in [gone, FailedImagesSample.unanswered, unreadable] {
+            _ = try? await files.fetch(try stored(reference))
+        }
+        let sample = try FailedImagesSample()
+        assertAppSnapshot(of: screen { sample.padding().environment(\.storedFiles, files) }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
+    }
+
+    private func stored(_ reference: String) throws -> Attachment {
+        try XCTUnwrap(StoredImage.attachment(try XCTUnwrap(URL(string: "/files?path=\(reference)"))))
+    }
+
     func test_mermaidBlocks() async {
         await MermaidSample.prepare()
         assertVariants {
@@ -284,6 +314,81 @@ private struct StoredImageSample: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(segments) { MarkdownSegmentView(segment: $0) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Tables with captures in their cells, as the pull request's screen and as a card's passages draw
+/// them: side by side, and as a card per row where the columns do not fit.
+private struct TableImagesSample: View {
+    static let before = "files/images/\(String(repeating: "b", count: 64)).png"
+    static let after = "files/images/\(String(repeating: "a", count: 64)).png"
+    private static let source = """
+    | Before | After |
+    |---|---|
+    | ![before.png](/files?path=\(before)) | ![after.png](/files?path=\(after)) |
+    | Dark ![before.png](/files?path=\(before)) | ![badge.png](https://ci.example.com/badge.png) |
+    """
+    private static let wide = """
+    | Before | After, in both sizes | Checked on the smallest iPhone |
+    |---|---|---|
+    | ![before.png](/files?path=\(before)) | ![after.png](/files?path=\(after)) ![before.png](/files?path=\(before)) | Yes |
+    """
+    private let markdown: Markdown
+
+    init() throws {
+        markdown = try JSONDecoder().decode(
+            Markdown.self, from: JSONSerialization.data(withJSONObject: ["text": Self.source, "truncated": false, "commentable": false]))
+    }
+
+    static func png(_ button: UIColor) -> Data {
+        UIGraphicsImageRenderer(size: CGSize(width: 393, height: 852)).pngData { context in
+            UIColor.darkGray.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 393, height: 852))
+            button.setFill()
+            context.fill(CGRect(x: 24, y: 740, width: 345, height: 64))
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            MarkdownView(markdown: markdown)
+            PassageText(blocks: MarkdownParser.blocks(from: Self.source), tint: Palette.dawn, purpose: .comment, written: { _ in nil }) { _ in }
+            PassageText(blocks: MarkdownParser.blocks(from: Self.wide), tint: Palette.dawn, purpose: .comment, written: { _ in nil }) { _ in }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct FailedImagesSample: View {
+    static let gone = "files/images/\(String(repeating: "d", count: 64)).png"
+    static let unanswered = "files/images/\(String(repeating: "e", count: 64)).png"
+    static let unreadable = "files/images/\(String(repeating: "f", count: 64)).png"
+    private let onGitHub: URL
+    private let stored: URL
+    private let segments = MarkdownParser.segments(from: """
+    ![after.png](/files?path=\(unanswered))
+
+    ![after.png](/files?path=\(gone))
+
+    | Before | After |
+    |---|---|
+    | ![before.png](/files?path=\(unanswered)) | ![after.png](/files?path=\(gone)) |
+    """)
+
+    init() throws {
+        onGitHub = try XCTUnwrap(URL(string: "https://github.com/user-attachments/assets/1"))
+        stored = try XCTUnwrap(URL(string: "/files?path=\(Self.unreadable)"))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(segments) { MarkdownSegmentView(segment: $0) }
+            WebImagePhase(phase: .failure(URLError(.fileDoesNotExist)), url: onGitHub, label: "after.png")
+            MarkdownImage(url: stored, alt: "after.png")
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

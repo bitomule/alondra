@@ -98,11 +98,11 @@ final class ScheduleEditorTests: XCTestCase {
     @MainActor
     func testADateAlreadyChosenIsKeptWhenTheRepeatChanges() async throws {
         let store = try await loaded("schedule-new-custom", key: "schedule:new")
-        XCTAssertEqual(store.state.value("start_at"), .integer(1_767_254_400_000))
+        XCTAssertEqual(store.state.value("start_at"), .integer(1_735_718_400_000))
 
         await store.send(.set("repeat", .string("every_months")))
 
-        XCTAssertEqual(store.state.value("start_at"), .integer(1_767_254_400_000))
+        XCTAssertEqual(store.state.value("start_at"), .integer(1_735_718_400_000))
     }
 
     @MainActor

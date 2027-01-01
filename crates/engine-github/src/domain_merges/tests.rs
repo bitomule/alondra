@@ -426,7 +426,7 @@ case "$*" in
     echo 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' >&2; exit 1;;
   *rules/branches*) printf 'HTTP/2.0 200 OK\r\n\r\n[]';;
   *isDraft*) echo false;;
-  *"pr merge"*) touch {merged};;
+  *"pr merge"*) : > {merged};;
   *statusCheckRollup*) if [ -f {merged} ]; then printf '%s' '{{"fullDatabaseId":"7","id":"PR_7","url":"https://github.com/owner/repo/pull/7","headRefName":"work","state":"MERGED","headRefOid":"{HEAD}","baseRefName":"main","statusCheckRollup":[]}}'; else printf '%s' '{view}'; fi;;
 esac
 "#, log = log.display(), merged = merged.display())).unwrap();
@@ -736,8 +736,9 @@ fn refusing_gh(home: &Home, failures: u32, error: &str, refused: &str) -> (GhCli
 case "$*" in
   *"pr merge"*)
     echo try >> '{tries}'
-    if [ "$(wc -l < '{tries}')" -le {failures} ]; then echo '{error}' >&2; exit 1; fi
-    touch '{merged}';;
+    n=0; while read -r _; do n=$((n+1)); done < '{tries}'
+    if [ "$n" -le {failures} ]; then echo '{error}' >&2; exit 1; fi
+    : > '{merged}';;
   *isDraft*) echo false;;
   *statusCheckRollup*)
     state=OPEN; [ -e '{merged}' ] && state=MERGED
