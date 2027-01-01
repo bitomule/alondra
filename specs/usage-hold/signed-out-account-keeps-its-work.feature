@@ -112,3 +112,55 @@ Feature: Work that falls on a signed-out account waits for its sign-in instead o
     Given a task waits on a sign-in card that names an earlier credential than its account has
     When the user moves the task to "Work"
     Then the card is withdrawn and the task starts on "Work"
+
+  Scenario: Every task of a signed-out account waits behind one card, whichever sign-in each card names
+    Three tasks can stop on different sign-ins of one account. The user has one thing to do, so
+    Waiting for You asks once, in the user's language, and one push announces it.
+    Given 3 tasks wait because the sign-in of "Personal" expired, and one of them stopped on an earlier sign-in than the other two
+    When Waiting for You is read in Spanish
+    Then it lists 1 sign-in card, whose need is "Inicia sesión en la cuenta de Claude Personal en el Mac"
+    And its reason starts with "La sesión de Personal caducó y esperan 3 tareas."
+    And the 3 stops sent 1 push
+
+  Scenario Outline: The sign-in the provider's program records ends only the waits that began before it
+    Claude Code and Codex write in the account's folder when its session last worked. Alondra
+    follows that file while a task waits for the account, so the user presses nothing.
+    Given 3 tasks wait since 15:03 because the sign-in of the <provider> account "Personal" expired
+    When <provider> records in the folder of "Personal" that its session worked at <time>
+    Then <cards> sign-in cards are open and <going> tasks go on
+
+    Examples:
+      | provider | time  | cards | going |
+      | Claude   | 15:08 | 0     | 3     |
+      | Claude   | 15:00 | 3     | 0     |
+      | Codex    | 15:08 | 0     | 3     |
+      | Codex    | 15:00 | 3     | 0     |
+
+  Scenario Outline: Pressing "I signed in" on a card that already ended is a success
+    Given a sign-in card that ended because <ended>
+    When the user presses "I signed in" on a screen that still shows it
+    Then the answer is "applied" with the stamp "Ya estaba hecho" in Spanish and "Already done" in English
+    And no task changes
+
+    Examples:
+      | ended                             |
+      | Alondra saw the account signed in |
+      | the user had already pressed it   |
+
+  Scenario Outline: A task that waits on a sign-in card nobody can answer goes on
+    An older version could leave a task waiting on such a card. Alondra ends the wait when it
+    next checks the accounts, which it does as it starts.
+    Given a task waits on a sign-in card of "Personal" that <state>
+    When Alondra checks its accounts and "Personal" is signed in
+    Then the task goes on and no longer waits on that card
+
+    Examples:
+      | state                |
+      | was withdrawn        |
+      | was already answered |
+
+  Scenario: Waiting for You lists a question only while its answer would be accepted
+    Given an open question, a withdrawn one, an answered one and one of a task that ended
+    When Waiting for You is read
+    Then it lists only the open question
+    And answering each of the other three is refused

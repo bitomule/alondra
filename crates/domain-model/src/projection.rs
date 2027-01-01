@@ -413,8 +413,8 @@ impl DomainState {
         let active = Self::inbox_active(task);
         match &i.payload {
             InteractionPayload::Information { read_by } => read_by.is_empty() && !i.withdrawn,
-            InteractionPayload::Question { answer, .. } | InteractionPayload::ActionRequest { answer, .. } => {
-                answer.is_none() && !i.withdrawn && active && !self.grouped_away(i) && !self.mcp_grouped_away(i) && !self.out_of_sight(i)
+            InteractionPayload::Question { .. } | InteractionPayload::ActionRequest { .. } => {
+                active && self.answer_refusal(i).is_none() && !self.grouped_away(i) && !self.mcp_grouped_away(i) && !self.out_of_sight(i)
             }
             InteractionPayload::Delivery { acceptance, .. } => {
                 task.is_some_and(|t| t.final_presentation.as_ref() == Some(&i.id))
@@ -488,8 +488,7 @@ impl DomainState {
             ),
             InteractionPayload::Question { answer, .. }
             | InteractionPayload::ActionRequest { answer, .. } => {
-                let enabled =
-                    answer.is_none() && !i.withdrawn && active && i.recipient == Recipient::User;
+                let enabled = active && self.answer_refusal(i).is_none() && i.recipient == Recipient::User;
                 let reason = if i.withdrawn {
                     Some("withdrawn".into())
                 } else if i.recipient != Recipient::User {

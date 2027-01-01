@@ -3402,9 +3402,10 @@ fn variant_index(c: &Command) -> usize {
         Command::ApplySpecEdit { .. } => 202,
         Command::DiscardSpecEdit { .. } => 203,
         Command::DiscardingSpecEdit { .. } => 204,
+        Command::RecordSessionWorked { .. } => 205,
     }
 }
-const COMMAND_KINDS: usize = 205;
+const COMMAND_KINDS: usize = 206;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3595,6 +3596,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordAccountUsage { provider: alondra_core::accounts::Provider::Claude, account: alondra_core::accounts::AccountId::default_account(),
             reading: alondra_core::usage::UsageReading::default(), at: 1, day: "2026-10-21".into() }, true),
         (Command::RecordAccountPolicyRefused { provider: alondra_core::accounts::Provider::Codex, account: alondra_core::accounts::AccountId::default_account() }, false),
+        (Command::RecordSessionWorked { account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex), cards: vec![ids.interaction.into()] }, true),
         (Command::RecordHostEnded { task_id: ids.task.into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None }, false),
         (Command::RecordClaudeHold { task_id: ids.task.into(), generation: 1, failure: SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() } }, false),
         (Command::RecordNativeCut { task_id: ids.task.into(), generation: 1, turn: "turn".into(), cut: NativeCut::Unexplained, at: 0 }, false),

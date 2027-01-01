@@ -883,6 +883,19 @@ impl DomainState {
     pub fn answered_question(i: &Interaction) -> bool {
         matches!(&i.payload, InteractionPayload::Question { answer: Some(_), .. } | InteractionPayload::ActionRequest { answer: Some(_), .. })
     }
+    /// Why no answer to the question or request `i` is accepted any more; none while one is.
+    /// Waiting for You lists by it and an answer is taken by it, so nothing listed is refused.
+    pub fn answer_refusal(&self, i: &Interaction) -> Option<DomainError> {
+        if Self::answered_question(i) {
+            return refuse::<()>("question_already_answered", "interaction_id", &self.already_answered(i)).err();
+        }
+        if i.withdrawn {
+            return fail::<()>("withdrawn", "Its author withdrew this question").err();
+        }
+        let Scope::Task { task_id } = &i.scope else { return None };
+        if self.tasks.get(task_id).is_some_and(Self::winding_down) { return None; }
+        self.active(task_id).err()
+    }
     /// The refusal that gives an answered card's answer back, every member's for a group.
     pub fn already_answered(&self, i: &Interaction) -> String {
         let said = |member: &Interaction| answer_said(member).unwrap_or_default().trim_end_matches('.').to_owned();
