@@ -284,8 +284,11 @@ pub(crate) async fn handle(
     let mut previous = None;
     let mut displaced = false;
     let mut counted_wait = false;
+    let mut woken = None;
     loop {
-        let current = match current(client, kind, lang, transport, &views, capabilities, previous.as_ref()).await {
+        let look = current(client, kind, lang, transport, &views, capabilities, previous.as_ref());
+        let (current, slow) = super::screen_times::look(woken, look).await;
+        let current = match current {
             Ok(current) => current,
             Err(response) => {
                 client.view_observation.add(Metric::FeedError, 1);
@@ -304,6 +307,7 @@ pub(crate) async fn handle(
                 .is_some_and(|c| c.3 != current.status.version);
         if changed || alondra_core::clock::since(started) >= Duration::from_secs(wait) {
             client.view_observation.add(if changed { Metric::FeedChanged } else { Metric::FeedTimeout }, 1);
+            if let Some(slow) = slow { log!("{slow}"); }
             remove_waiter(client, device, generation);
             return Json(Reply {
                 protocol: VIEWS_PROTOCOL,
@@ -331,6 +335,7 @@ pub(crate) async fn handle(
                     // Another terminal shares this key. Keep this connection subscribed instead
                     // of making both terminals immediately sign replacement requests.
                     displaced = true;
+                    woken = Some(clock::instant());
                     continue;
                 }
                 client.view_observation.add(match kind {
@@ -349,6 +354,7 @@ pub(crate) async fn handle(
                 return Json(Reply { protocol: VIEWS_PROTOCOL, cursor: current.cursor, data_epoch: current.epoch, status: current.status, stale: vec![], reset: false, superseded: false, service: crate::views::this_service() }).into_response();
             },
         }
+        woken = Some(clock::instant());
     }
 }
 
@@ -623,6 +629,13 @@ mod tests {
                 observation,
             );
             Self { home, client }
+        }
+
+        /// The version of the view an iPhone that just read it holds.
+        async fn version(&self, key: &str) -> String {
+            let read = self.client.domain.read();
+            let live = super::super::live::gather(&self.client, &read, Lang::En, &[key.to_owned()], false, false).await;
+            self.client.views.render(key, &read, &live, Client::Ios, Lang::En, Transport::Loopback).unwrap().version
         }
 
         fn create_request(&self, command_id: &str, body: &str) {
@@ -1048,6 +1061,45 @@ mod tests {
     fn query_without_cursor(views: &[(String, String)]) -> String {
         let views = views.iter().map(|(key, version)| format!("{key}@{version}")).collect::<Vec<_>>().join(",");
         format!("protocol={VIEWS_PROTOCOL}&client=ios&lang=en&wait=0&views={views}")
+    }
+
+    // spec: app-serving/screens/the-log-says-when-it-took-long-to-say-what-changed
+    #[test]
+    fn an_answer_that_took_a_second_of_work_after_a_long_wait_leaves_one_line() {
+        for (worked, logged) in [
+            (999, &[][..]),
+            (1_000, &["slow screen: what=changes total_ms=1000 journal_ms=0 turn_ms=1000 database_ms=0 read_ms=0 draw_ms=0"][..]),
+        ] {
+            let lines = clock::VirtualRuntime::new(1_000).unwrap().block_on(async {
+                let fixture = FeedFixture::new();
+                let log = alondra_foundation::log::record_run();
+                let open = vec![("home".to_owned(), "v0123456789abcdef".to_owned())];
+                let first = response_json(handle(&fixture.client, "device-slow", &query_without_cursor(&open), Transport::Loopback).await).await;
+                let version = fixture.version("home").await;
+                let query = query(first["cursor"].as_str().unwrap(), 50, &[("home".to_owned(), version)]);
+                let mut asking = std::pin::pin!(handle(&fixture.client, "device-slow", &query, Transport::Loopback));
+                assert!(tokio::time::timeout(Duration::from_secs(20), &mut asking).await.is_err(), "nothing changed yet");
+                let turns = fixture.client.read_work.clone();
+                let mut releases = Vec::new();
+                while turns.available() > 0 {
+                    let (release, held) = std::sync::mpsc::channel::<()>();
+                    let (started, holding) = oneshot::channel();
+                    let turns = turns.clone();
+                    tokio::spawn(async move { turns.run(move || { started.send(()).unwrap(); let _ = held.recv(); }).await });
+                    holding.await.unwrap();
+                    releases.push(release);
+                }
+                fixture.create_visible_question("slow-change");
+                assert!(std::future::poll_fn(|cx| std::task::Poll::Ready(asking.as_mut().poll(cx).is_pending())).await);
+                clock::advance(Duration::from_millis(worked)).await;
+                drop(releases);
+                assert_eq!(response_json(asking.await).await["stale"], serde_json::json!(["home"]));
+                log.lines()
+            });
+            let slow: Vec<_> = lines.iter().filter(|line| line.contains("slow screen")).collect();
+            assert_eq!(slow.len(), logged.len(), "after {worked} ms: {lines:?}");
+            assert!(slow.iter().zip(logged).all(|(line, logged)| line.ends_with(&format!(" alondrad: {logged}"))), "{lines:?}");
+        }
     }
 
     #[tokio::test]

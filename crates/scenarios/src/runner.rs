@@ -623,6 +623,7 @@ fn seams_of(github: &Arc<GithubWorld>, pushes: &RecordedPushes, mac: &CalmMac, l
         user_home,
         listener: Some(listener),
         orchestrator,
+        reachable: Mutex::default(),
     }
 }
 

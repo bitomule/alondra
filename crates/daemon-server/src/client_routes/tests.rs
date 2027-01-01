@@ -1255,6 +1255,7 @@ fn runtime_progress_slow_issue_refreshes_leave_the_view_read_lane_free() {
     std::fs::write(alondra_core::options::path_in(&directory), "[issues]\nowners = [\"fixture\"]\n").unwrap();
     let domain = Arc::new(crate::engine_tests::open(&directory).unwrap());
     let client = Client::open(domain, &directory, Default::default());
+    let turns = client.read_work.available();
     let (entered, started) = tokio::sync::oneshot::channel();
     let release = Arc::new(tokio::sync::Semaphore::new(0));
     *client.github.lock().unwrap() = Some(Arc::new(HeldIssueSearch {
@@ -1268,14 +1269,14 @@ fn runtime_progress_slow_issue_refreshes_leave_the_view_read_lane_free() {
         started.await.unwrap();
         let mut second = Box::pin(crate::views::routes::relay(&client, "phone", "/views/issue_picker?protocol=1&client=ios&lang=en&refresh=1"));
         assert!(second.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
-        assert_eq!(client.read_work.available(), 2, "two pending GitHub requests must not consume the read lane");
+        assert_eq!(client.read_work.available(), turns, "two pending GitHub requests must not consume the read lane");
         let home = crate::views::routes::relay(&client, "phone", "/views/home?protocol=1&client=ios&lang=en").await;
         assert_eq!(home.status(), StatusCode::OK, "a real home view completes while GitHub is held");
         drop(release);
         let (first, second) = tokio::join!(first, second);
         assert_eq!(first.unwrap().status(), StatusCode::OK);
         assert_eq!(second.status(), StatusCode::OK);
-        println!("github_requests_held=2 home_view=ok physical_read_slots_free=2 requests_drained=true");
+        println!("github_requests_held=2 home_view=ok physical_read_slots_free={turns} requests_drained=true");
     });
 }
 

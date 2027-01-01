@@ -341,6 +341,74 @@ async fn the_relay_gets_the_connection_while_the_nodes_are_still_being_taken_bac
     daemon.abort();
 }
 
+// spec: direct-connection/restart/the-mac-connects-to-the-relay-while-it-opens-its-data
+#[test]
+fn the_mac_joins_its_relay_and_takes_a_phone_s_connection_while_it_opens_its_data() {
+    use iroh::endpoint::{PortmapperConfig, presets};
+    let home = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&home).unwrap();
+    crate::scenario_phone::prepare(&home).unwrap();
+    let phone = crate::scenario_phone::Phone::new("phone-1", [33; 32]).unwrap();
+    phone.approve(&home).unwrap();
+    let relay = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    std::fs::write(home.join("iroh-relay.json"), format!("\"http://{}\"", relay.local_addr().unwrap())).unwrap();
+    let written = std::fs::read_to_string(home.join("service.toml")).unwrap();
+    std::fs::write(home.join("service.toml"), format!("relay_url = \"http://127.0.0.1:1/\"\nowner_sub = \"owner\"\n{written}\
+        [direct]\nenabled = false\n[iroh]\nlisten = \"127.0.0.1\"\nport = {port}\nportmapper = false\n")).unwrap();
+    let (joined, joining) = std::sync::mpsc::channel();
+    std::thread::spawn(move || joined.send(relay.accept().is_ok()));
+    let network = tokio::runtime::Runtime::new().unwrap();
+    let mut asking = None;
+    let (_writer, reachable, domain) = open_reachable(&home, |home| {
+        assert_eq!(joining.recv_timeout(PATIENCE), Ok(true), "the relay waits for the data to be open");
+        assert_eq!(alondra_foundation::thread_priority::current(), alondra_foundation::thread_priority::Priority::UserInitiated);
+        let key = crate::iroh_endpoint::mac_endpoint(home)?;
+        let (phone, own) = (crate::scenario_phone::Phone::new("phone-1", [33; 32])?, iroh::SecretKey::from_bytes(&[50; 32]));
+        let (dialing, dialed) = std::sync::mpsc::channel();
+        asking = Some(network.spawn(async move {
+            let client = iroh::Endpoint::builder(presets::Minimal).secret_key(own).relay_mode(iroh::RelayMode::Disabled)
+                .portmapper_config(PortmapperConfig::Disabled).clear_ip_transports().bind_addr((std::net::Ipv4Addr::LOCALHOST, 0))?.bind().await?;
+            let mac = iroh::EndpointAddr::new(key).with_ip_addr(([127, 0, 0, 1], port).into());
+            let connecting = client.connect(mac, b"alondra/1");
+            dialing.send(())?;
+            let connection = connecting.await?;
+            let mut answer = Vec::new();
+            let read = serde_json::json!({"method": "GET", "path": "/capabilities"});
+            for message in [phone.hello(client.id().as_bytes(), key.as_bytes())?, phone.seal("first-read", &read)?] {
+                let (mut send, mut recv) = connection.open_bi().await?;
+                send.write_all(&message).await?;
+                send.finish()?;
+                answer = recv.read_to_end(1024 * 1024).await?;
+            }
+            let answer: serde_json::Value = serde_json::from_slice(&answer)?;
+            phone.open(&serde_json::to_vec(&answer["response"])?)
+        }));
+        dialed.recv_timeout(PATIENCE).expect("the phone never dialed");
+        crate::engine::open(home)
+    }).unwrap();
+    let daemon = {
+        let _entered = network.enter();
+        domain_bootstrap::DomainDaemon::over_shared(&home, Arc::new(domain)).unwrap()
+    };
+    let service = Arc::new(service::Service::open(&home, 0, daemon.auth()).unwrap().unwrap().with_domain(daemon.domain()).with_client(daemon.client()));
+    let assemble::Reachable { apps, binding, times } = reachable;
+    apps.handle().spawn(assemble::serve_over_iroh(service, binding, times));
+    let answer = network.block_on(async { tokio::time::timeout(PATIENCE, asking.unwrap()).await }).expect("the phone gets no answer").unwrap().unwrap();
+    assert_eq!(answer["status"], 200, "{answer}");
+    network.shutdown_background();
+}
+
+// spec: app-serving/screens/the-threads-that-answer-the-apps-go-before-the-builds
+#[test]
+fn the_answers_leave_on_threads_that_go_before_the_builds() {
+    use alondra_foundation::thread_priority::{Priority, current};
+    let reachable = assemble::Reachable::threads().unwrap();
+    let (told, telling) = std::sync::mpsc::channel();
+    reachable.apps.handle().spawn(async move { told.send((std::thread::current().name().map(str::to_owned), current())) });
+    assert_eq!(telling.recv_timeout(PATIENCE).unwrap(), (Some("alondra-apps".to_owned()), Priority::UserInitiated));
+}
+
 fn seed_a_card(domain: &crate::domain_runtime::DomainRuntime) {
     use alondra_domain_model::{Actor, CardKind, CardSpec, Command, CommandEnvelope, LaunchPlan, QuestionOption, Recipient, Scope};
     let node = Actor::Agent { agent_id: "node".into() };

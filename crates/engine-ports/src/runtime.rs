@@ -41,7 +41,11 @@ pub trait Runtime: Any + Send + Sync + AsRuntime {
     /// A read of the committed journal that never waits for the writer: what is read through it is
     /// one commit's state. It is the screens' own: Alondra's work reads with [`own_read`](Self::own_read).
     fn live_read(&self) -> ReadTransaction<'_>;
-    /// The same for Alondra's own work, which never holds the read of the screens.
+    /// The reader whose cursors and marks of two moments can be compared: those of two reads of
+    /// [`live_read`](Self::live_read) cannot, since each may come from another reader. Held only to
+    /// ask for them, never while anything else is read.
+    fn mark_read(&self) -> ReadTransaction<'_>;
+    /// The same as `live_read` for Alondra's own work, which never holds the read of the screens.
     fn own_read(&self) -> ReadTransaction<'_>;
     /// The journal the runtime commits through, its launch queue among what it keeps.
     fn store(&self) -> &RuntimeMutex<Box<dyn Journal>>;

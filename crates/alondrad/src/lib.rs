@@ -195,8 +195,8 @@ async fn run(diagnostic: Option<String>, seams: fn() -> assemble::Seams) -> Resu
     }
     ensure_domain_protocol(&config.home)?;
     sdk_owner::backend::load(&config.home, config.sandbox, &options::user_home())?;
-    let (_writer, domain) = open_as_writer(&config.home, |home| wiring::open(home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)))?;
-    run_domain(&config, domain, seams()).await
+    let (_writer, reachable, domain) = open_reachable(&config.home, |home| wiring::open(home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)))?;
+    run_domain(&config, domain, assemble::Seams { reachable: std::sync::Mutex::new(Some(reachable)), ..seams() }).await
 }
 
 /// The diagnostic push runs beside the live daemon: it reads the service's devices and sends,
@@ -224,6 +224,19 @@ fn open_as_writer<R>(home: &Path, open: impl FnOnce(&Path) -> Result<R>) -> Resu
     Ok((writer, open(home)?))
 }
 
+
+/// `open_as_writer` while the devices already reach the Mac: opening the data takes seconds, and
+/// joining the relay takes as long, so they go at once, and the opening goes before the builds
+/// of the nodes. Only the daemon that holds the home does it.
+fn open_reachable<R>(home: &Path, open: impl FnOnce(&Path) -> Result<R>) -> Result<(alondra_core::home_lock::HomeLock, assemble::Reachable, R)> {
+    let (writer, (reachable, opened)) = open_as_writer(home, |home| {
+        let reachable = assemble::Reachable::start(home)?;
+        let opened = alondra_foundation::thread_priority::for_a_person(|| open(home))?;
+        reachable.data_opened();
+        Ok((reachable, opened))
+    })?;
+    Ok((writer, reachable, opened))
+}
 
 /// Resolves once the launchd job's binary was replaced by one that passed preflight.
 async fn replaced(watcher: Option<relaunch::Watcher>) {

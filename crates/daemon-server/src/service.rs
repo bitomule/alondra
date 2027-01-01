@@ -265,6 +265,28 @@ struct Config {
     iroh: crate::iroh_endpoint::IrohConfig,
 }
 
+/// What the iroh endpoint of the service at `home` needs to be reachable before the service itself
+/// is open. None without a service, or when its endpoint is off.
+pub(crate) fn iroh_identity(home: &Path) -> Result<Option<crate::iroh_endpoint::Identity>> {
+    let file = home.join("service.toml");
+    if !file.exists() {
+        return Ok(None);
+    }
+    alondra_core::service_config::migrate_previous_relay(home)?;
+    let config: Config = toml::from_str(&std::fs::read_to_string(&file)?).with_context(|| format!("invalid {}", file.display()))?;
+    if !config.iroh.enabled {
+        return Ok(None);
+    }
+    let signing = resolve(home, &config.signing_key_path);
+    let key = crate::iroh_endpoint::load_or_create_key(signing.parent().context("service signing key has no directory")?)?;
+    let named = || config.relay_url.as_ref().and_then(|_| crate::iroh_terminals::saved_relay(home));
+    let relay = match config.iroh.fixed_relay()? {
+        None if config.iroh.relay_configured() => named().map(|url| crate::iroh_endpoint::relay_url(&url)).transpose()?,
+        fixed => fixed,
+    };
+    Ok(Some(crate::iroh_endpoint::Identity { key, config: config.iroh, relay }))
+}
+
 /// The local-network listener in `service.toml`'s `[direct]` table.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields, default)]
@@ -1458,7 +1480,9 @@ impl Service {
     ) -> std::result::Result<(Vec<u8>, crate::approval_lease::ApprovalLease), DirectRefusal> {
         let started = alondra_core::clock::instant();
         let route = arrival.route;
-        let (result, observed) = crate::app_requests::observing(route, self.handle_direct_inner(envelope)).await;
+        // Boxed: in place, every caller's future holds all the work of a request, more than a thread's stack.
+        let answering = Box::pin(self.handle_direct_inner(envelope));
+        let (result, observed) = crate::app_requests::observing(route, answering).await;
         let finished = |response_bytes| crate::app_requests::Finished {
             arrival, total: alondra_core::clock::since(started), observed: &observed, response_bytes,
         };

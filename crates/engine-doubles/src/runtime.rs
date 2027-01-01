@@ -36,6 +36,9 @@ impl Runtime for Forwarded {
     fn live_read(&self) -> ReadTransaction<'_> {
         self.0.live_read()
     }
+    fn mark_read(&self) -> ReadTransaction<'_> {
+        self.0.mark_read()
+    }
     fn own_read(&self) -> ReadTransaction<'_> {
         self.0.own_read()
     }
