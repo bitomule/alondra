@@ -36,7 +36,8 @@ pub enum ValidationKind {
     Reference,
     /// A test of a rule Probata reads passed: `<component>/<rule> [<method>]`.
     Check,
-    /// The rules under a parent rule Probata reads add up to it: a judgment.
+    /// The rules under a parent rule Probata reads add up to it: a judgment Probata 0.13 stopped
+    /// asking for. Kept so that rounds stored before still read; nothing lists or records it now.
     Composition,
     /// A rule Probata reads holds, on its evidence, as only a person can say: the user's judgment.
     Person,

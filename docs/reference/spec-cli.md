@@ -46,7 +46,23 @@ so `run --commit` has nothing to commit. `validate` also fetches the remote's co
 lists, so a clone that never fetched the ledger does not list as missing what the remote holds; a
 remote that cannot be read costs one line on the error output and never the command, and
 `PROBATA_OFFLINE=1` makes no call. A continuous integration run that can only read sets
-`PROBATA_NO_SHARE=1`, and nothing is pushed. Whether a test proves its rule is answered with its
+`PROBATA_NO_SHARE=1`, and nothing is pushed.
+
+The check of a pull request runs no test: it runs `validate`, which passes only when the ledger holds a
+green run of every test at the content of that tree. That run is made on a Mac, with `alondra-spec run`,
+and shared through `refs/probata/ledger`. The Apple tests still declare `target_compatible_with =
+APPLE_ONLY` (`apple/swift.bzl`), so a Linux build of `//...` skips them and says so.
+
+Alondra links Probata 0.14. A rule with a test is valid when a file cites it and one run of every test
+of the project, cited by a rule or not, passed together at the content of the commit: `validate`
+lists that run as `run complete` until the ledger holds a green line for that content, and a test that
+failed in it as `test`. Changing the code, a test or a rule expires no result by itself; the next run
+covers it, and with the Bazel extension (2.0.0) Bazel repeats only the targets whose inputs changed. The
+ledger keeps one line per run, so a squash, a revert or another branch at the same content finds it and
+runs nothing. `run` without a component makes that run; `run <component>` runs only the tests of that
+component and records nothing. A runner that declares `inputs` in `probata.toml` is a run apart, named
+after the runner. No group of rules is reviewed: a parent rule is proved by its own checks and its
+children, and a composition recorded by an earlier version counts for nothing. Whether a test proves its rule is answered with its
 verdict and never recorded, and no report waits for it. No command records a judgment: an agent uses
 `record_validation` and a person `probata judge`. `lint`, `replay`, `packet`,
 `merge-ledger` and `register-merge-driver` belong to Alondra's own engine and say so on a Probata

@@ -385,17 +385,18 @@ fn named(check: &verify::Check) -> String {
 
 fn as_check(check: &verify::Check) -> Result<ProbataCheck, String> {
     let kind = match check.kind {
+        "run" => ProbataKind::Run,
         "test" => ProbataKind::Test,
         "untested" => ProbataKind::Untested,
         "unrun" => ProbataKind::Unrun,
         "judgment" => ProbataKind::Judgment,
-        "composition" => ProbataKind::Composition,
         "manual" => ProbataKind::Manual,
         other => return Err(format!("{} is a check of a kind Alondra does not know: {other}", named(check))),
     };
     let state = match check.state {
         "valid" => ProbataState::Valid,
         "unmet" => ProbataState::Unmet,
+        "waiting" => ProbataState::Waiting,
         _ => ProbataState::Pending,
     };
     Ok(ProbataCheck {
@@ -604,10 +605,8 @@ fn impact_of(views: &mut Value, read: bool) -> ProbataImpact {
     let title = |reference: &str| titles.get(reference).copied().unwrap_or(reference).to_owned();
     let judgments = reopens["judgements"].as_array().into_iter().flatten().filter_map(|judgment| {
         let reference = judgment["ref"].as_str()?;
-        let asked = match judgment["method"].as_str() {
-            Some(method) => ReopenedCheck::Method { method: method.to_owned(), by_person: judgment["by"] == "person", on: judgment["on"].as_str().map(title) },
-            None => ReopenedCheck::Composition,
-        };
+        let method = judgment["method"].as_str()?.to_owned();
+        let asked = ReopenedCheck::Method { method, by_person: judgment["by"] == "person", on: judgment["on"].as_str().map(title) };
         Some(ReopenedJudgment { reference: reference.to_owned(), title: title(reference), asked })
     }).collect();
     ProbataImpact::Reopens { tests: texts(&reopens["tests"]), judgments }

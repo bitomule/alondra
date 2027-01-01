@@ -121,7 +121,7 @@ def _visibility(package, test_visibility):
     users += sorted([user for user, dependencies in LAYER_EXCEPTIONS.items() if package in dependencies])
     return groups + ["//{}:__pkg__".format(user) for user in users] + test_visibility
 
-def _declare(layer, rule, name, srcs, deps, crate_name, crate_root, compile_data, rustc_flags, version, visibility):
+def _declare(layer, rule, name, srcs, deps, crate_name, crate_root, compile_data, rustc_flags, version, visibility, target_compatible_with = None):
     package = native.package_name()
     declared = CRATE_LAYERS.get(package)
     if declared == None:
@@ -145,10 +145,11 @@ def _declare(layer, rule, name, srcs, deps, crate_name, crate_root, compile_data
         version = version,
         tags = ["crate_layer=" + layer],
         visibility = visibility,
+        target_compatible_with = target_compatible_with,
     )
     crate_layer_test(name = name + "_layer_test", crate = ":" + name, size = "small")
 
-def _library(layer, name, srcs, deps, crate_name, crate_root, compile_data, version, test_visibility):
+def _library(layer, name, srcs, deps, crate_name, crate_root, compile_data, version, test_visibility, target_compatible_with = None):
     _declare(
         layer,
         rust_library,
@@ -161,9 +162,10 @@ def _library(layer, name, srcs, deps, crate_name, crate_root, compile_data, vers
         [],
         version,
         _visibility(native.package_name(), test_visibility),
+        target_compatible_with,
     )
 
-def foundation_crate(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], version = None, test_visibility = []):
+def foundation_crate(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], version = None, test_visibility = [], target_compatible_with = None):
     """A crate every layer may use; it uses only other foundation crates.
 
     Args:
@@ -175,8 +177,9 @@ def foundation_crate(name, srcs, deps = [], crate_name = None, crate_root = None
       compile_data: files its sources include.
       version: its package version.
       test_visibility: packages whose tests use it; the layer test still refuses their production crates.
+      target_compatible_with: the platforms it builds on, when not every one.
     """
-    _library(FOUNDATION, name, srcs, deps, crate_name, crate_root, compile_data, version, test_visibility)
+    _library(FOUNDATION, name, srcs, deps, crate_name, crate_root, compile_data, version, test_visibility, target_compatible_with)
 
 def domain_crate(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], version = None, test_visibility = []):
     """A crate of the domain: it uses foundation and the domain. Arguments as `foundation_crate`."""
@@ -239,7 +242,7 @@ def root_library(name, srcs, deps = [], crate_name = None, crate_root = None, co
     """
     _library(ROOT, name, srcs, deps, crate_name, crate_root, compile_data, version, test_visibility)
 
-def root_binary(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], rustc_flags = [], version = None, visibility = None):
+def root_binary(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], rustc_flags = [], version = None, visibility = None, target_compatible_with = None):
     """A binary that ships or runs from a root package.
 
     Args:
@@ -252,5 +255,6 @@ def root_binary(name, srcs, deps = [], crate_name = None, crate_root = None, com
       rustc_flags: extra flags, such as the linker's.
       version: its package version.
       visibility: what packages it, runs it or tests it.
+      target_compatible_with: the platforms it builds on, when not every one.
     """
-    _declare(ROOT, rust_binary, name, srcs, deps, crate_name, crate_root, compile_data, rustc_flags, version, visibility)
+    _declare(ROOT, rust_binary, name, srcs, deps, crate_name, crate_root, compile_data, rustc_flags, version, visibility, target_compatible_with)

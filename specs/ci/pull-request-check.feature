@@ -4,9 +4,10 @@ Feature: A pull request is checked against its specs
   The check GitHub requires before a pull request merges into main is one job named "CI". It
   compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration,
   from the tree of the pull request itself, and runs "alondra-spec validate", which runs no test and
-  writes nothing: it ends with 0 only when every suite and judgment the specs list is recorded as
-  valid for that tree and every file the pull request changes is covered by a spec. Nothing of musts
-  is downloaded or run.
+  writes nothing: it ends with 0 only when every run and judgment the specs list is valid for that tree
+  and every file the pull request changes is covered by a spec. With Probata 0.14 that includes a green
+  run of every test at the content of the tree, which a Mac records in "refs/probata/ledger" with
+  "alondra-spec run". Nothing of musts is downloaded or run.
   A pull request whose branch lives in this repository, and a manual run, hold one secret: a key that
   reads the remote cache and cannot write to it. A pull request from a fork holds none and uses no
   remote cache. The job can publish nothing. That build, and a release's, refuses a dependency change

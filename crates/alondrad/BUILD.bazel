@@ -78,6 +78,7 @@ root_binary(
 # updates; it carries the same Info.plist because the permission prompt shows its reason.
 root_binary(
     name = "alondrad-launcher",
+    target_compatible_with = ["@platforms//os:macos"],
     srcs = ["launcher/main.rs"],
     compile_data = ["Info.plist"],
     crate_root = "launcher/main.rs",

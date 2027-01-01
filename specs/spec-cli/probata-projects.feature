@@ -8,8 +8,10 @@ Feature: The spec commands work on a Probata project
   0 when everything is valid, 1 when something is left to
   validate, 2 when the specs cannot be read. Probata keeps the ledger in the git ref
   "refs/probata/ledger", outside every branch, and shares it with the remote by itself; "validate"
-  brings the remote's copy first, so what it lists never depends on a fetch somebody forgot. A project
-  without that key is read by Alondra's own engine, as before.
+  brings the remote's copy first, so what it lists never depends on a fetch somebody forgot. With
+  Probata 0.14 a rule with a test is proved by one green run of every test of the project at the
+  content of the checkout, named "complete": the ledger keeps one line per run, and a run of one
+  component records nothing. A project without that key is read by Alondra's own engine, as before.
 
   Background:
     Given a git checkout whose "alondra.toml" has "format = 1" and a "[specs]" table with "enabled = true" and "engine = 'probata'"
@@ -25,12 +27,12 @@ Feature: The spec commands work on a Probata project
     When "alondra spec validate --json" runs there
     Then it ends with 1
     And the report has "engine" with "name" "probata" and "version" the version of the Probata library it was built with
-    And the report has "status" "pending" and an item with subject "billing/refund-what-is-left" and state "missing"
+    And the report has "status" "pending" and exactly one item, of kind "run" with subject "complete" and state "missing"
 
   @id:validate-brings-the-remote-ledger
   Scenario: Validating brings the remote's ledger first
     Given "src/billing/refund.txt" holds "ok" and the clone has no "refs/probata/remotes/origin/ledger"
-    And the remote "origin" holds a pass of "billing/refund-what-is-left" in "refs/probata/ledger"
+    And the remote "origin" holds in "refs/probata/ledger" a green run of every test at the content of the checkout
     When "alondra spec validate --json" runs there
     Then the clone holds "refs/probata/remotes/origin/ledger" and the pass counts
     And it ends with 0 with "status" "clean" and no items
@@ -38,9 +40,9 @@ Feature: The spec commands work on a Probata project
 
   @id:validate-lists-a-missing-pass-of-the-remote
   Scenario: A pass the remote's ledger lacks is still listed
-    Given the remote "origin" holds "refs/probata/ledger" without a pass of "billing/refund-what-is-left"
+    Given the remote "origin" holds in "refs/probata/ledger" a green run of an earlier content only
     When "alondra spec validate --json" runs there
-    Then it ends with 1 and lists the check of "billing/refund-what-is-left" as "missing"
+    Then it ends with 1 and lists the run "complete" as "missing"
 
   @id:validate-without-the-remote-keeps-going
   Scenario: Validating without reaching the remote lists what the local ledger lacks
@@ -50,37 +52,36 @@ Feature: The spec commands work on a Probata project
     And it reports only what the ledger of the clone holds, ends with 1 when something is left and never fails for the remote alone
 
   @id:run-records-a-pass
-  Scenario: Running the pending test records its pass
+  Scenario: Running every test records one line for the run
     Given "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
-    When "alondra spec run billing" runs there
+    When "alondra spec run" runs there
     Then it ends with 0
-    And the line of "billing" in "refs/probata/ledger" holds the current fingerprint of that component
+    And "refs/probata/ledger" holds one line, the content the run passed at
     And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
     And git lists no changed or new file in the checkout
 
   Scenario: The standalone program reads and runs a Probata project too
     Given "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
-    When "alondra-spec run billing" runs there
-    Then it ends with 0 and the line of "billing" in "refs/probata/ledger" holds the current fingerprint of that component
+    When "alondra-spec run" runs there
+    Then it ends with 0 and "refs/probata/ledger" holds one green run of every test at the current content
     And "alondra-spec validate --json" then ends with 0 with "engine" named "probata", "status" "clean" and no items
 
   @id:run-shares-the-ledger
   Scenario: Running shares what it recorded with the remote
     Given "src/billing/refund.txt" holds "ok", nothing is recorded, and the checkout has a remote "origin"
-    When "alondra spec run billing" runs there
+    When "alondra spec run" runs there
     Then it ends with 0
-    And "refs/probata/ledger" of the remote holds the line of "billing"
+    And "refs/probata/ledger" of the remote holds the line of that run
     And the current branch has no new commit
 
   @id:run-one-component-runs-only-it
-  Scenario: Running one component runs only that component
-    Given "specs/shipping/shipping.feature" is the component "shipping" with the scenario "Label carries address" tagged "@unit", and its check is pending
-    And "src/billing/refund.txt" holds "ok" and nothing is recorded for "billing"
+  Scenario: Running one component runs only that component and records nothing
+    Given "specs/shipping/shipping.feature" is the component "shipping" with the scenario "Label carries address" tagged "@unit"
+    And "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
     When "alondra spec run billing" runs there
-    Then it ends with 0
-    And the line of "billing" in "refs/probata/ledger" holds the current fingerprint of that component
-    And "refs/probata/ledger" holds nothing of "shipping"
-    And "alondra spec validate --json" then still lists "shipping/label-carries-address"
+    Then it ends with 0 and runs only the test of "billing/refund-what-is-left"
+    And "refs/probata/ledger" holds nothing, because only a run of every test is recorded
+    And "alondra spec validate --json" then still lists the run "complete" as "missing"
 
   @id:run-one-component-ends-with-its-own-result
   Scenario: Another component that fails does not change the exit code of running one component
@@ -88,19 +89,19 @@ Feature: The spec commands work on a Probata project
     And "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
     When "alondra spec run billing" runs there
     Then it ends with 0
-    And "refs/probata/ledger" holds nothing of "shipping"
+    And "alondra spec run" then ends with 1 and records nothing, because the test of "shipping" fails
 
   @id:failed-run-is-recorded-unmet
   Scenario: A test that fails stays in this clone and is listed as unmet
     Given "src/billing/refund.txt" holds "broken" and nothing is recorded in "refs/probata/ledger"
-    When "alondra spec run billing" runs there
+    When "alondra spec run" runs there
     Then it ends with 1 and prints the detail the runner gave for "billing/refund-what-is-left"
-    And "refs/probata/ledger" holds nothing of "billing"
+    And "refs/probata/ledger" holds nothing
     And "alondra spec validate --json" then still ends with 1 and lists that check of "billing/refund-what-is-left" as "unmet"
 
   @id:adequacy-is-answered-not-recorded
   Scenario Outline: The adequacy judgment is answered and not recorded
-    Given "src/billing/refund.txt" holds "ok" and "alondra spec run billing" ended with 0
+    Given "src/billing/refund.txt" holds "ok" and "alondra spec run" ended with 0
     When record_validation writes "billing/refund-what-is-left" as "adequate" with the verdict "<verdict>", its reasoning and its nearest wrong there
     Then it answers with the verdict "<verdict>" and that it is not recorded
     And "refs/probata/ledger" is as it was
@@ -111,13 +112,12 @@ Feature: The spec commands work on a Probata project
       | met     |
       | unmet   |
 
-  @id:record-composition-cleans-the-parent
-  Scenario: Recording the composition judgment of a parent rule
+  @id:a-parent-asks-for-no-composition
+  Scenario: A parent rule asks for no review of its children
     Given "specs/billing/billing.feature" also holds the rule "Refunds" with the scenarios "Refund what is left" and "Refund in full"
-    And both scenarios are validated and only the composition of "billing/refunds" is left
-    When record_validation writes "billing/refunds" as "composition" with the verdict "met", its reasoning and its nearest wrong there
-    Then "billing/composition/refunds.json" in "refs/probata/ledger" holds the current composition fingerprint with verdict "met"
-    And "alondra spec validate --json" then no longer lists "billing/refunds"
+    When "alondra spec run" ends green
+    Then "alondra spec validate --json" ends with 0 with "status" "clean"
+    And "refs/probata/ledger" holds no composition of "billing/refunds"
 
   @id:record-a-judged-method
   Scenario: Recording the judgment a rule asks of an agent
@@ -137,9 +137,9 @@ Feature: The spec commands work on a Probata project
   @id:run-commit-has-nothing-to-commit
   Scenario: Running with --commit records and commits nothing
     Given "src/billing/refund.txt" holds "ok", nothing is recorded, and "notes.txt" is changed and not committed
-    When "alondra spec run billing --commit" runs there
+    When "alondra spec run --commit" runs there
     Then it ends with 0 and says that there is nothing to commit because the ledger is in "refs/probata/ledger"
-    And the line of "billing" in "refs/probata/ledger" holds the current fingerprint of that component
+    And "refs/probata/ledger" holds the line of that run
     And the current branch has no new commit
     And "notes.txt" is still changed and not committed
 
