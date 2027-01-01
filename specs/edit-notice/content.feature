@@ -11,11 +11,11 @@ Feature: What the notice says
   @id:small-part
   Scenario: A part that fits is listed whole
     Given a project whose component "refunds" has 3 rules that rest on 1 decision
-    And "src/refunds.rs", which implements "refunds" and whose change re-opens 2 "unit" checks and 1 "review" check
+    And "src/refunds.rs", which implements "refunds", is an input of the runner "unit", whose tests are a run apart, and is read by 1 "review" check
     When an agent changes "src/refunds.rs"
     Then the notice names the file and the component "refunds" with its 3 rules
     And it holds the title of each of the 3 rules and the title of the decision
-    And it says that a change re-opens 3 checks: 2 unit and 1 review
+    And it says that a change re-opens 2 checks: 1 unit, the run of that runner, and 1 review
     And it says to call "spec_rules" with the file or a rule for the detail
 
   @id:file-rules-first

@@ -20,7 +20,10 @@ The gate is the one of any project with specs: tests passed before asking for va
 check holding a valid result at the fingerprint Alondra reads, and nothing but that commit
 delivered. A round lists only what the ledger does not hold valid, so a branch is never asked to
 validate what another task already recorded. Each check is named by its rule and what runs or judges it, such as
-`billing/refund-what-is-left [bazel]`. Nothing of the ledger is committed, so the commit that was
+`billing/refund-what-is-left [bazel]`. With Probata 0.14 the tests are proved together: one run of
+every test of the project, `complete`, green at the content of the commit, proves every rule with a
+test, and one failing test holds them all back. The round lists that run, not each test waiting for
+it, and no review of a group of rules. Nothing of the ledger is committed, so the commit that was
 validated is the one delivered. Whether a test really checks its rule is not listed: the validator
 rejects one that does not, as the next section says. A delivery is refused when GitHub does not hold
 the results yet: continuous integration reads them there. Running the pending tests again (`spec_run`

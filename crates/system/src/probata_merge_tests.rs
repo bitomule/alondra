@@ -1,32 +1,30 @@
 use super::*;
 use crate::probata_reading::tests::{commit, git, write, Project};
 use alondra_engine_ports::probata_reading::ProbataReading;
-use probata::{ledger, verify, Source};
+use probata::{ledger, Source};
 
 const ORDERS: &str = "@spec:orders.checkout\nFeature: Checkout\n  An order is paid and sent.\n\n  @unit\n  Scenario: Paid and sent\n    When an order is checked out\n    Then it is paid and sent\n";
 const SHIPPING: &str = "Feature: Shipping\n\n  @unit\n  Scenario: Label carries the address\n    When the label is printed\n    Then it carries the address\n";
+/// A runner without `inputs`: its tests are part of the complete run.
+const METHODS: &str = "[runner.unit]\npath = \"tools/runner.sh\"\n";
+const COMPLETE: &str = "complete";
 
 fn code(component: &str, body: &str) -> String {
     format!("// {}{component}\nfn {body}() {{}}\n", "implements: ")
 }
 
-/// Judges the composition of "orders/checkout" met and records that every test passes, as the
-/// worktree of the project is.
+/// Records every run green at the content the worktree of the project has, as `alondra spec run`
+/// does when every test passes.
 fn validate(project: &Project) {
     let root = &project.root;
     let workspace = probata::read(&Source::Folder, &[root.join("specs")], root).unwrap();
     assert_eq!(workspace.errors().map(|error| error.message.clone()).collect::<Vec<_>>(), Vec::<String>::new());
     let store = ledger::store::open(root).unwrap();
-    for check in workspace.checks(root).unwrap().iter().filter(|check| check.kind == "test") {
-        let component = check.subject.split('/').next().unwrap();
-        ledger::lines::add(&store, component, check.fingerprint.as_deref().unwrap(), None).unwrap();
+    for run in workspace.checks(root).unwrap().iter().filter(|check| check.kind == "run") {
+        let runner = (run.subject != COMPLETE).then_some(run.subject.as_str());
+        ledger::runs::add(&store, runner, run.fingerprint.as_deref().unwrap()).unwrap();
     }
     store.save().unwrap();
-    ledger::store::close(root);
-    workspace.judge(root, &verify::JudgeArgs {
-        reference: "orders/checkout".into(), kind: "composition".into(), verdict: "met".into(), reasoning: "Paying and sending is all of it.".into(),
-        nearest_wrong: Some("An order that is paid and never sent.".into()), by: Some("agent".into()), ..Default::default()
-    }).unwrap();
     ledger::store::close(root);
 }
 
@@ -36,42 +34,57 @@ fn owed(project: &Project, commit: &str) -> Vec<String> {
     reading.owed().into_iter().map(|item| item.subject).collect()
 }
 
-/// A project where "orders" depends on "billing" and "shipping", and a commit that changes each of
-/// those two alone, every check valid at both.
+/// One side of the merge: the file it writes, the component that file implements and its function.
+type Side = (&'static str, &'static str, &'static str);
+
+/// A project with "billing", "shipping" and "orders", and two commits from one base, `ours` and
+/// `theirs`, each green alone.
 struct TwoSides {
     project: Project,
-    billing: String,
-    shipping: String,
+    ours: String,
+    theirs: String,
 }
 
 impl TwoSides {
-    fn new(also: impl Fn(&str) -> Option<String>) -> Self {
+    /// `billing` changes "billing" and `shipping` changes "shipping": the two never cross.
+    fn apart(also: impl Fn(&str) -> Option<String>) -> Self {
+        Self::new([("src/refund.rs", "billing", "refund_in_part"), ("src/label.rs", "shipping", "label_in_colour")], also)
+    }
+
+    /// Both change files of "orders".
+    fn crossing() -> Self {
+        Self::new([("src/pay.rs", "orders", "pay_by_card"), ("src/send.rs", "orders", "send_by_post")], |_| None)
+    }
+
+    fn new(sides: [Side; 2], also: impl Fn(&str) -> Option<String>) -> Self {
         let project = Project::new();
         let root = project.root.clone();
         let mark = |reference: &str| format!("// {}{reference}\nfn checks() {{}}\n", "spec: ");
         for (path, text) in [
+            ("specs/probata.toml", METHODS.to_owned()),
             ("specs/shipping/shipping.feature", SHIPPING.to_owned()), ("specs/orders/checkout.feature", ORDERS.to_owned()),
             ("specs/orders/checkout.toml", "depends = [\"billing\", \"shipping\"]\n".to_owned()), ("src/label.rs", code("shipping", "label")),
+            ("src/order.rs", code("orders", "order")),
             ("tests/label_test.rs", mark("shipping/label-carries-the-address")), ("tests/checkout_test.rs", mark("orders/checkout/paid-and-sent")),
         ] {
             write(&root, path, &text);
         }
         let base = commit(&root, "Three components");
         validate(&project);
-        let side = |path: &str, component: &str, body: &str| {
+        let side = |(path, component, body): Side| {
             git(&root, &["reset", "-q", "--hard", &base]);
             write(&root, path, &code(component, body));
             if let Some(text) = also(component) {
                 write(&root, "README.md", &text);
             }
-            let head = commit(&root, component);
+            let head = commit(&root, body);
             validate(&project);
-            assert_eq!(owed(&project, &head), Vec::<String>::new(), "{component} alone has everything valid");
+            assert_eq!(owed(&project, &head), Vec::<String>::new(), "{body} alone has everything valid");
             head
         };
-        let (billing, shipping) = (side("src/refund.rs", "billing", "refund_in_part"), side("src/label.rs", "shipping", "label_in_colour"));
+        let (ours, theirs) = (side(sides[0]), side(sides[1]));
         git(&root, &["reset", "-q", "--hard", &base]);
-        Self { project, billing, shipping }
+        Self { project, ours, theirs }
     }
 
     /// Every reference but the ledger, the worktrees, what is not committed and the commit checked out.
@@ -83,39 +96,53 @@ impl TwoSides {
 
 // spec: merge-queue/queue/what-a-merge-would-leave-to-validate-is-read-without-running-a-test-or-checking-anything-out
 #[test]
-fn two_changes_that_are_valid_apart_leave_what_a_third_component_rests_on() {
-    let sides = TwoSides::new(|_| None);
+fn two_changes_green_apart_that_do_not_cross_leave_nothing() {
+    let sides = TwoSides::apart(|_| None);
     let root = &sides.project.root;
     write(root, "notes.txt", "not committed\n");
     let before = sides.as_it_is();
 
-    let left = left_by_merging(root, &sides.billing, &sides.shipping);
+    let left = left_by_merging(root, &sides.ours, &sides.theirs);
 
-    assert_eq!(left, Ok(vec!["orders/checkout".to_owned()]));
-    assert_eq!(left_by_merging(root, &sides.shipping, &sides.billing), left, "either side can be the pull request");
+    assert_eq!(left, Ok(vec![]), "no run of the merge is asked when the sides do not cross");
+    assert_eq!(left_by_merging(root, &sides.theirs, &sides.ours), left, "either side can be the pull request");
     assert_eq!(sides.as_it_is(), before);
 }
 
 // spec: merge-queue/queue/what-a-merge-would-leave-to-validate-is-read-without-running-a-test-or-checking-anything-out
 #[test]
-fn a_merge_whose_every_check_holds_a_result_leaves_nothing() {
-    let sides = TwoSides::new(|_| None);
+fn two_changes_of_one_component_leave_the_complete_run() {
+    let sides = TwoSides::crossing();
     let root = &sides.project.root;
-    git(root, &["reset", "-q", "--hard", &sides.billing]);
-    git(root, &["merge", "-q", "--no-edit", &sides.shipping]);
-    validate(&sides.project);
-    git(root, &["reset", "-q", "--hard", &sides.billing]);
+    let before = sides.as_it_is();
 
-    assert_eq!(left_by_merging(root, &sides.billing, &sides.shipping), Ok(vec![]));
+    let left = left_by_merging(root, &sides.ours, &sides.theirs);
+
+    assert_eq!(left, Ok(vec![COMPLETE.to_owned()]));
+    assert_eq!(left_by_merging(root, &sides.theirs, &sides.ours), left, "either side can be the pull request");
+    assert_eq!(sides.as_it_is(), before);
+}
+
+// spec: merge-queue/queue/what-a-merge-would-leave-to-validate-is-read-without-running-a-test-or-checking-anything-out
+#[test]
+fn a_merge_whose_complete_run_is_green_leaves_nothing() {
+    let sides = TwoSides::crossing();
+    let root = &sides.project.root;
+    git(root, &["reset", "-q", "--hard", &sides.ours]);
+    git(root, &["merge", "-q", "--no-edit", &sides.theirs]);
+    validate(&sides.project);
+    git(root, &["reset", "-q", "--hard", &sides.ours]);
+
+    assert_eq!(left_by_merging(root, &sides.ours, &sides.theirs), Ok(vec![]));
 }
 
 // spec: merge-queue/queue/what-a-merge-would-leave-to-validate-is-read-without-running-a-test-or-checking-anything-out
 #[test]
 fn a_merge_that_conflicts_cannot_be_read() {
-    let sides = TwoSides::new(|component| Some(format!("Refunds and {component}\n")));
+    let sides = TwoSides::apart(|component| Some(format!("Refunds and {component}\n")));
     let before = sides.as_it_is();
 
-    let left = left_by_merging(&sides.project.root, &sides.billing, &sides.shipping);
+    let left = left_by_merging(&sides.project.root, &sides.ours, &sides.theirs);
 
     let Err(ProbataUnread::Failed(why)) = left else { panic!("{left:?}") };
     assert!(why.contains("README.md"), "{why}");

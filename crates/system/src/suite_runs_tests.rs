@@ -73,7 +73,7 @@ fn a_pending_test_runs_in_the_worktree_and_its_pass_reaches_origin_with_nothing_
 
 // spec: merge-queue/expired-suites/only-expired-suites-run
 #[test]
-fn a_check_that_already_holds_a_pass_is_not_run_again() {
+fn every_test_runs_together_once_and_a_content_with_a_green_run_runs_nothing() {
     let project = passing();
     let mark = format!("// {}shipping/label-carries-address\nfn labels() {{}}\n", "spec: ");
     record(&project.root);
@@ -83,8 +83,10 @@ fn a_check_that_already_holds_a_pass_is_not_run_again() {
     commit(&project.root, "Another component");
 
     assert_eq!(run(&project), Ran::Tested(vec![]));
+    assert_eq!(asked(&project), ["billing/refund-what-is-left[unit],shipping/label-carries-address[unit]"], "the pass of the earlier content proves nothing here");
 
-    assert_eq!(asked(&project), ["shipping/label-carries-address[unit]"]);
+    assert_eq!(run(&project), Ran::Tested(vec![]));
+    assert_eq!(asked(&project).len(), 1, "the green run of this content is in the ledger");
 }
 
 // spec: merge-queue/expired-suites/failed-suite-goes-back
@@ -127,6 +129,14 @@ fn a_task_named_after_its_check_is_no_result_of_that_check() {
     let runner = RUNNER.replace(r#""id": "all""#, r#""id": ids[0]"#).replace("RUN", "print(json.dumps({'protocol': 'probata.methods/1', 'error': 'cut'})); sys.exit(1)");
     let failed = failed(run(&Project::with_runner(&runner)));
     assert!(failed.why == Unmet::NotRun && failed.check.starts_with("unit/billing/"), "{failed:?}");
+}
+
+// spec: merge-queue/expired-suites/a-failing-test-no-rule-cites-goes-back
+#[test]
+fn a_test_no_rule_cites_that_failed_in_the_complete_run_is_a_failure() {
+    let failed = failed_test("//crates/billing:billing_test", "FAILED".into());
+
+    assert_eq!(failed, FailedTest { check: "//crates/billing:billing_test".into(), why: Unmet::Failed, detail: "FAILED".into() });
 }
 
 /// Why no test passed when the runner answers with `error`, as the Bazel runner does.

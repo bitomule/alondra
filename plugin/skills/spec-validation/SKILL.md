@@ -44,9 +44,11 @@ settings in `probata.toml`. A rule's id is its title as a slug after its parents
 <!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
 Call `spec_run`, once and with no component, and end your turn: Alondra wakes you with its output
-when it ends. Never wait for it with sleep, until, tail or repeated checks. It runs every test that holds
-no pass, shares the results and prints a `✓` or `✗` line for each check; nothing to run prints
-nothing. Never loop over components yourself.
+when it ends. Never wait for it with sleep, until, tail or repeated checks. It runs every test of
+the project together, `complete`, unless the ledger already holds a green run at this content,
+shares the result and prints a `✓` or `✗` line for each check; nothing to run prints nothing. One
+failing test keeps every rule with a test unproved, cited by a rule or not. Never loop over
+components yourself: a run of one component records nothing.
 
 Never record that a test passed: the ledger says it, and `record_validation` refuses it
 (`pass_from_the_ledger`). A test that fails is a finding. Adequacy (whether a passing test really
@@ -76,10 +78,10 @@ the work back. `subject` is the rule or event and, in brackets, what runs or jud
 |---|---|---|
 | `check` | `billing/refunds/… [bazel]` | A test that passes but a validator of the task rejected before. Read it again and record `met` or `unmet` with `reasoning`: the only test recorded as `met`, and the work is not delivered until it is. |
 | `judged` | `billing/refunds/… [agent]` | Read the rule, its `Criteria:` and what it is judged on: the `Evidence:` files of a capture or video rule, the code marked `implements:` it otherwise. `met` only when every criterion holds. Record `reasoning` and the paths you looked at in `evidence`. |
-| `composition` | `billing/refunds` | Read the parent's promise and each child rule. `met` when together they cover it; a passing child proves nothing about a missing one. Record `reasoning` and `nearest_wrong`, a gap between them, met or unmet. |
 | `person` | `billing/receipt/… [person]` | Never yours. Call `ask` with `judges` and the check, `why` and `blocking`, and nothing else of a card: Alondra shows the user the rule and its evidence, and their answer is the record. Alondra writes it to the ledger itself: you do nothing for it. |
 
-A capture that is not committed reads as not available on the delivery card. A test or event
+A parent rule is proved by its own checks and its children: nobody reviews a group of rules, so
+there is no `composition` to record. A capture that is not committed reads as not available on the delivery card. A test or event
 without a mark (`untested`) or without a runner (`unrun`) never reaches you: the round is refused
 until the implementer adds them. A `manual` rule is a reminder that blocks nothing: name it in
 your delivery. Every judgment is labelled a judgment wherever the user sees it: say what you
@@ -100,7 +102,7 @@ it is recorded: record every result, met or not, before you end your turn. `verd
 `unmet`, or `incomplete` with why in `reasoning` when it could not be judged (a tool missing, a
 file you cannot open): incomplete is never a failure and never a pass.
 
-`record_validation` writes the ledger entry of each judgment and composition into your checkout,
+`record_validation` writes the ledger entry of each judgment into your checkout,
 in a Probata project too: you write none yourself. Its answer names every entry it could not write
 and why: fix that and send the call again.
 

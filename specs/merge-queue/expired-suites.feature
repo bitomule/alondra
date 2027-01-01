@@ -3,8 +3,9 @@
 Feature: Alondra runs the tests that bringing a pull request up to date expired
   Bringing an accepted pull request up to date can leave a test without a valid result at its
   current fingerprint. Alondra then runs it itself, in the task's worktree at the new head, without
-  waking the node, as "alondra spec run" does: only what the ledger lacks for that commit, never the
-  whole test suite of the repository. The result goes to "refs/probata/ledger", outside every
+  waking the node, as "alondra spec run" does: only what the ledger lacks for that commit. Since
+  Probata 0.14 that is one run of every test of the project at the content of the commit, in which
+  Bazel repeats only the targets whose inputs changed. The result goes to "refs/probata/ledger", outside every
   branch, so nothing is committed and the pull request is merged at that same head once "origin"
   holds the results. When the results do not reach "origin", Alondra shares them again without
   running the tests again, and after 6 tries the pull request goes back to the node. A test that
@@ -16,7 +17,7 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
   run. The runs are counted in memory: a restart of the daemon starts the count again. The time
   limit is the one "specs/probata.toml" gives the runner of the test; the queue adds none of its own. The
   worktree stays while they run, and one released while the task waited is made again to run them;
-  without a worktree the tests cannot be run. A judgment or a composition that expired goes back to the node after the tests ran, because someone
+  without a worktree the tests cannot be run. A judgment that expired goes back to the node after the tests ran, because someone
   has to judge it. Alondra runs the tests of one pull request at a time and never creates a task.
 
   Background:
@@ -34,10 +35,11 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     And the node got no message and the user got no card
 
   @id:only-expired-suites-run
-  Scenario: Only what the ledger lacks for that commit is run
-    Given "shipping/label-carries-address [unit]" holds a pass at its fingerprint on "H" that another task recorded
+  Scenario: Every test runs together once, and a content with a green run runs nothing
+    Given "shipping/label-carries-address [unit]" holds a pass that another task recorded at an earlier content
     When Alondra looks at pull request 7 to merge it
-    Then the only check the runner of "unit" was asked to run is "billing/refund-in-part [unit]"
+    Then the runner of "unit" is asked for "billing/refund-in-part [unit]" and "shipping/label-carries-address [unit]" together, in one run
+    And once that run is green at the content of "H", looking again runs nothing
     And no task was created
 
   @id:failed-suite-goes-back
@@ -46,6 +48,13 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     When Alondra looks at pull request 7 to merge it
     Then pull request 7 is not merged and "refunds" stays at "H"
     And the node is told that "billing/refund-in-part [unit]" failed after its branch was brought up to date with "main", with the detail "refunds::partial failed"
+
+  @id:a-failing-test-no-rule-cites-goes-back
+  Scenario: A test no rule cites that fails in the complete run goes back to the node
+    Given the test target "//crates/billing:billing_test", which no rule cites, fails at "H" in the run of every test
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is not merged
+    And the node is told that "//crates/billing:billing_test" failed, and it is not run again as a run without a result
 
   @id:timed-out-suite-goes-back
   Scenario: An expired test that runs out of time is stopped and goes back to the node
@@ -119,7 +128,6 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
       | check                                                      | named                             |
       | the judgment of an agent "billing/refund-in-part [agent]" | "billing/refund-in-part [agent]" |
       | the judgment of a person "billing/refund-screen [capture]"    | "billing/refund-screen [capture]"    |
-      | the composition of the parent rule "billing/refunds"       | "billing/refunds"                 |
 
   @id:results-reach-origin-later
   Scenario: Results that did not reach origin are shared again without running the tests again
