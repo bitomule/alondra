@@ -1,6 +1,6 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_binary", "swift_library", "swift_test")
-load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
+load("//apple:swift.bzl", "APPLE_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 swift_library(
     name = "AlondraFeed",
@@ -29,6 +29,7 @@ swift_test(
         "//apple/Data/Transport:AlondraTransport",
         "//apple/Contract:AlondraContract",
     ],
+    target_compatible_with = APPLE_ONLY,
 )
 
 # Runs only fixture children under Bazel's temporary directory; never launches a live daemon.
@@ -53,6 +54,7 @@ swift_test(
     data = [":ActionJournalProcessClient", "//crates/daemon-server:daemon_server_test"],
     env_inherit = ["ALONDRA_MEASURE_RELAY"],
     deps = ["//apple/Contract:AlondraContract", "//apple/Testing:AlondraTestSupport"],
+    target_compatible_with = APPLE_ONLY,
 )
 
 filegroup(

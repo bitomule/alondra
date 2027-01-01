@@ -2,7 +2,7 @@ load("//bazel/rules:tree.bzl", "repo_tree")
 load("@simpool_env//:env.bzl", "SIMPOOL_TEST_ENV")
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
-load("//apple:swift.bzl", "IOS_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
+load("//apple:swift.bzl", "APPLE_ONLY", "IOS_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 # Reads, places and draws Mermaid diagrams. Nothing from Alondra: the caller supplies the theme
 # and turns the summary into its own words.
@@ -22,6 +22,7 @@ swift_test(
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
     data = glob(["Fixtures/**"]),
     deps = [":AlondraMermaid"],
+    target_compatible_with = APPLE_ONLY,
 )
 
 swift_library(
@@ -52,6 +53,7 @@ ios_unit_test(
     runner = "//apple/Testing/Snapshots:iphone_17_pro_runner",
     test_host = "//apple/Testing/Snapshots:SnapshotTestHost",
     deps = [":AlondraMermaidSnapshotTestsLib"],
+    target_compatible_with = APPLE_ONLY,
 )
 
 filegroup(

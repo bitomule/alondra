@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::{changed_files, CLEAN, LedgerJudgment, PENDING, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
-pub const PROBATA_VERSION: &str = "0.12.1";
+pub const PROBATA_VERSION: &str = "0.14.0";
 const NOT_AVAILABLE: &str = "not_available_for_engine";
 
 pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
@@ -183,7 +183,6 @@ pub(crate) fn record(root: &Path, settings: &Settings, judgment: &LedgerJudgment
     };
     let (kind, by) = match kind {
         RecordKind::Adequate => ("adequate", None),
-        RecordKind::Composition => ("composition", None),
         RecordKind::Judged => ("judgment", Some("agent".to_owned())),
         RecordKind::Reference => {
             not_available("reference", false, out)?;

@@ -8,6 +8,6 @@ publish.workspace = true
 
 [dependencies]
 alondra-language.workspace = true
-probata = { git = "https://github.com/bitomule/probata", rev = "bb90b5c96d29f498a4675d135b1d5d5e8a762410", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", rev = "760a7e4a8a82a379e4fbb13773486ad500c3d20a", default-features = false }
 serde.workspace = true
 serde_json.workspace = true

@@ -1,7 +1,7 @@
 # implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_test")
-load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
+load("//apple:swift.bzl", "APPLE_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 SHARED = [
     "Tests/SnapshotViewportTests.swift",
@@ -96,6 +96,7 @@ SUITES = [
             "@swiftpkg_swift_snapshot_testing//:SnapshotTesting",
             "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",
         ],
+        target_compatible_with = APPLE_ONLY,
     )
     for name, sources, baselines in SUITES
 ]

@@ -9,8 +9,8 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
   would leave to validate, from the files the pull request and the default branch give together. When
   it leaves nothing, the pull request is merged at the head it has, which its delivery or its last
   update left with nothing to validate: its branch stays as it is, no worktree is made again and no
-  test runs. When it leaves something, such as a composition of a third component that rests on what
-  each of the two changed, the pull request is brought up to date as if they clashed.
+  test runs. When it leaves something, such as the run of every test when the two cross, or a judgment
+  that reads a file each of them changed, the pull request is brought up to date as if they clashed.
   Two changes clash when both change files of one component, or when one changes a component with a
   judgment that rests on a component the other changes. A changed file belongs to the components its
   marks name, before or after the change; a file without marks belongs to the component of its specs
@@ -73,29 +73,30 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     And no test ran, the node got no message and the user got no card
 
   Scenario: An accepted pull request that does not clash with main is brought up to date when merging it would leave something to validate
-    Given a component "orders" that depends on "billing" and "shipping", with the parent rule "orders/checkout"
+    Given a component "orders" that depends on "billing" and "shipping", with the judgment "orders/checkout/paid-and-sent [agent]" that reads a file of each
     And task "t1" delivered pull request 7 at head "N" with nothing left to validate, it changes only files of "billing", and the user accepted it
     And "main" gained a commit that changes only files of "shipping" after the branch of pull request 7 was made
-    And the composition of "orders/checkout" holds a valid result at "N" and at the head of "main", and none for the two changes together
+    And the judgment holds a valid result at "N" and at the head of "main", and none for the two changes together
     When Alondra looks at pull request 7 to merge it
     Then the branch of pull request 7 is at a new head "H" that holds the head of "main"
     And pull request 7 is not merged, neither at "N" nor at "H"
-    And the node is told to validate exactly "orders/checkout" again at "H"
+    And the node is told to validate exactly "orders/checkout/paid-and-sent [agent]" again at "H"
 
   Scenario Outline: What a merge would leave to validate is read without running a test or checking anything out
-    Given a component "orders" that depends on "billing" and "shipping", with the parent rule "orders/checkout"
-    And a commit "A" that changes only files of "billing" and a commit "B" that changes only files of "shipping", from the same commit
-    And every check holds a valid result at "A" and at "B"
+    Given a component "orders" that depends on "billing" and "shipping"
+    And two commits "A" and "B" from the same commit, where <sides>
+    And the complete run of the tests is green at "A" and at "B"
     And <together>
     When Alondra reads what merging "A" and "B" would leave to validate
     Then it answers <answer>
     And no test ran, and the repository has the same branches, worktrees, uncommitted files and checked out commit as before
 
     Examples:
-      | together                                                                        | answer                       |
-      | the composition of "orders/checkout" holds no result for the two changes        | exactly "orders/checkout"    |
-      | the composition of "orders/checkout" holds a valid result for the two changes   | that nothing is left         |
-      | "A" and "B" also change the same line of "README.md" to different texts         | that it cannot be read       |
+      | sides                                                      | together                                                                  | answer                   |
+      | "A" changes only files of "billing" and "B" of "shipping"  | the two changes together have no run                                      | that nothing is left     |
+      | both change files of "orders"                              | the two changes together have no run                                      | exactly "complete"       |
+      | both change files of "orders"                              | the complete run is green for the two changes together                    | that nothing is left     |
+      | "A" changes only files of "billing" and "B" of "shipping"  | "A" and "B" also change the same line of "README.md" to different texts   | that it cannot be read   |
 
   Scenario: What a merge would leave to validate is read once while neither side moves
     Given task "t1" delivered pull request 7 at head "N" with nothing left to validate, it changes only files of "billing", and the user accepted it
@@ -373,7 +374,7 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
 
   @id:dependent-component-in-acceptance-order
   Scenario: A pull request that changes a component with a judgment on another's rules waits for it
-    Given a parent rule of "invoices" is judged by how the rules of "billing" add up to it
+    Given a rule of "invoices" is judged on files of "billing"
     And the user accepted pull request 7, which changes only "billing", and then pull request 8, which changes only "invoices"
     When Alondra looks at the accepted pull requests to merge them
     Then pull request 7 is merged first

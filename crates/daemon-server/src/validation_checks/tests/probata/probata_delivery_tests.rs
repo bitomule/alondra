@@ -49,15 +49,13 @@ fn results_other_tasks_recorded_count_for_a_branch_that_adds_a_rule_of_its_own()
     assert_eq!(deliver(&repo, validated, &c1), Ok(()), "once it is recorded as met, the pull request at c1 is presented");
 }
 
-// spec: probata-delivery/probata-delivery/the-composition-of-a-parent-is-listed
+// spec: probata-delivery/probata-delivery/the-complete-run-holds-the-round-back
 #[test]
-fn a_round_lists_the_composition_of_a_parent_rule() {
-    let child = |subject: &str| one(subject, ProbataKind::Test, ProbataState::Valid);
-    let (repo, _) = at_c1(of(vec![child(FULL), child("billing/refund-in-part [unit]"), one("billing/refunds", ProbataKind::Composition, ProbataState::Pending)]));
+fn a_round_waits_for_the_complete_run_and_not_for_each_test_it_proves() {
+    let refused = refused_ready(of(vec![one("complete", ProbataKind::Run, ProbataState::Pending), left(ProbataState::Waiting), review(ProbataState::Pending)]));
 
-    let (_, items) = ready(&repo, &state_with(task(ExecutionRole::Implementer))).unwrap();
-
-    assert_eq!(named(&items), ["billing/refunds composition"]);
+    assert!(!refused.message.contains(LEFT), "a test waiting for its run is not named: {}", refused.message);
+    assert_refused(Err(refused), "suites_not_passed", &["complete", "spec_run"]);
 }
 
 // spec: probata-delivery/probata-delivery/tests-pass-first
