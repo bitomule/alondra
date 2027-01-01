@@ -129,6 +129,7 @@ impl AppThreads {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("alondra-apps")
+            .on_thread_start(run_as_work_the_user_waits_for)
             .enable_all()
             .build()
             .context("cannot start the threads that answer the apps")?;
@@ -137,6 +138,16 @@ impl AppThreads {
 
     fn handle(&self) -> &tokio::runtime::Handle {
         self.0.as_ref().expect("the runtime is only taken when dropped").handle()
+    }
+}
+
+/// Builds and agents fill every core, and macOS gives these threads theirs first. Lowering the
+/// builds instead does not work: `nice` changes nothing, and a lower class starves their tests.
+/// The processes these threads start do not inherit it.
+fn run_as_work_the_user_waits_for() {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INITIATED, 0);
     }
 }
 
@@ -526,4 +537,36 @@ pub(crate) async fn assemble_with(
         service,
         _apps: apps,
     })
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    /// The class of the thread that runs it, as macOS schedules it.
+    fn class() -> u32 {
+        let (mut class, mut relative) = (libc::qos_class_t::QOS_CLASS_UNSPECIFIED, 0);
+        let read = unsafe { libc::pthread_get_qos_class_np(libc::pthread_self(), &mut class, &mut relative) };
+        assert_eq!(read, 0);
+        class as u32
+    }
+
+    #[test]
+    fn what_answers_the_apps_runs_before_builds_on_its_threads_and_on_the_ones_it_hands_work_to() {
+        let apps = AppThreads::start().unwrap();
+        let waited_for = libc::qos_class_t::QOS_CLASS_USER_INITIATED as u32;
+        let (own, handed) = classes_of(&apps);
+        assert_eq!((own, handed), (waited_for, waited_for));
+        assert_ne!(class(), waited_for, "the rest of the daemon keeps its class");
+    }
+
+    fn classes_of(apps: &AppThreads) -> (u32, u32) {
+        let (answer, answers) = std::sync::mpsc::channel();
+        apps.handle().spawn(async move {
+            let own = class();
+            let handed = alondra_core::clock::spawn_blocking(class).await.unwrap();
+            answer.send((own, handed)).unwrap();
+        });
+        answers.recv().unwrap()
+    }
 }
