@@ -334,6 +334,8 @@ fn the_close_card_says_the_worktrees_are_not_kept() {
 fn the_domain_files_of_the_component_never_reach_outside() {
     let sources = [
         ("crates/domain-rules/src/rules.rs", include_str!("rules.rs")),
+        ("crates/domain-rules/src/rules/close_rules.rs", include_str!("rules/close_rules.rs")),
+        ("crates/domain-rules/src/rules/transition.rs", include_str!("rules/transition.rs")),
         ("crates/domain-rules/src/rules/merged_work.rs", include_str!("rules/merged_work.rs")),
         ("crates/domain-model/src/lifecycle.rs", include_str!("../../domain-model/src/lifecycle.rs")),
         ("crates/domain-model/src/checks.rs", include_str!("../../domain-model/src/checks.rs")),
