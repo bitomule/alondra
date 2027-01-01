@@ -132,7 +132,7 @@
     }
   },
   "status": {
-    "badge": 0,
+    "badge": 1,
     "counts": [
       {
         "id": "inbox",

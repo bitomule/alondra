@@ -42,7 +42,7 @@ pub(crate) fn review_merged_work(domain: &mut DomainState, task: &TaskId, effect
 /// and the user is asked again once the task is parked like that again.
 pub(crate) fn keep_merged_question_current(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
     let mut newest: BTreeMap<TaskId, (u64, InteractionId)> = BTreeMap::new();
-    keep_undone_questions_current(domain);
+    keep_undone_questions_current(domain, effects)?;
     for i in domain.interactions.values().filter(|i| i.system_card == Some(SystemCard::MergedUnproven) && undone_card(i).is_none()) {
         let Scope::Task { task_id } = &i.scope else { continue };
         if newest.get(task_id).is_none_or(|(order, _)| *order < i.order) {
@@ -111,9 +111,15 @@ pub(crate) fn withdraw_undone_question(domain: &mut DomainState, task: &TaskId) 
     }
 }
 
+/// What a node is told when another task takes a point it said it will not do: its turn is over, so
+/// without this its task would wait for an answer nobody owes any more.
+const POINTS_GIVEN_AWAY: &str = "Another task has taken points of your approved plan that you said you will not do: do not do them, \
+and the user is no longer asked about them. If you still hold a pending point, prove it or name it in cleanup_done's not_done. \
+Otherwise end your work after the merge and call cleanup_done.";
+
 /// The question about undone points stands only while the task waits to close with exactly those
 /// points owed and nobody asked it for anything else.
-fn keep_undone_questions_current(domain: &mut DomainState) {
+fn keep_undone_questions_current(domain: &mut DomainState, effects: &mut Vec<DomainEffect>) -> Result<()> {
     let stale: Vec<InteractionId> = domain.interactions.values()
         .filter(|i| !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. }))
         .filter_map(|i| {
@@ -127,12 +133,22 @@ fn keep_undone_questions_current(domain: &mut DomainState) {
         })
         .collect();
     if stale.is_empty() {
-        return;
+        return Ok(());
     }
+    let given_away: BTreeSet<TaskId> = stale.iter().filter_map(|id| {
+        let card = undone_card(&domain.interactions[id])?;
+        let Scope::Task { task_id } = &domain.interactions[id].scope else { return None };
+        let held = &domain.checklists.get(task_id)?.items;
+        card.points.iter().any(|point| !held.iter().any(|item| item.id == *point)).then(|| task_id.clone())
+    }).collect();
     for card in &stale {
         domain.retire(card);
     }
     domain.derive_states();
+    for task in given_away {
+        notify(domain, &task, None, POINTS_GIVEN_AWAY, effects)?;
+    }
+    Ok(())
 }
 
 /// Whether `not_done` accounts for every point of the approved plan `task` still owes, and for no

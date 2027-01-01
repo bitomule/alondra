@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "ios",
-  "version": "ve5fe3d9c6bd0fa9d",
+  "version": "vecd0c94d39fdc1a8",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "v72c9fbf523877083",
+    "version": "v3397ed13fbb0ac6f",
     "summary": "2 questions · 3 to read · 2 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

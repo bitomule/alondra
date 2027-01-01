@@ -3160,7 +3160,7 @@
         }
       ],
       "status": {
-        "badge": 1,
+        "badge": 2,
         "counts": [
           {
             "id": "inbox",
@@ -3214,10 +3214,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v20e166b9ddf54eec"
+        "version": "v0f540eae96c07a9f"
       },
       "title": "Ya no hace falta que contestes",
-      "version": "v7c8e2e8625912f2c",
+      "version": "v0ba1aac5f4571d3b",
       "view": "card"
     }
   },
@@ -6042,7 +6042,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -6090,10 +6090,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v30f6c6b272e0f87c"
+        "version": "v3fd356042e08b963"
       },
       "title": "Subida la versión 1.2 a TestFlight",
-      "version": "v4606d4eea84d55d8",
+      "version": "vdd3cf0a884bbf20e",
       "view": "card"
     }
   },
@@ -6191,7 +6191,7 @@
         }
       ],
       "status": {
-        "badge": 0,
+        "badge": 1,
         "counts": [
           {
             "id": "inbox",
@@ -6239,10 +6239,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v30f6c6b272e0f87c"
+        "version": "v3fd356042e08b963"
       },
       "title": "He creado la tarea de tu petición",
-      "version": "v6304f4cd617ec9da",
+      "version": "v767da7dc39a7fc13",
       "view": "card"
     }
   },
@@ -7226,7 +7226,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7280,10 +7280,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Ejecutar bazelisk test",
-      "version": "vf724ac7f572abd8a",
+      "version": "v99f930ec327958c4",
       "view": "card"
     }
   },
@@ -7433,7 +7433,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7487,10 +7487,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Borrar los cambios sin guardar de su carpeta",
-      "version": "v54e92aa457409eb1",
+      "version": "v3ea3bef276515e8b",
       "view": "card"
     }
   }

@@ -395,6 +395,17 @@ fn test_marks_name_the_rule_and_the_method_of_their_suite() {
     assert!(text(&after, "specs/legacy/all-tests.feature").contains("@id:runs-every-test @all-tests\n"));
 }
 
+// spec: spec-cli/migrate/each-scenario-takes-the-tag-of-what-runs-its-tests
+#[test]
+fn each_scenario_takes_the_tag_of_what_runs_its_tests() {
+    let (_, after) = migrated(&project());
+
+    for (path, tags) in [("specs/shop/cart.feature", "  @id:pay @bazel"), ("specs/legacy/all-tests.feature", "  @id:runs-every-test @all-tests")] {
+        let feature = text(&after, path);
+        assert!(feature.lines().any(|line| line == tags), "{path}: {feature}");
+    }
+}
+
 // spec: spec-cli/migrate/implements-lines
 #[test]
 fn each_file_one_component_claims_says_so_and_a_shared_file_stays_with_the_rest() {

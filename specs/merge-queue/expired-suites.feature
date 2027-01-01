@@ -160,6 +160,13 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     Then "refunds" stays at the commit someone else pushed
     And pull request 7 is not merged
 
+  Scenario: A restart starts the count of runs again
+    Given the runner of "unit" ended 2 runs at "H" without a result before the daemon stopped
+    And it ends every later run at "H" without a result too
+    When the daemon starts and looks at pull request 7
+    Then the runner of "unit" runs the test 3 more times at "H"
+    And only then does pull request 7 go back to the node, once
+
   @id:restart-during-a-run
   Scenario: A restart while a test runs runs it again
     Given the daemon stopped while the test of "billing/refund-in-part [unit]" ran

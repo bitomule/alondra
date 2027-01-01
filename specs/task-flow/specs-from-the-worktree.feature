@@ -46,6 +46,12 @@ Feature: A change of specs of many files is proposed from the task's worktree
     When its agent proposes a file with a source, a file with its text, a path alone and a mockup with the source of its image
     Then the task holds the text read, the text sent, the removal and the copy of the image
 
+  @bazel
+  Scenario: A diagram named by its source is read as text
+    Given the worktree holds the diagram "draft/refund-flow.mmd"
+    When its agent proposes the path "specs/billing/refund-flow.mmd" with the source "draft/refund-flow.mmd"
+    Then the call is accepted and the task holds for "specs/billing/refund-flow.mmd" the exact text of that diagram
+
   @id:unreadable-source @bazel
   Scenario Outline: A source Alondra cannot take refuses the whole call
     When its agent proposes 3 files and the source of the second is <source>

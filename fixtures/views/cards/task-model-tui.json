@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "tui",
-  "version": "v81fb3138877c50ab",
+  "version": "va9182493b71df6ae",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "vc639bc370a5a1eed",
+    "version": "v9df27bb1f834d4a6",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

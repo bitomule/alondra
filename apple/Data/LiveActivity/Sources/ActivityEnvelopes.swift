@@ -13,13 +13,12 @@ public enum ActivityEnvelopes {
 
     private struct Payload: Decodable {
         let inbox: Int
-        let waiting: Int
         let working: Int
         let macName: String?
         let measuredAtMs: Int64
         let seq: UInt64
         enum CodingKeys: String, CodingKey {
-            case inbox, waiting, working, seq, macName = "mac_name", measuredAtMs = "measured_at_ms"
+            case inbox, working, seq, macName = "mac_name", measuredAtMs = "measured_at_ms"
         }
     }
 
@@ -31,7 +30,7 @@ public enum ActivityEnvelopes {
         for envelope in envelopes where envelope.kind == "activity" {
             guard let payload = contexts.lazy.compactMap({ open(envelope, with: $0) }).first else { continue }
             if let known = newest[envelope.sender], known.seq >= payload.seq { continue }
-            let counts = ActivityCounts(inbox: payload.inbox, waiting: payload.waiting, working: payload.working)
+            let counts = ActivityCounts(inbox: payload.inbox, working: payload.working)
             newest[envelope.sender] = (payload.seq, ActivityReport(macID: envelope.sender, macName: payload.macName, counts: counts,
                 measuredAt: Date(timeIntervalSince1970: Double(payload.measuredAtMs) / 1000)))
         }

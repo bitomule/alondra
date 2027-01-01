@@ -4,12 +4,12 @@
   "view": "model_prices",
   "key": "model_prices",
   "client": "ios",
-  "version": "vc495ac3df3837601",
+  "version": "v955924c5f0745b11",
   "cursor": "cursor-1",
   "title": "Modelos y precios",
   "summary": "Se actualizan solos",
   "status": {
-    "version": "vdeb0f87f1ac7ca66",
+    "version": "v1e50bcebda191222",
     "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -31,7 +31,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",

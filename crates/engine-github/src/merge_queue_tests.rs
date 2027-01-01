@@ -2066,6 +2066,31 @@ async fn after_a_restart_in_the_middle_of_a_run_the_tests_run_again_and_the_merg
     assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
 }
 
+// spec: merge-queue/expired-suites/a-restart-starts-the-count-of-runs-again
+#[tokio::test]
+async fn a_restart_starts_the_count_of_runs_again() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    for _ in 0..6 {
+        world.suites.ends("t", not_passed("unit", Unmet::NotRun, CUT), owes_test(UNIT));
+    }
+    let mut before = now();
+    until(&world, &mut before, |world| world.suites.requests().len() == 2).await;
+    drop(before);
+    assert!(feedback(&world.domain).is_empty(), "two runs are not enough to go back");
+    let mut after = now();
+
+    until(&world, &mut after, |world| !feedback(&world.domain).is_empty()).await;
+    rounds(&world, &mut after, 2).await;
+
+    assert_eq!(world.suites.requests(), vec![request_of("t", UPDATED); 5], "2 runs before the restart and 3 after it");
+    assert_eq!(feedback(&world.domain).len(), 1);
+    assert!(world.merged().is_empty());
+}
+
 /// Pull request 7 at the head Alondra's update left it at, with a test to run there, after the daemon
 /// stopped in the middle of that test and released the folder of its task as it started.
 async fn stopped_during_a_run(gate: Arc<Gate>) -> World {

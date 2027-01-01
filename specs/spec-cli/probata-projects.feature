@@ -58,6 +58,12 @@ Feature: The spec commands work on a Probata project
     And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
     And git lists no changed or new file in the checkout
 
+  Scenario: The standalone program reads and runs a Probata project too
+    Given "src/billing/refund.txt" holds "ok" and nothing is recorded in "refs/probata/ledger"
+    When "alondra-spec run billing" runs there
+    Then it ends with 0 and the line of "billing" in "refs/probata/ledger" holds the current fingerprint of that component
+    And "alondra-spec validate --json" then ends with 0 with "engine" named "probata", "status" "clean" and no items
+
   @id:run-shares-the-ledger
   Scenario: Running shares what it recorded with the remote
     Given "src/billing/refund.txt" holds "ok", nothing is recorded, and the checkout has a remote "origin"

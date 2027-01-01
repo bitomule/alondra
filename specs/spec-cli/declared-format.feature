@@ -24,3 +24,14 @@ Feature: The spec commands write the ledger the checkout reads
     Given a git checkout whose "alondra.toml" has "format = 1", ours holding inputs = "sha256:<B>" and theirs holding inputs = "sha256:<C>"
     When "alondra spec merge-ledger <common> <ours> <theirs> specs/ledger/billing/suites/unit.toml" runs there
     Then it ends with 0 and our file holds inputs = ["sha256:<B>", "sha256:<C>"] and a line break
+
+  Scenario Outline: A checkout of format 2 gets its entries as lists
+    Given a git checkout whose "alondra.toml" has "format = 2", with a component "billing" whose suite "unit" passes and the scenario "billing.refunds/full"
+    When <writer> there
+    Then <entry> holds <content>
+
+    Examples:
+      | writer                                                                                                                                             | entry                                                             | content                                                                                                                    |
+      | "alondra spec run billing --suite unit" runs                                                                                                       | "specs/ledger/billing/suites/unit.toml"                           | inputs = ["{the fingerprint of the suite}"] and a line break                                                               |
+      | record_validation writes "billing.refunds/full" as "adequate" with the verdict "met"                                                               | "specs/ledger/billing/scenarios/billing.refunds/full.toml"        | one "adequate" table, its header in double square brackets, with the current fingerprint and verdict "met"                 |
+      | "alondra spec merge-ledger", with ours and theirs both holding inputs = "sha256:{B}", runs                                                          | our file                                                          | inputs = ["sha256:{B}"] and a line break                                                                                    |

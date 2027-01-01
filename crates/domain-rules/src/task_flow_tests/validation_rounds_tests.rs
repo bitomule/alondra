@@ -255,6 +255,26 @@ fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() 
     assert_aggregate_rules(&s);
 }
 
+// spec: validation-rounds/validation-ways-out/a-round-waits-while-its-card-has-no-answer
+#[test]
+fn a_round_waits_while_its_card_has_no_answer() {
+    let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
+    hand_over(&mut s, "d", 4);
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
+    let card = validation(&s).exhausted.clone().expect("the card asks the user");
+    let cards = s.interactions.len();
+
+    let again = exec(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is missing again".into() });
+
+    assert!(again.is_err(), "the round is held until the user answers");
+    assert_eq!((validation(&s).exhausted.clone(), s.interactions.len()), (Some(card.clone()), cards));
+    assert!(s.open(&s.interactions[&card]), "the card still waits for the user");
+    assert_eq!(handover(&s), None, "no agent takes the work");
+    assert_aggregate_rules(&s);
+}
+
 // spec: validation-rounds/validation-ways-out/follows-a-merge-of-the-base
 #[test]
 fn a_record_read_on_the_commit_the_round_follows_moves_the_round_there_and_keeps_what_was_handed_over() {
@@ -298,6 +318,23 @@ fn a_delivery_sent_with_the_id_of_a_stored_card_is_refused_at_once_not_as_unread
 
     assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("interaction_id")), "{refused:?}");
     assert!(refused.message.contains("result-1") && refused.message.contains("interaction_id you have not used"), "{}", refused.message);
+}
+
+// spec: validation-rounds/validation-ways-out/a-delivery-sent-with-the-id-of-a-card-that-still-waits-is-refused-at-once
+#[test]
+fn a_delivery_sent_with_the_id_of_a_card_that_still_waits_is_refused_at_once() {
+    let mut s = approved();
+    must(&mut s, Actor::System, reading(vec![]));
+    must(&mut s, node("a"), present_checked("result-1", FULL));
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.readings.clear();
+    let waiting = s.interactions[&"result-1".into()].clone();
+
+    let refused = exec(&mut s, node("a"), present_checked("result-1", FULL)).unwrap_err();
+
+    assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("interaction_id")), "{refused:?}");
+    assert!(refused.message.contains("result-1") && refused.message.contains("interaction_id you have not used"), "{}", refused.message);
+    assert_eq!(s.interactions[&"result-1".into()], waiting, "the delivery that waits stays as it was");
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()));
 }
 
 // spec: validation-rounds/validation-ways-out/round-no-validator-takes

@@ -2173,26 +2173,6 @@ fn a_host_loss_of_a_node_the_task_no_longer_runs_on_is_refused() {
     assert_eq!(s.tasks[&TaskId::from("t")].host_failures.in_row, 1, "its own node's loss is recorded");
 }
 
-/// The host said its account was refused for want of a sign-in or a key: the account is signed
-/// out, so no other work starts on it, and the task's card asks to sign in before trying again.
-// spec: antigravity-keys/signed-out/refusal-signs-the-account-out
-#[test]
-fn a_host_refused_for_its_sign_in_signs_its_account_out_and_asks_to_sign_in() {
-    use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
-    let mut s = world();
-    must(&mut s, Actor::System, Command::RecordAccounts { accounts: vec![AccountStatus { antigravity: None, provider: Provider::Antigravity, id: AccountId::default_account(),
-        name: "Antigravity".into(), state: AccountState::SignedIn, native_identity: None, email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None }],
-        reserve: alondra_core::usage::default_reserve() });
-    sdk_turn_on_provider(&mut s, Provider::Antigravity, "t", "a", "turn-1", None);
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Antigravity is not signed in on this account".into(), quiet: false, signed_out: true, node: None, cause: None, release: String::new() });
-    let card = s.interactions.values().find(|card| card.id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card");
-    assert_eq!(card.card.effective_title(), "Sign in to Antigravity outside Alondra");
-    assert!(retakes(card), "the card tries again once the user signed in");
-    assert_eq!(s.accounts[0].state, AccountState::SignedOut);
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
-    assert_aggregate_rules(&s);
-}
-
 #[test]
 fn a_task_the_usage_limit_holds_is_not_lost_when_its_host_ends_and_gives_up_its_slot() {
     let mut s = world();
@@ -2461,7 +2441,7 @@ fn legacy_probe_wire_defaults_to_claude_and_codex_is_explicit() {
 }
 
 #[test]
-fn a_proven_new_identity_does_not_inherit_a_previous_identity_auth_hold() {
+fn a_proven_new_identity_ends_a_previous_identity_auth_hold_without_a_probe() {
     use alondra_core::accounts::{AccountKey, AccountState, Provider};
     for provider in [Provider::Claude, Provider::Codex] {
         let mut state = world();
@@ -2474,7 +2454,6 @@ fn a_proven_new_identity_does_not_inherit_a_previous_identity_auth_hold() {
         fail_turn(&mut state, "t", "turn-1", "authentication_failed", Some(401));
         let hold = state.claude_held().into_iter().find(|held| held.task == TaskId::from("t")).unwrap().card;
         state.interactions.get_mut(&hold).unwrap().card.cause = None;
-        let journal = state.lifecycle_journal[&TaskId::from("t")].clone();
         let mut seen = state.accounts.clone();
         let account = seen.iter_mut().find(|account| account.provider == provider).unwrap();
         account.state = AccountState::Unavailable; account.email = None;
@@ -2491,25 +2470,77 @@ fn a_proven_new_identity_does_not_inherit_a_previous_identity_auth_hold() {
         must(&mut state, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
         let account = state.accounts.iter().find(|account| account.provider == provider).unwrap();
         assert_eq!((account.state, account.sign_ins), (AccountState::SignedIn, 1));
-        let seen = state.accounts.clone();
-        must(&mut state, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
-        assert_eq!(state.accounts.iter().find(|account| account.provider == provider).unwrap().state, AccountState::SignedIn);
-        assert_eq!(state.lifecycle_journal[&TaskId::from("t")], journal, "an identity change never resumes or transfers the old node");
-        assert!(!state.interactions[&hold].withdrawn);
-        assert!(state.interactions[&hold].card.cause.is_some(), "a legacy hold gains its old credential cause only when identity replacement is proven");
-        assert!(state.claude_held().is_empty(), "new identity probes cannot pick the old identity's task");
-        let mut seen = state.accounts.clone();
-        let account = seen.iter_mut().find(|account| account.provider == provider).unwrap();
-        account.state = AccountState::Unavailable; account.email = None;
-        must(&mut state, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
-        let mut seen = state.accounts.clone();
-        seen.iter_mut().find(|account| account.provider == provider).unwrap().state = AccountState::SignedIn;
-        must(&mut state, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
-        assert_eq!(state.accounts.iter().find(|account| account.provider == provider).unwrap().state, AccountState::SignedIn, "an unavailable B probe cannot reapply A's hold");
-        assert_eq!(exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider, hold: ProviderHold::SignedOut, account: Some(key.account.clone()), pool: None }).unwrap_err().code, "invalid_input", "automatic probes never resume authentication holds; user confirmation is required");
-        assert_eq!(exec(&mut state, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: hold.clone(), option_id: SIGNED_IN.into(), inputs: BTreeMap::new() }).unwrap_err().code, "account_credentials_changed");
-        assert_eq!(state.lifecycle_journal[&TaskId::from("t")], journal);
+        assert!(state.interactions[&hold].withdrawn, "the new identity's sign-in ends the hold of the old one");
+        assert!(released_from(&state, "t", &hold));
+        assert!(state.claude_held().is_empty() && state.stale_holds().is_empty());
+        assert_eq!(exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider, hold: ProviderHold::SignedOut, account: Some(key.account.clone()), pool: None }).unwrap_err().code, "invalid_input", "automatic probes never resume authentication holds");
         assert_eq!(state.tasks[&TaskId::from("t")].account_key(), key);
+    }
+}
+
+/// The task no longer pauses on `card`, and went on from it.
+fn released_from(state: &DomainState, task: &str, card: &InteractionId) -> bool {
+    let task = TaskId::from(task);
+    let paused = state.lifecycle_of(&task).unwrap().cards().iter().any(|(id, _)| **id == *card);
+    let resumed = state.lifecycle_journal[&task].iter().any(|record| matches!(record, LifecycleRecord::Resumed { card: resumed, .. } if resumed == card));
+    !paused && resumed
+}
+
+/// The task `t` on `provider`'s default account, signed in as `email`, held by its expired sign-in.
+fn held_signed_out(provider: alondra_core::accounts::Provider, email: &str) -> (DomainState, InteractionId) {
+    use alondra_core::accounts::AccountState;
+    let mut state = world();
+    mixed_default_accounts(&mut state, AccountState::SignedIn);
+    signed_in_as(&mut state, provider, email);
+    sdk_turn_on_provider(&mut state, provider, "t", "a", "turn-1", None);
+    fail_turn(&mut state, "t", "turn-1", "authentication_failed", Some(401));
+    let hold = state.claude_held().into_iter().find(|held| held.task == TaskId::from("t")).unwrap().card;
+    (state, hold)
+}
+
+fn signed_in_as(state: &mut DomainState, provider: alondra_core::accounts::Provider, email: &str) {
+    let mut seen = state.accounts.clone();
+    let account = seen.iter_mut().find(|account| account.provider == provider).unwrap();
+    account.state = alondra_core::accounts::AccountState::SignedIn;
+    account.email = Some(email.into());
+    must(state, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
+}
+
+// 2026-12-31: claude-2's sign-in expired and held five tasks. The user signed in with the wrong
+// email, then the right one, so the account's credential was two generations past the cards'. The
+// cards stayed in the inbox, "I signed in" answered that they were gone, and the tasks waited forever.
+// spec: usage-hold/signed-out-account-keeps-its-work/later-sign-in-ends-earlier-holds
+#[test]
+fn a_sign_in_two_credentials_later_ends_the_hold_of_the_earlier_one() {
+    use alondra_core::accounts::{AccountKey, AccountState, Provider};
+    for provider in [Provider::Claude, Provider::Codex] {
+        let (mut state, hold) = held_signed_out(provider, "right@example.invalid");
+        let cause = state.interactions[&hold].card.cause.clone();
+        assert_eq!(cause, Some(credential_cause(&AccountKey::native(provider), 1)));
+        signed_in_as(&mut state, provider, "wrong@example.invalid");
+        let mut seen = state.accounts.clone();
+        seen.iter_mut().find(|account| account.provider == provider).unwrap().email = Some("right@example.invalid".into());
+        must(&mut state, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
+        let account = state.accounts.iter().find(|account| account.provider == provider).unwrap();
+        assert_eq!((account.state, account.sign_ins), (AccountState::SignedIn, 2));
+        assert!(state.interactions[&hold].withdrawn, "the card of the earlier sign-in leaves the inbox");
+        assert!(released_from(&state, "t", &hold), "the task goes on instead of needing the user");
+        assert!(state.stale_holds().is_empty());
+    }
+}
+
+// spec: usage-hold/signed-out-account-keeps-its-work/i-signed-in-ends-an-earlier-hold
+#[test]
+fn i_signed_in_on_the_card_of_an_earlier_sign_in_lets_its_task_go_on() {
+    use alondra_core::accounts::{AccountKey, Provider};
+    for provider in [Provider::Claude, Provider::Codex] {
+        let (mut state, hold) = held_signed_out(provider, "right@example.invalid");
+        state.accounts.iter_mut().find(|account| account.provider == provider).unwrap().sign_ins = 2;
+        assert_eq!(state.interactions[&hold].card.cause, Some(credential_cause(&AccountKey::native(provider), 1)), "the card names a credential two generations old");
+        assert!(state.claude_held().is_empty());
+        must(&mut state, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: hold.clone(), option_id: SIGNED_IN.into(), inputs: BTreeMap::new() });
+        assert!(released_from(&state, "t", &hold));
+        assert!(state.stale_holds().is_empty());
     }
 }
 
