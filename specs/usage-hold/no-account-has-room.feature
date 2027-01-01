@@ -38,3 +38,17 @@ Feature: With every signed-in account out of usage and no reset time, the app sa
     And the notice reads "No hay ninguna cuenta de proveedor disponible: revisa Cuentas"
     And in English the header reads "No provider account is available · check Accounts"
     And in English the notice reads "No provider account is available: check Accounts"
+
+  Scenario: With no signed-in account a queued task says to check Accounts
+    Given a Mac whose only Claude account is signed out and whose only Codex account is pay per use
+    And a queued task that has not started
+    When its state is read in Spanish
+    Then it reads "No hay ninguna cuenta de proveedor disponible · revisa Cuentas"
+    And in English it reads "No provider account is available · check Accounts"
+
+  @id:used-up-beside-signed-out-and-off
+  Scenario: One account out of usage beside a signed-out one and one turned off says there is no usage left
+    Given a Mac with a signed-in Claude subscription account refused for its usage limit with no reset time, a signed-out one and one turned off
+    When Alondra pauses new work and tells the phone in Spanish
+    Then the notice reads "Sin margen de uso: sigue cuando una cuenta tenga margen"
+    And the header and a queued task wait for an account to have room, not for a sign-in

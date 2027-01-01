@@ -329,7 +329,7 @@ discard and Alondra deletes it as it is.")
 pub fn post_merge_reminder(title: &str, task: &TaskId, reason: &str) -> String {
     format!("Your task “{title}” has its delivery accepted and merged, and you said work remains after the \
 merge: {reason}. Do it now: the task stays in progress until you say it ended. If your approved plan \
-still has unproved points, call present_result with every point and its evidence first. When the \
+still has unproved points, call present_result with every point and its evidence first. {LEAVE_UNDONE}. When the \
 work ends, call post_merge_work \
 with task_id {task} without reason. Then remove what you generated for this task outside \
 the worktree (build caches, temporary files) with the project's own tools, never files or links inside the \
@@ -398,9 +398,17 @@ pub fn node_closing_notice() -> String {
     "Your task is closing: your cleanup is confirmed and this session ends now, so nothing is asked of the user. \
 Stop here and end your turn.".into()
 }
-pub fn plan_after_acceptance_notice() -> String {
-    "Your delivery was accepted and the task is closing, so a plan is not reviewed: do not go on with it. Finish \
-the cleanup Alondra asked for and call cleanup_done. New work goes to the orchestrator as a new request.".into()
+/// How a node closes an accepted task with a point of its plan that it will not do.
+pub const LEAVE_UNDONE: &str = "If a point will not be done in this task, never mark it as done: call cleanup_done with every pending \
+point in not_done, each with its reason, and end your turn. The user decides whether the task closes without it";
+/// `owed` are the points of the approved plan the task still owes.
+pub fn plan_after_acceptance_notice(owed: &[&ChecklistItem]) -> String {
+    let pending = if owed.is_empty() { String::new() } else {
+        format!(" The approved plan still needs evidence for {}. {LEAVE_UNDONE}.",
+            owed.iter().map(|item| format!("{} “{}”", item.id, item.text)).collect::<Vec<_>>().join(", "))
+    };
+    format!("Your delivery was accepted and the task is closing, so a plan is not reviewed: do not go on with it.{pending} Finish \
+the cleanup Alondra asked for and call cleanup_done. New work goes to the orchestrator as a new request.")
 }
 pub fn delivery_withdrawn_for_questions() -> String {
     "You asked the user something after your final delivery, so that delivery was withdrawn and the task \
@@ -560,14 +568,15 @@ impl DomainState {
         if delivered_by_alondra && self.merged_pr(task).is_some() && self.open_prs(task).next().is_none() && !self.post_merge_owed(task) {
             return Vec::new();
         }
-        self.unproved_checklist(task)
+        self.unproved_checklist(task).into_iter()
+            .filter(|item| !task.wrap_up.left_undone.iter().any(|point| point.item == item.id)).collect()
     }
     pub fn require_checklist_proof(&self, task: &Task) -> Result<()> {
         let pending = self.checklist_owed(task);
         if pending.is_empty() { return Ok(()) }
         refuse("checklist_incomplete", "checklist", &format!(
-            "the approved plan still needs evidence for {}. Finish that work and call present_result with every point and its evidence before ending post_merge_work or calling cleanup_done",
-            pending.iter().map(|item| format!("{} “{}”", item.id, item.text)).collect::<Vec<_>>().join(", ")))
+            "the approved plan still needs evidence for {}. Finish that work and call present_result with every point and its evidence before ending post_merge_work or calling cleanup_done. {}",
+            pending.iter().map(|item| format!("{} “{}”", item.id, item.text)).collect::<Vec<_>>().join(", "), LEAVE_UNDONE))
     }
     pub fn targets(&self, task: &TaskId, targets: &[DeliveryTarget]) -> Result<()> {
         let t = self.task(task)?;
@@ -688,7 +697,7 @@ impl DomainState {
                 return refuse(CLOSING, "interaction_id", &node_closing_notice());
             }
             if card.plan.is_some() && self.in_cleanup(t) {
-                return refuse(CLOSING, "plan", &plan_after_acceptance_notice());
+                return refuse(CLOSING, "plan", &plan_after_acceptance_notice(&self.checklist_owed(t)));
             }
         }
         self.recipient(to)?;

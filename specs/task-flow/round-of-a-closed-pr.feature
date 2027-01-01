@@ -23,6 +23,12 @@ Feature: A round of validation ends with the pull request it validates
     Then round 1 ends with state "blocked"
     And the task hands over to a new implementer
 
+  Scenario: The round on an earlier commit of the last open pull request ends too
+    Given a task whose round 1 validates commit "c1" of "owner/app#8", its only open pull request of that repository
+    And "owner/app#8" is now at commit "c2"
+    When "owner/app#8" is closed without merging
+    Then round 1 ends with state "blocked" and findings that name "owner/app#8"
+
   @id:another-round-goes-on
   Scenario: Closing another pull request leaves the round open
     Given a task whose round 1 validates the commit of its open pull request "owner/app#8"

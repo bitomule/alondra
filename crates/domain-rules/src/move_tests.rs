@@ -7,7 +7,7 @@ use alondra_core::model_selection::*;
 use alondra_domain::{Capacity, LiveState};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn account(provider: Provider, id: &str, state: AccountState) -> AccountStatus {
+pub(super) fn account(provider: Provider, id: &str, state: AccountState) -> AccountStatus {
     AccountStatus { antigravity: None, provider, id: AccountId::parse(id).unwrap(), name: format!("{id} name"), state, native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None }
 }
 pub(super) fn catalog(provider: Provider, id: &str, model: &str) -> AccountModelCatalog {
@@ -43,7 +43,7 @@ pub(super) fn on_codex() -> DomainState {
     ] });
     s
 }
-fn move_to(s: &mut DomainState, account: AccountKey) -> Result<CommandOutcome, DomainError> {
+pub(super) fn move_to(s: &mut DomainState, account: AccountKey) -> Result<CommandOutcome, DomainError> {
     let stamp = s.task_selection_stamp(&"t".into()).unwrap();
     exec(s, user(), Command::MoveTask { task_id: "t".into(), expected_selection: stamp, account })
 }
@@ -442,39 +442,42 @@ fn a_task_whose_account_used_up_its_session_is_out_of_quota_while_its_turn_still
     assert_eq!(s.moving_to(&t), Some(&claude()), "the open turn does not hold the move back");
 }
 
-/// Antigravity accounts run nodes: a task moves to one whose catalog offers a model.
-// spec: antigravity-nodes/nodes/task-moves-to-antigravity
+// 2026-12-31: a task held by claude-2's expired sign-in, its card naming a credential the account
+// had since replaced, was moved to another account: the move finished and the task kept waiting.
+// spec: usage-hold/signed-out-account-keeps-its-work/move-ends-an-earlier-hold
 #[test]
-fn a_task_moves_to_an_antigravity_account() {
+fn a_move_ends_a_sign_in_hold_an_earlier_credential_left() {
     let mut s = on_codex();
-    let mut statuses = s.accounts.clone();
-    let mut antigravity = account(Provider::Antigravity, "default", AccountState::SignedIn);
-    antigravity.antigravity = Some(alondra_core::accounts::AntigravityStatus::of(&Default::default(), false));
-    statuses.push(antigravity);
-    must(&mut s, Actor::System, Command::RecordAccounts { accounts: statuses, reserve: alondra_core::usage::default_reserve() });
-    must(&mut s, Actor::System, Command::RecordModelCatalog { catalog: catalog(Provider::Antigravity, "default", "gemini") });
-    let target = AccountKey::native(Provider::Antigravity);
-    assert!(s.move_task_action(&"t".into(), target.clone()).enabled);
-    move_to(&mut s, target.clone()).unwrap();
-    assert_eq!(s.moving_to(&"t".into()), Some(&target));
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn".into(),
+        failure: Some(SdkApiFailure { error: "authentication_failed".into(), status: Some(401), ..Default::default() }), failed: None });
+    let card = s.claude_held().into_iter().find(|held| held.task == TaskId::from("t") && held.hold == ProviderHold::SignedOut).unwrap().card;
+    s.accounts.iter_mut().find(|account| account.provider == Provider::Codex).unwrap().sign_ins = 2;
+    assert!(s.claude_held().is_empty(), "the card names a credential two generations old");
+    moved_and_deferred(&mut s);
+    assert!(s.interactions[&card].withdrawn, "the card of the hold the task left stays in the inbox");
+    assert!(s.lifecycle_of(&"t".into()).unwrap().cards().iter().all(|(id, _)| **id != card), "the task no longer waits on the card");
+    assert_eq!(situation(&s), Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)), "it starts on the account it moved to");
 }
 
-/// The key of a named Antigravity account changes while other commits land: its record is judged
-/// on the domain as it stands, so it never fails as stale after the key was already written.
-// spec: antigravity-nodes/nodes/key-change-recorded-against-the-current-state
+// The live tasks of 2026-12-31 had already moved, their card left behind: the next time the
+// account is seen signed in ends it, and the task starts with what the move left it.
+// spec: usage-hold/signed-out-account-keeps-its-work/later-sign-in-ends-earlier-holds
 #[test]
-fn a_credential_change_is_recorded_whatever_committed_since_it_was_read() {
+fn a_task_that_moved_off_an_earlier_sign_in_hold_starts_once_the_account_is_seen_signed_in() {
     let mut s = on_codex();
-    let mut statuses = s.accounts.clone();
-    let mut studio = account(Provider::Antigravity, "studio", AccountState::SignedIn);
-    studio.antigravity = Some(alondra_core::accounts::AntigravityStatus::of(&alondra_core::antigravity_account::Settings::of(alondra_core::antigravity_account::Access::ApiKey), false));
-    statuses.push(studio);
-    must(&mut s, Actor::System, Command::RecordAccounts { accounts: statuses, reserve: alondra_core::usage::default_reserve() });
-    let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: s.data_epoch.clone(), command_id: "credential".into(), expected_revision: 0,
-        command: Command::RecordAccountCredential { account: AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap()), set: true } };
-    must(&mut s, user(), Command::SetPriority { task_id: "t".into(), priority: TaskPriority::Low });
-    s.execute(&user(), &envelope).unwrap();
-    let recorded = s.accounts.iter().find(|status| status.id.as_str() == "studio").unwrap();
-    assert!(recorded.antigravity.as_ref().unwrap().key_set);
-    assert_eq!(recorded.sign_ins, 1);
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn".into(),
+        failure: Some(SdkApiFailure { error: "authentication_failed".into(), status: Some(401), ..Default::default() }), failed: None });
+    let card = s.claude_held().into_iter().find(|held| held.task == TaskId::from("t") && held.hold == ProviderHold::SignedOut).unwrap().card;
+    s.accounts.iter_mut().find(|account| account.provider == Provider::Codex).unwrap().sign_ins = 2;
+    move_to(&mut s, claude()).unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None });
+    s.leave_for_the_move(&"t".into(), &mut Lifecycles::new()).unwrap();
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().pending_inputs().is_empty(), "the move left the task what to start with");
+    assert!(s.lifecycle_of(&"t".into()).unwrap().cards().iter().any(|(id, _)| **id == card), "the card outlived the move, as it did before the fix");
+    let mut seen = s.accounts.clone();
+    seen.iter_mut().for_each(|account| if account.state != AccountState::Disabled { account.state = AccountState::SignedIn });
+    must(&mut s, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
+    assert!(s.interactions[&card].withdrawn);
+    assert!(s.lifecycle_of(&"t".into()).unwrap().cards().iter().all(|(id, _)| **id != card), "the task no longer waits on the card");
+    assert!(s.stale_holds().is_empty());
 }

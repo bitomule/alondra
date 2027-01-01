@@ -51,6 +51,23 @@ fn a_rule_written_after_the_migration_goes_back_to_the_old_form() {
     assert!(undone.converted.iter().any(|entry| entry["path"] == "specs/billing/refunds.feature" && entry["rules"] == serde_json::json!(["late"])));
 }
 
+// spec: spec-cli/migrate-back/later-judged-rule-old-form
+#[test]
+fn a_judged_rule_written_after_the_migration_goes_back_to_the_old_form() {
+    let before = project();
+    let (forward, mut after) = migrated(&before);
+    let path = "specs/billing/refunds.feature";
+    let refunds = text(&after, path);
+    after.0.insert(path.to_owned(), format!("{refunds}\n  @id:neat @agent\n  Scenario: The list of refunds is neat\n    Criteria: every amount is aligned\n    Given two refunds\n    When they are listed\n    Then the list reads well\n").into_bytes());
+
+    let undone = back(&before, &forward, &after, "specs", "docs/decisions", "2026-12-17");
+
+    let refunds = text(&applied(&after, &undone), path);
+    assert!(refunds.ends_with("\n  @id:neat @judged\n  Scenario: The list of refunds is neat\n    Given two refunds\n    When they are listed\n    Then the list reads well\n"), "{refunds}");
+    assert!(!refunds.contains("@agent") && !refunds.contains("Criteria:"), "{refunds}");
+    assert!(undone.converted.iter().any(|entry| entry["path"] == path && entry["rules"] == serde_json::json!(["neat"])), "{:?}", undone.converted);
+}
+
 // spec: spec-cli/migrate-back/later-decision-back
 #[test]
 fn a_decision_written_after_the_migration_goes_back_among_the_decisions() {

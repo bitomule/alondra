@@ -249,6 +249,21 @@ to the point, with its labels in the user's language.
   400 characters) and one of those shapes, all before its first checklist line; headings may go
   between them. A Mermaid diagram goes in a `mermaid` code block. A plan without that opening comes
   back to you.
+  <!-- implements: spec-summaries/guidance/the-guide-says-how-to-write-a-plan-that-is-read-in-one-go -->
+- **A plan is read in one go**, on a phone:
+  - Each checklist line is one short sentence, at most 160 characters. Names of files, rules and
+    tests go in the details.
+  - What you chose without asking the user (a limit, a number, a behaviour) goes before the
+    checklist, one line each, in a callout. Leave it out when there is nothing; what the user
+    decided is never in it.
+
+    ```markdown
+    > [!IMPORTANT]
+    > - Long code means more than 100 lines
+    ```
+  - The sections after the last checklist line are shown folded: how it is done, how it is checked
+    and its limits go there.
+  - Say each thing once in the whole plan.
 - **A plan that goes with specs** is opened by the `summary` you sent with `propose_specs`: Alondra
   shows it first, so the plan starts after it and does not repeat it.
 
@@ -398,6 +413,12 @@ to the point, with its labels in the user's language.
   happens. After the merge, finish the remaining work and present a new final result with every
   point and its evidence, including the points already proved. Then end `post_merge_work` without
   `reason`; `cleanup_done` and task completion are refused while any point still lacks proof.
+  <!-- implements: task-close/undone-points -->
+  A point that will not be done in this task (a measurement scheduled for weeks later, one that no
+  longer applies) is never marked as done, not even with a note that says so. Call `cleanup_done`
+  with `not_done`: every point still without evidence, each with its `reason` in the user's language
+  (why, and what covers it if something does). The user gets one card and decides whether the task
+  closes without it or goes on: end your turn. A revised plan is not reviewed after the acceptance.
 - When that work, after your PR merged, has to wait for other work to land (another task's fix
   on the default branch), call `post_merge_work` with its `reason` (what you will do then) and
   `waits_for` naming what you wait for: an Alondra task id (`t-…`) or a pull request an Alondra

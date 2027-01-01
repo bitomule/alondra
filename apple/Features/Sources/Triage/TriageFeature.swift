@@ -32,6 +32,8 @@ public struct TriageFeature: Sendable {
         public var machinePresented = false
         public var focusedID: String?
         public var newerQueueWaiting = false
+        /// Whether the whole queue is on screen as a list, so every card is loaded and not only the front ones.
+        public var listsQueue = false
         public var swipe: Swipe?
         public var skips = 0
         public var optimistic = Optimistic()
@@ -58,14 +60,9 @@ public struct TriageFeature: Sendable {
             return (0 ..< min(TriageFeature.depth, orderedIDs.count)).map { orderedIDs[(index + $0) % orderedIDs.count] }
         }
         public var status: ViewStatus? { screen.document?.status }
-        /// The cards the queue shows that ask for something, so the tab and the app icon never count
-        /// one the queue hides nor one that is only read.
-        public var badge: Int {
-            guard let queue = screen.document?.sections.first(where: { $0.id == "queue" }),
-                  let ids = queue.cardIds, let waits = queue.cardWaits, waits.count == ids.count else { return orderedIDs.count }
-            let waiting = Dictionary(zip(ids, waits), uniquingKeysWith: { first, _ in first })
-            return orderedIDs.filter { waiting[$0] != "read" }.count
-        }
+        /// Every card the queue shows, so the tab, the app icon and the Live Activity count what the
+        /// Mac counts, and never one the queue hides.
+        public var badge: Int { orderedIDs.count }
         /// Nil until the Mac's first queue arrives, so a fresh launch keeps the number a push set.
         public var iconBadge: Int? { screen.document == nil || screen.document?.savedAt != nil ? nil : badge }
         public var queueTitle: String? { screen.document?.sections.first { $0.id == "queue" }?.title }
@@ -98,6 +95,12 @@ public struct TriageFeature: Sendable {
             case .missing: return TriageFeature.loadFailure
             case .loading, .loaded: return nil
             }
+        }
+
+        mutating func bring(_ id: String) {
+            guard let position = orderedIDs.firstIndex(of: id) else { return }
+            index = position
+            arrivals.removeAll { $0 == id }
         }
 
         fileprivate var stampShowing: Bool { visibleIDs.contains { cards[id: $0]?.actions.stamp != nil } }
@@ -135,6 +138,7 @@ public struct TriageFeature: Sendable {
         case task
         case disappeared
         case focus(String)
+        case queueListed(Bool)
         case screen(ScreenFeature.Action)
         case cards(IdentifiedActionOf<TriageCardFeature>)
         case next
@@ -224,6 +228,9 @@ public struct TriageFeature: Sendable {
                 discardCards(&state) { !optimistic.isSending($0) }
                 state.newerQueueWaiting = false
                 return shown
+            case .queueListed(let listed):
+                state.listsQueue = listed
+                return keepWindowObserved(&state)
             case .screen(.missing) where state.screen.key != .home:
                 return Self.show(.home, in: &state)
             case .screen(.loaded(let document)):
@@ -586,7 +593,7 @@ public struct TriageFeature: Sendable {
     }
 
     private func keepWindowObserved(_ state: inout State) -> Effect<Action> {
-        let wanted = state.visibleIDs
+        let wanted = state.listsQueue ? state.orderedIDs : state.visibleIDs
         let optimistic = state.optimistic
         discardCards(&state) { !wanted.contains($0) && !optimistic.isSending($0) }
         let epoch = state.screen.document?.dataEpoch ?? ""

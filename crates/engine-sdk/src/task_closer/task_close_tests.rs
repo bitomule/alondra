@@ -1156,6 +1156,48 @@ async fn closing_the_task_from_the_unproven_card_finishes_it_and_releases_its_wo
     assert_removed(&world, &world.own).await;
 }
 
+// spec: task-close/undone-points/the-agent-names-the-undone-point-and-the-user-gets-one-card
+// spec: task-close/undone-points/the-user-s-answer-closes-the-task-or-sends-it-back-to-work
+// spec: task-close/undone-points/the-undone-point-survives-a-restart
+#[tokio::test]
+async fn a_merged_task_closes_with_a_point_undone_once_the_user_says_so() {
+    let mut world = World::undelivered();
+    let plan = "- [ ] Prepare the release\n- [ ] Repeat the count two weeks later\n";
+    world.send(Actor::System, Command::HoldHook {
+        interaction_id: "plan".into(), task_id: "t".into(), agent_id: SESSION.into(), hold: Hold::Plan, body: plan.into(), options: Hold::Plan.options(),
+        card: CardSpec::new(CardKind::Review, "Review the release plan").content(ContentKind::Plan, plan),
+    });
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+    world.register_pr("pr", "example/repo", 7, HEAD);
+    world.send(agent(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Repeat the count".into()), waits_for: vec![] });
+    let pr = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() }];
+    world.send(agent(), Command::PresentResult {
+        checklist: vec![alondra_domain_model::ChecklistMark { item: "1".into(), evidence: vec![alondra_domain_model::Evidence {
+            kind: alondra_domain_model::EvidenceKind::Commit, value: HEAD.into(), detail: None }] }],
+        attachments: vec![], task_id: "t".into(), interaction_id: "final".into(), body: "Done".into(), targets: pr.clone(),
+        is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &pr, true),
+    });
+    world.send(user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: pr });
+    world.merge("pr", HEAD);
+    let undone = vec![alondra_domain_model::PointNotDone { item: "2".into(), reason: "It is scheduled for 15 January".into() }];
+    world.send(agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: vec![], not_done: undone.clone() });
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::NeedsYou);
+    assert!(world.own.exists(), "nothing is removed while the user decides");
+    let card = world.rig.domain.state().unwrap().interactions.values()
+        .find(|card| card.system_card == Some(SystemCard::MergedUnproven)).expect("the card about the undone point").id.clone();
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, inputs: Default::default(),
+        option_id: alondra_domain_model::close_problem::UNDONE_CLOSE.into() });
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::Done);
+    assert_removed(&world, &world.own).await;
+    world.reopen_domain();
+    assert_eq!(world.rig.task().wrap_up.left_undone, undone);
+    let state = world.rig.domain.state().unwrap();
+    let marks = &state.checklist_marks[&InteractionId::from("final")];
+    assert_eq!(marks.iter().map(|mark| mark.item.as_str()).collect::<Vec<_>>(), ["1"], "the point is not among the proved ones");
+}
+
 // spec: task-close/merged-work/merge-observed-twice
 #[tokio::test]
 async fn a_merge_observed_twice_releases_the_worktrees_once() {
@@ -1277,6 +1319,66 @@ async fn a_task_that_comes_to_wait_while_the_daemon_runs_gives_up_its_worktree()
     assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
     closer.abort();
     let _ = closer.await;
+    node.domain.stop_sdk_owners();
+}
+
+// spec: task-close/idle-worktree-release/a-started-task-that-comes-to-wait-for-a-free-slot-gives-up-its-clean-worktree-while-the-daemon-runs
+#[tokio::test]
+async fn a_task_whose_node_closed_gives_up_its_worktree_while_it_waits_in_the_queue() {
+    use alondra_engine_admission::AdmissionOf as _;
+    use alondra_engine_admission::admission::{Limit, Tuning};
+    let world = World::undelivered();
+    world.rig.domain.admission().tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(0)) });
+    let mut seen = Default::default();
+    assert_eq!(world.rig.domain.engine().release_waiting_worktrees(&mut seen, false).await, (0, 0), "its node still has it");
+    assert!(world.own.exists());
+    world.release_node();
+    assert!(world.rig.task().agent_id.is_none() && world.rig.task().released.is_some(), "it waits for a new node");
+    assert_eq!(world.rig.domain.engine().release_waiting_worktrees(&mut seen, false).await.0, 1);
+    assert!(!world.own.exists());
+    assert!(git::branch_exists(&world.root.join("repo"), "worktree-t"), "its branch stays");
+    assert_eq!(world.record_of(&world.own), Some(WorktreeEnd::ReleasedWhileIdle));
+}
+
+// spec: task-close/idle-worktree-release/a-started-task-that-comes-to-wait-for-a-free-slot-gives-up-its-clean-worktree-while-the-daemon-runs
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_whose_next_turn_waits_for_a_slot_gives_up_its_worktree() {
+    use crate::engine_fixtures::sdk_node_fixture::SDK_TASK;
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::in_task_worktree("Write the notes");
+    let dir = node.worktree();
+    crate::engine_fixtures::sdk_node_fixture::settle(&mut node.driver);
+    node.set_limit(0);
+    node.give_slots_back(&[SDK_TASK]);
+    node.driver.release_host().unwrap();
+    node.domain.sdk_owners().driven_by_hand.lock().unwrap().remove(node.driver.agent());
+    node.driver.let_go();
+    node.tell(SDK_TASK, "Now the changelog");
+    assert_eq!(node.waiting_turns(), [SDK_TASK]);
+    assert_eq!(node.domain.engine().release_waiting_worktrees(&mut Default::default(), false).await.0, 1);
+    assert!(!dir.exists());
+    let branch = format!("worktree-{}", alondra_engine_ports::worktrees::slug(SDK_TASK));
+    assert!(git::branch_exists(&node.home.join("repo"), &branch), "its branch stays");
+    assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+    node.domain.stop_sdk_owners();
+}
+
+/// The slot can be given after the closer saw the task in the queue and before it looks at the folder.
+// spec: task-close/idle-worktree-release/a-started-task-that-comes-to-wait-for-a-free-slot-gives-up-its-clean-worktree-while-the-daemon-runs
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_got_its_slot_keeps_the_worktree_its_agent_is_about_to_start_in() {
+    use crate::engine_fixtures::sdk_node_fixture::SDK_TASK;
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::in_task_worktree("Write the notes");
+    let dir = node.worktree();
+    crate::engine_fixtures::sdk_node_fixture::settle(&mut node.driver);
+    node.driver.release_host().unwrap();
+    node.tell(SDK_TASK, "Now the changelog");
+    let state = node.domain.state().unwrap();
+    assert!(state.tasks[&TaskId::from(SDK_TASK)].owns_slot() && !state.lifecycle_of(&SDK_TASK.into()).unwrap().pending_inputs().is_empty());
+    drop(state);
+    assert_eq!(node.domain.engine().release_idle_worktrees(&SDK_TASK.into()).await.unwrap().0, 0);
+    assert!(dir.exists());
     node.domain.stop_sdk_owners();
 }
 
@@ -1963,6 +2065,21 @@ async fn a_clean_subagent_folder_nobody_owns_is_deleted_without_a_card() {
     assert!(world.rig.discard_cards().is_empty());
 }
 
+// spec: task-close/orphan-subagent-worktrees/the-log-names-each-clean-orphan-folder-deleted
+#[test]
+fn the_deletion_of_a_clean_orphan_folder_is_logged_with_its_path_and_the_space_freed() {
+    clock::VirtualRuntime::new(T0).unwrap().block_on(async {
+        let log = alondra_foundation::log::record_run();
+        let world = World::undelivered();
+        let dir = orphan(&world, "agent-a1");
+        world.start().await;
+        assert!(!dir.exists());
+        let lines: Vec<String> = log.lines().into_iter().filter(|line| line.contains("repo/.claude/worktrees/agent-a1")).collect();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("which no task held, freed "), "{lines:?}");
+    });
+}
+
 // spec: task-close/orphan-subagent-worktrees/unsaved-orphan-asks-once
 #[tokio::test]
 async fn unsaved_work_in_an_orphan_folder_raises_one_card_across_starts() {
@@ -2203,7 +2320,7 @@ async fn a_close_that_waits_for_a_change_of_session_that_is_aborted_closes_the_t
     use crate::sdk_owner::fixtures::{NoClaudeSessions, Slice, TASK};
     let slice = Slice::new();
     let agent = closing_while_its_session_changes(&slice).await;
-    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new() });
+    slice.run(&Actor::Agent { agent_id: agent.clone() }, "cleaned", Command::ConfirmCleanup { task_id: TASK.into(), discard: Vec::new(), not_done: vec![] });
     let timing = Timing::new(None);
     let now = alondra_core::now_millis();
     pass(&*slice.domain, &NoClaudeSessions, &timing, now).await.unwrap();

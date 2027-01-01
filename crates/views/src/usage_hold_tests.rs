@@ -109,12 +109,22 @@ fn a_reset_time_shows_only_while_it_is_ahead() {
 // spec: usage-hold/held-state/card-names-the-provider
 #[test]
 fn the_card_of_the_hold_says_what_it_waits_for_and_names_the_provider() {
-    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
-        assert_eq!(explanations(&one(provider, None)), [
+    for (provider, name, resets_at) in [(Provider::Claude, "Claude", None), (Provider::Claude, "Claude", Some(NOON)), (Provider::Codex, "Codex", None)] {
+        assert_eq!(explanations(&one(provider, resets_at)), [
             format!("Las tareas que van por {name} esperan a que se reinicie el límite o a que el medidor de uso diga que la cuenta vuelve a tener margen. Entonces Alondra prueba una; cuando {name} responda, siguen todas."),
             format!("The tasks that run through {name} wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when {name} answers, every waiting task goes on."),
         ]);
     }
+}
+
+// spec: usage-hold/held-state/card-names-the-account
+#[test]
+fn with_several_accounts_of_the_provider_the_card_names_the_held_one() {
+    let held = held(Provider::Claude, vec![account(Provider::Claude, "default", "Personal"), account(Provider::Claude, "work", "Trabajo")], "work", None);
+    assert_eq!(explanations(&held), [
+        "Las tareas que van por Claude (Trabajo) esperan a que se reinicie el límite o a que el medidor de uso diga que la cuenta vuelve a tener margen. Entonces Alondra prueba una; cuando Claude responda, siguen todas.",
+        "The tasks that run through Claude (Trabajo) wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Claude answers, every waiting task goes on.",
+    ]);
 }
 
 /// The header and the line of a queued task that has not started, while no account can work.
@@ -149,6 +159,15 @@ fn with_signed_in_accounts_out_of_usage_the_header_and_the_queue_say_what_lets_w
 fn with_no_signed_in_account_the_header_says_to_check_accounts() {
     assert_eq!(waiting(false, false, Lang::Es).0, "No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
     assert_eq!(waiting(false, false, Lang::En).0, "No provider account is available · check Accounts");
+}
+
+// spec: usage-hold/no-account-has-room/with-no-signed-in-account-a-queued-task-says-to-check-accounts
+#[test]
+fn with_no_signed_in_account_a_queued_task_says_to_check_accounts() {
+    for refused_launch in [false, true] {
+        assert_eq!(waiting(false, refused_launch, Lang::Es).1, "No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
+        assert_eq!(waiting(false, refused_launch, Lang::En).1, "No provider account is available · check Accounts");
+    }
 }
 
 /// The card of the hold `hold` puts on t-1 of `provider`'s account `on`, copied until `tasks` cards wait on the same hold.
@@ -220,6 +239,22 @@ fn a_card_for_a_failing_service_counts_the_tasks_that_wait() {
         assert_eq!(card(1, Lang::En), format!("{name}'s API is failing: a task waits"));
         assert_eq!(card(3, Lang::En), format!("{name}'s API is failing: 3 tasks wait"));
     }
+}
+
+// spec: usage-hold/hold-card/outage-names-no-account
+#[test]
+fn a_failing_services_card_names_no_account_even_with_several() {
+    let two = vec![account(Provider::Claude, "default", "Personal"), account(Provider::Claude, "work", "Trabajo")];
+    let need = hold_card(Provider::Claude, two, "work", ProviderHold::Outage, failing(None, None), 1, Lang::Es).0;
+    assert_eq!(need, "La API de Claude falla: una tarea espera");
+}
+
+// spec: usage-hold/hold-card/sign-in-card-counts
+#[test]
+fn a_sign_in_card_for_several_tasks_counts_them_in_its_reason() {
+    let why = |lang| hold_card(Provider::Claude, alone(Provider::Claude), "default", ProviderHold::SignedOut, failing(None, None), 3, lang).1;
+    assert!(why(Lang::Es).starts_with("La sesión de Claude caducó y esperan 3 tareas."), "{}", why(Lang::Es));
+    assert!(why(Lang::En).starts_with("The Claude sign-in expired and 3 tasks wait."), "{}", why(Lang::En));
 }
 
 // spec: usage-hold/hold-card/outage-cannot-reach

@@ -11,7 +11,7 @@ use super::{
 };
 use alondra_domain_model::specs::{self, handle, UserSpecEdit};
 use alondra_domain_model::{Hold, Interaction, InteractionPayload, KeptMap, ProbataMap, Scope, SpecEditBlock, Task, TaskId};
-use alondra_view_model::probata_words;
+use alondra_spec_help::words;
 use alondra_view_model::spec_editor::preview_key;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
@@ -323,9 +323,6 @@ fn blocked(task: &Task, edit: &UserSpecEdit, context: &RenderContext<'_>) -> Opt
             n => tf!(lang, "Correct the {n} errors first", "Corrige antes los {n} errores"),
         }, None));
     }
-    if too_large(task, edit, lang) {
-        return Some((t!(lang, "This edit is too large to be shown: undo part of it first", "Esta edición es demasiado grande para mostrarla: deshaz antes una parte").into(), None));
-    }
     if let Some(block) = context.domain.spec_edit_block(&task.id) {
         return Some(match block {
             SpecEditBlock::ProposedChange(card) => (t!(lang, "Answer first the change of the specs the agent proposed", "Responde antes al cambio de specs que propone el agente").into(), card.map(|card| card.0)),
@@ -380,7 +377,7 @@ fn errors_section(task: &Task, edit: &UserSpecEdit, lang: Lang) -> Option<Sectio
     }
     let items = problems.iter().enumerate().map(|(n, problem)| {
         let key = preview_key(&task.id.0);
-        let mut row = common::row(&format!("error-{n}"), &key, Icon::Warning, format!("{}:{}", problem.path, problem.line), Some(probata_words::problem(&problem.code, &problem.message, lang)));
+        let mut row = common::row(&format!("error-{n}"), &key, Icon::Warning, format!("{}:{}", problem.path, problem.line), Some(words::problem(&problem.code, &problem.message, lang)));
         row.link = Some(Link::Local { local: LocalLink::SpecEditor { task: task.id.0.clone(), path: problem.path.clone(), line: problem.line as u32 } });
         Item::Row(row)
     }).collect();
@@ -417,6 +414,8 @@ pub(super) fn preview(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
         top.push(Item::Notice(Notice { text: reason.clone(), tone: Tone::YourTurn, action: Some(open) }));
     }
     if too_large(task, edit, lang) {
+        let text = t!(lang, "This edit is too large to be previewed: once applied, its map opens in parts", "Esta edición es demasiado grande para la vista previa: al aplicarla, su mapa se abre en partes").into();
+        top.push(Item::Notice(Notice { text, tone: Tone::Info, action: None }));
         top.push(Item::Actions(ActionBar { actions }));
         return Ok(view(vec![common::section("spec_edit", None, top), files_section(task, edit, lang)]));
     }

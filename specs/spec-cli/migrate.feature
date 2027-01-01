@@ -80,6 +80,12 @@ Feature: The specs of Alondra's engine become a Probata project
     When the checkout is migrated
     Then it carries "// spec: shop/cart/pay"
 
+  Scenario: Each scenario takes the tag of what runs its tests
+    Given the scenario "pay" is marked by a test of the suite "unit" of "shop", which runs "//crates/shop:shop_test"
+    And the scenario "runs-every-test" is marked by a test of the suite "all-tests" of "legacy", which runs "//..."
+    When the checkout is migrated
+    Then the runner tag of "pay" is "@bazel" alone and the one of "runs-every-test" is "@all-tests" alone
+
   @id:implements-lines
   Scenario: Each file one component claims says so and a shared file stays with the rest
     When the checkout is migrated
@@ -172,6 +178,18 @@ Feature: The specs of Alondra's engine become a Probata project
     When "alondra spec migrate --branch" runs in it
     Then it ends with 0 and prints how many validations were pending
     And "alondra.toml" turns Probata on and the ledger files are gone
+
+  @id:writes-no-commit
+  Scenario Outline: The migration leaves its changes without a commit
+    Given the checkout is a git repository with everything committed at "c1" and <left>
+    When "<command>" runs in it
+    Then it ends with 0 and the current branch is still at "c1"
+    And git lists "alondra.toml" as changed and not committed
+
+    Examples:
+      | left                    | command                       |
+      | nothing left to validate | alondra spec migrate          |
+      | validations left        | alondra spec migrate --branch |
 
   @id:suite-targets
   Scenario: Each marked test runs the targets its suite ran

@@ -18,10 +18,11 @@ final class LiveActivitySnapshotTests: XCTestCase {
     }
 
     private var busy: ActivitySummary {
-        summary([("Mac mini", ActivityCounts(inbox: 2, waiting: 1, working: 1), minutesAgo: 0),
-                 ("MacBook Pro", ActivityCounts(inbox: 1, waiting: 0, working: 1), minutesAgo: 3)])
+        summary([("Mac mini", ActivityCounts(inbox: 2, working: 1), minutesAgo: 0),
+                 ("MacBook Pro", ActivityCounts(inbox: 1, working: 1), minutesAgo: 3)])
     }
 
+    // spec: phone-push/live-activity-counts/the-live-activity-shows-the-inbox-and-what-is-working
     func test_busy() { assertBothLanguages { ActivityBoard(summary: busy) } }
 
     func test_allCaughtUp() {
@@ -30,26 +31,26 @@ final class LiveActivitySnapshotTests: XCTestCase {
 
     func test_noNewsFromAnyMac() {
         assertBothLanguages {
-            ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 3, waiting: 1, working: 2), minutesAgo: 40)], stale: true))
+            ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 3, working: 2), minutesAgo: 40)], stale: true))
         }
     }
 
     func test_oneMacWithoutNews() {
         assertBothLanguages {
-            ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 1, waiting: 0, working: 1), minutesAgo: 1),
-                                            ("MacBook Pro", ActivityCounts(inbox: 0, waiting: 1, working: 1), minutesAgo: 48)]))
+            ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 1, working: 1), minutesAgo: 1),
+                                            ("MacBook Pro", ActivityCounts(inbox: 0, working: 1), minutesAgo: 48)]))
         }
     }
 
     func test_onlyWorking() {
         assertBothLanguages {
-            ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 0, waiting: 0, working: 3), minutesAgo: 0)]))
+            ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 0, working: 3), minutesAgo: 0)]))
         }
     }
 
     func test_largeNumbers() {
         assertBothLanguages {
-            ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 128, waiting: 42, working: 17), minutesAgo: 0)]))
+            ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 128, working: 17), minutesAgo: 0)]))
         }
     }
 
@@ -62,7 +63,7 @@ final class LiveActivitySnapshotTests: XCTestCase {
     func test_macsNotCounted() {
         assertBothLanguages {
             ActivityBoard(summary: ActivitySummary(ActivityContentState(reports: [
-                ActivityReport(macID: "Mac mini", macName: "Mac mini", counts: ActivityCounts(inbox: 2, waiting: 1, working: 3), measuredAt: now),
+                ActivityReport(macID: "Mac mini", macName: "Mac mini", counts: ActivityCounts(inbox: 2, working: 3), measuredAt: now),
             ], omitted: 2), now: now, stale: false))
         }
     }

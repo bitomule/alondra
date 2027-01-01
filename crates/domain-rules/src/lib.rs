@@ -162,6 +162,8 @@ mod github_wait_tests;
 #[cfg(test)]
 mod turn_end_wait_tests;
 #[cfg(test)]
+mod undone_points_tests;
+#[cfg(test)]
 mod usage_limit_tests;
 #[cfg(test)]
 mod worktree_close_tests;

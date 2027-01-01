@@ -27,7 +27,7 @@ pub enum Ran {
 pub enum Unmet {
     TimedOut,
     Failed,
-    /// The runner ran no check.
+    /// The runner ended without a result for its checks: it could not start, or was cut.
     NotRun,
 }
 

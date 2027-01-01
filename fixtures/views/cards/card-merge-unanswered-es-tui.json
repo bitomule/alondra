@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:d",
   "client": "tui",
-  "version": "v647fc71f386c7d37",
+  "version": "v04ed2ce415cf84cf",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
@@ -189,26 +189,6 @@
           "text": "Review the result",
           "truncated": false,
           "commentable": false
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Contexto",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Fix it",
-              "link": {
-                "kind": "view",
-                "key": "task:t"
-              }
-            }
-          ]
         }
       ]
     }

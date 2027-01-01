@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:github.com/example/repo#12",
   "client": "tui",
-  "version": "vc800fff1e1953684",
+  "version": "vf094f1fd00ba6479",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
-    "version": "vc639bc370a5a1eed",
+    "version": "v9df27bb1f834d4a6",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",
@@ -168,26 +168,6 @@
             {
               "name": "Unit tests",
               "state": "pass"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Restore the native review experience",
-              "link": {
-                "kind": "view",
-                "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
-              }
             }
           ]
         }

@@ -18,7 +18,7 @@ public struct SpecMapScreen: View {
             if let summary { SpecNodeContent(store: store, node: summary, follow: follow).padding(20) }
         }
         .background(DawnBackground())
-        .navigationTitle(summary?.title ?? "")
+        .paneTitle(Text(verbatim: summary?.title ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { SpecNodeMenu(store: store, node: summary) }
         .safeAreaBar(edge: .bottom) { ChangeRequestsBar(store: store).padding(.horizontal, 16).padding(.bottom, 8) }

@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:d",
   "client": "mac",
-  "version": "v4be48bc5c1ad0902",
+  "version": "v9221a4914dd02284",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
@@ -215,7 +215,7 @@
     {
       "id": "history",
       "title": "Historial",
-      "collapsed": false,
+      "collapsed": true,
       "items": [
         {
           "type": "row",

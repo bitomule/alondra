@@ -1,5 +1,5 @@
 // implements: node-stall/stall
-use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, MergeLapse, NodeMcp, ScheduleState, TaskEnding, TaskStages};
+use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, PointNotDone, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, MergeLapse, NodeMcp, ScheduleState, TaskEnding, TaskStages};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -532,6 +532,9 @@ pub struct WrapUp {
     /// closes that node without asking it to clean up.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub work_merged: Vec<String>,
+    /// The points of the approved plan the user closed the task without: never done, no longer owed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_undone: Vec<PointNotDone>,
     /// What became of the node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<NodeEnd>,

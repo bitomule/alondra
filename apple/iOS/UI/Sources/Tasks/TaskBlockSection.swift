@@ -1,3 +1,4 @@
+// implements: iphone-duo
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -125,6 +126,7 @@ struct CompactTaskLine: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .marksOpen(line.link, cornerRadius: 22)
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle())

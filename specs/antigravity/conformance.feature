@@ -103,3 +103,16 @@ Feature: Antigravity holds to the providers' conformance suite
     And the command's output is kept as its tool's result with exit code 1, and the denied call keeps none
     And "usage_update", "session_info_update", "current_mode_update", "config_option_update" and "available_commands_update" open no turn
     And the turn the quota cut ends "ApiFailed(rate_limit, status=429, resets=<its quotaResetTimeStamp>)" and every other turn ends "Completed"
+
+  @id:declared-capabilities @bazel
+  Scenario: The binding declares what ACP offers and nothing else
+    Given the Antigravity binding
+    When the capabilities it declares are read
+    Then they are exactly offering input, interrupting, force stopping, resuming after a restart, setting the model, setting the permission mode, decisions and superseding a plan
+    And the scenario "resume-on-other-account", which needs resuming on another account, is skipped
+
+  @id:stale-divergence-fails @bazel
+  Scenario: A known divergence that no longer happens fails the suite
+    Given a scenario with a known divergence listed for a provider
+    When the provider produces the neutral facts
+    Then the suite fails and says to remove the entry

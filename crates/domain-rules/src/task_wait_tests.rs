@@ -64,7 +64,7 @@ fn finish(s: &mut DomainState, id: &str, agent: &str, result: &str) -> Vec<Strin
         nothing_to_review: false, targets: targets.clone(), checklist: vec![], card: CardSpec::delivery("Review the result", &[], true),
     });
     run(s, user(), Command::AcceptDelivery { presentation_id: presentation.as_str().into(), targets });
-    run(s, node(agent), Command::ConfirmCleanup { task_id: id.into(), discard: vec![] });
+    run(s, node(agent), Command::ConfirmCleanup { task_id: id.into(), discard: vec![], not_done: vec![] });
     run(s, Actor::System, Command::RecordNodeEnd { task_id: id.into(), end: NodeEnd::Closed, agent_id: Some(agent.into()) });
     assert_eq!(s.tasks[&TaskId::from(id)].state, TaskState::Done);
     messages

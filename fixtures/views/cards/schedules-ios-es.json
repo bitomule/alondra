@@ -1,0 +1,140 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "schedules",
+  "key": "schedules",
+  "client": "ios",
+  "version": "v24d95649937dd300",
+  "cursor": "cursor-1",
+  "title": "Tareas programadas",
+  "status": {
+    "version": "vdf605cd37542c318",
+    "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "id": "to_read",
+        "count": 3,
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 5
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 0
+      }
+    ],
+    "gauges": [
+      {
+        "id": "memory",
+        "label": "Memory",
+        "value": 0.38,
+        "text": "6.1 GB of 16 GB",
+        "level": "calm"
+      },
+      {
+        "id": "disk",
+        "label": "Disk available",
+        "value": 0.72,
+        "text": "120 GB",
+        "level": "calm"
+      }
+    ],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "schedules",
+      "collapsed": false,
+      "items": []
+    },
+    {
+      "id": "offers",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "repeated-failures",
+          "link": {
+            "kind": "view",
+            "key": "schedule:repeated-failures"
+          },
+          "icon": "schedule",
+          "title": "Repaso de fallos repetidos",
+          "subtitle": "Propone mejoras a las instrucciones de los agentes de un proyecto",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "actions",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "actions",
+          "actions": [
+            {
+              "id": "",
+              "label": "Añadir",
+              "style": "plain",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "link": {
+                "kind": "view",
+                "key": "schedule:new"
+              },
+              "resolves_card": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "empty": {
+    "text": "No hay tareas programadas",
+    "tone": "neutral"
+  }
+}

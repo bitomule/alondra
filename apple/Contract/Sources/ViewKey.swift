@@ -22,6 +22,18 @@ public struct ViewKey: RawRepresentable, Hashable, Codable, Sendable {
     public static func newSchedule(project: String? = nil) -> ViewKey {
         ViewKey(rawValue: "schedule:new" + (project.map { "?project=\(formEncode($0))" } ?? ""))
     }
+    /// The schedule that comes filled in to review what keeps failing in a project.
+    public static func failureReview(project: String? = nil) -> ViewKey {
+        ViewKey(rawValue: "schedule:repeated-failures" + (project.map { "?project=\(formEncode($0))" } ?? ""))
+    }
+    /// The form of a new schedule this key already shows, for another project; nil for any other key.
+    public func newScheduleForm(project: String?) -> ViewKey? {
+        switch rawValue.prefix(while: { $0 != "?" }) {
+        case "schedule:new": .newSchedule(project: project)
+        case "schedule:repeated-failures": .failureReview(project: project)
+        default: nil
+        }
+    }
     public static func newRequest(project: String? = nil) -> ViewKey {
         ViewKey(rawValue: "new_request" + (project.map { "?project=\(formEncode($0))" } ?? ""))
     }

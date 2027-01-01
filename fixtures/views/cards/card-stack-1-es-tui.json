@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:pr-1",
   "client": "tui",
-  "version": "v7d1ba4ac59ad6398",
+  "version": "v8c8d820a87f8e7b3",
   "cursor": "cursor-1",
   "title": "Add the parser",
   "status": {
-    "version": "v490a1d0f519eae0e",
+    "version": "v6cf7106815bbd3f2",
     "summary": "2 preguntas · 4 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 5,
+    "badge": 6,
     "counts": [
       {
         "id": "inbox",
@@ -185,19 +185,6 @@
           "type": "notice",
           "text": "Este repositorio no tiene CI: GitHub no comprobó nada",
           "tone": "neutral"
-        },
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Tarea",
-              "value": "Build a feature",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

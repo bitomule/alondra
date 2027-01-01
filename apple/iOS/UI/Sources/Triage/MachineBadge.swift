@@ -1,3 +1,4 @@
+// implements: iphone-duo
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -21,15 +22,7 @@ struct MachineBadge: View {
             pill { _ in false }
         }
         .modifier(ProposedWidth(width: max(width - Self.reservedBarWidth, 0)))
-        .accessibilityValue(lightDescription)
-    }
-
-    private var lightDescription: Text {
-        switch light {
-        case .live: Text("Connected")
-        case .connecting: Text("Connecting…")
-        case .down: Text("Not connected")
-        }
+        .accessibilityValue(light.description)
     }
 
     private var lightColor: Color {
@@ -237,6 +230,16 @@ private extension Level {
         case .calm: Palette.sky
         case .warm: Palette.dawn
         case .hot: Palette.rose
+        }
+    }
+}
+
+extension ConnectionIndicators.Light {
+    var description: Text {
+        switch self {
+        case .live: Text("Connected")
+        case .connecting: Text("Connecting…")
+        case .down: Text("Not connected")
         }
     }
 }

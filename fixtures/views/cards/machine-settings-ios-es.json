@@ -4,11 +4,11 @@
   "view": "machine",
   "key": "machine",
   "client": "ios",
-  "version": "v9df8d086db592d08",
+  "version": "vdd5d2ef10572b0fc",
   "cursor": "cursor-1",
   "title": "Máquina",
   "status": {
-    "version": "v7b23ce77bf78a67b",
+    "version": "vf2b434ef53d899b4",
     "summary": "2 preguntas · 3 por leer · 1 tarea trabajando",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 5,
     "counts": [
       {
         "id": "inbox",

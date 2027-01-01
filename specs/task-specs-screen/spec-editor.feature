@@ -1,5 +1,5 @@
 @spec:task-specs-screen.spec-editor
-@decision:a-probata-map-is-read-and-edited
+@decision:a-large-map-goes-on-in-parts
 Feature: The terminal edits the spec files of a Probata project
   The editor shows one spec file with its line numbers and colours, and under it what Probata says
   about the place of the cursor: the problem of its line or the explanation of the name there. It
@@ -72,6 +72,18 @@ Feature: The terminal edits the spec files of a Probata project
     Then the line Probata reports is marked, its message is under the text while the cursor is on that line, and the header counts "1 error" in English and «1 error» in Spanish
     And Ctrl+N goes to the next problem, also when it is in another file
     And writing the "Then" again removes the mark and the count
+
+  @id:problems-in-every-kind-of-file @bazel
+  Scenario Outline: A problem also shows in a ".toml" file and in a decision
+    Given <file> open in the editor
+    When the user writes <mistake> in it
+    Then the line Probata reports is marked, its message is under the text while the cursor is on that line, and the header counts the problem
+
+    Examples:
+      | file                                              | mistake                                                       |
+      | "specs/probata.toml"                              | a key Probata does not know                                   |
+      | "specs/billing/refunds.toml"                      | that it depends on "nobody", a component that does not exist  |
+      | the decision "specs/billing/adr/hold-payments.md" | in its header, that it supersedes "nobody", which does not exist |
 
   @id:one-check-per-change @bazel
   Scenario: Writing never waits for a check

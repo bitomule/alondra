@@ -93,8 +93,8 @@ Feature: Changes asked for on the map wait together until they are sent
       | delivery                   | client                          | button             | send                                  | drop                             |
       | without pull requests      | announces "probata_map"         | «Dar por hecha»    | «Enviarlos en vez de darla por hecha» | «Darla por hecha y descartarlos» |
       | without pull requests      | does not announce "probata_map" | «Dar por hecha»    | «Enviarlos en vez de darla por hecha» | «Darla por hecha y descartarlos» |
-      | with one pull request      | announces "probata_map"         | «Squash and merge» | «Enviarlos en vez de hacer merge»     | «Hacer merge y descartarlos»     |
-      | with one pull request      | does not announce "probata_map" | «Squash and merge» | «Enviarlos en vez de hacer merge»     | «Hacer merge y descartarlos»     |
+      | with one pull request      | announces "probata_map"         | «Squash y merge»   | «Enviarlos en vez de hacer merge»     | «Hacer merge y descartarlos»     |
+      | with one pull request      | does not announce "probata_map" | «Squash y merge»   | «Enviarlos en vez de hacer merge»     | «Hacer merge y descartarlos»     |
       | of a research, with a plan | announces "probata_map"         | «Aprobar»          | «Enviarlos en vez de aprobar»         | «Aprobar y descartarlos»         |
       | of a research, with a plan | does not announce "probata_map" | «Aprobar»          | «Enviarlos en vez de aprobar»         | «Aprobar y descartarlos»         |
 

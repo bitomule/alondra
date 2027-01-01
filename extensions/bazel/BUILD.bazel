@@ -1,8 +1,9 @@
+# implements: spec-cli/migrate/installs-extensions
 load("//bazel/rules:tree.bzl", "repo_tree")
 
 exports_files(
     ["README.md", "extension.json", "probata-bazel"],
-    visibility = ["//crates/spec-cli:__pkg__"],
+    visibility = ["//crates/spec-cli:__pkg__", "//crates/system:__pkg__"],
 )
 
 repo_tree()

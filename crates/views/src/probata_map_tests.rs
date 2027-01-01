@@ -229,7 +229,7 @@ fn the_specs_of_a_plan_show_the_authors_summary_at_the_top() {
         assert_eq!(serde_json::to_string(&summary.blocks[1..]).unwrap(), serde_json::to_string(&before.blocks).unwrap(), "{capabilities}: the rest is as before");
         let card = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
         let opening = card.sections.iter().find(|section| section.id == "summary").unwrap();
-        assert!(matches!(&opening.items[..], [Item::Markdown(markdown)] if markdown.text == written), "{opening:?}");
+        assert!(matches!(&opening.items[..], [Item::Markdown(markdown)] if markdown.text.starts_with("**Refunds give back what is left**") && written.ends_with(&markdown.text)), "{opening:?}");
     }
 }
 
@@ -608,7 +608,7 @@ fn a_client_without_the_probata_map_gets_the_files_as_text() {
 fn a_project_probata_does_not_read_keeps_its_cards() {
     let mut without = fixture();
     without.holds.insert("i-1".into(), Hold::Plan);
-    for state in [planned(), without] {
+    for (state, has_specs) in [(planned(), true), (without, false)] {
         let view = |state: &DomainState, lang, key: &str, capabilities| {
             let mut view = render(state, &LiveSnapshot::default(), Client::Tui, lang, key, "");
             ClientCapabilities::parse(capabilities).unwrap().adapt_view(&mut view, lang);
@@ -618,6 +618,19 @@ fn a_project_probata_does_not_read_keeps_its_cards() {
         no_map(&drawn);
         let before = view(&state, Lang::En, "card:i-1", "spec_fields");
         assert_eq!(serde_json::to_string(&drawn.sections).unwrap(), serde_json::to_string(&before.sections).unwrap());
+        assert!(drawn.tabs.is_empty());
+        let specs: Vec<&Section> = drawn.sections.iter().filter(|section| section.id == "specs").collect();
+        let whole = serde_json::to_string(&drawn).unwrap();
+        if has_specs {
+            let [section] = specs[..] else { panic!("{specs:?}") };
+            assert!(matches!(&section.items[..], [Item::Markdown(count)] if count.text.contains("spec")), "{section:?}");
+            assert_eq!(whole.matches(r#""label":"Edit the specs""#).count(), 1, "{whole}");
+            let card = serde_json::to_string(&drawn.sections[0]).unwrap();
+            assert!(drawn.sections[0].id == "card" && card.contains(r#""label":"Edit the specs""#), "{card}");
+        } else {
+            assert!(specs.is_empty(), "{specs:?}");
+            assert!(!whole.contains("the specs") && !whole.contains("task_specs:"), "{whole}");
+        }
     }
 }
 

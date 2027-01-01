@@ -1872,11 +1872,12 @@ impl DomainState {
     }
 
     /// A turn that began after Alondra asked the node to clean up ended, by itself or with its host,
-    /// with nothing of the node's running, nothing waiting to reach it and no card holding it, and the node never confirmed
+    /// with nothing of the node's running, nothing waiting to reach it, no card holding it and no question about its undone points open, and the node never confirmed
     /// its cleanup: that rest is what lets Alondra close it.
     fn rest_after_cleanup_request(&mut self, task: &TaskId, lifecycles: &mut Lifecycles) -> Result<()> {
         let t = &self.tasks[task];
-        if t.wrap_up.cleanup_turn != Some(CleanupTurn::Began) || t.wrap_up.cleaned_at.is_some() || !self.in_cleanup(t) {
+        if t.wrap_up.cleanup_turn != Some(CleanupTurn::Began) || t.wrap_up.cleaned_at.is_some() || !self.in_cleanup(t)
+            || self.open_undone_card(task).is_some() {
             return Ok(());
         }
         let lifecycle = self.lifecycle(lifecycles, task)?;
@@ -2073,7 +2074,8 @@ impl DomainState {
     /// card it was told and took up, with nothing told to it since; once a turn ran after the
     /// delivery, the work it said runs after the merge; or what the user sent back of the
     /// delivery, which no card of the user's lists while it stands. None once Alondra left the case
-    /// of such a rest unsettled: the delivery waits for the user.
+    /// of such a rest unsettled, or while the user decides whether the task closes with points
+    /// undone: it waits for the user.
     pub fn owed_step(&self, task: &TaskId, lifecycle: &TaskLifecycle) -> Option<EmptyTurn> {
         if lifecycle.phase() != TaskPhase::Delivered || lifecycle.activity() != ActivityView::Resting
             || !lifecycle.cards().is_empty() || lifecycle.resource() != Some(ResourceEvidence::Available) {
@@ -2096,7 +2098,7 @@ impl DomainState {
         if !self.tasks.get(task)?.pending_user_inputs.is_empty() {
             return Some(EmptyTurn::Unexplained);
         }
-        if self.delivery_left_to_the_user(task, &since) {
+        if self.delivery_left_to_the_user(task, &since) || self.open_undone_card(task).is_some() {
             return None;
         }
         self.unacted_answer(task).or_else(|| {

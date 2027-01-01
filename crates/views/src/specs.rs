@@ -123,7 +123,6 @@ pub(super) fn edited_since_summary(interaction: &Interaction, context: &RenderCo
 /// themselves while the plan waits.
 pub(super) fn plan_section(interaction: &Interaction, context: &RenderContext<'_>) -> Option<Section> {
     let task = plan_task(interaction, context)?;
-    let open = matches!(interaction.payload, InteractionPayload::Question { answer: None, .. });
     let draft = task.specs.draft.as_ref();
     let settings = task.specs.settings.as_ref();
     if draft.is_none() && settings.is_none() {
@@ -147,9 +146,6 @@ pub(super) fn plan_section(interaction: &Interaction, context: &RenderContext<'_
                 None => (!draft.check.dirs.probata).then(|| draft_map(task, draft, false, context).summary),
             };
             items.extend(count.map(plain));
-            if open {
-                items.push(Item::Actions(ActionBar { actions: vec![common::view_link(&format!("{EDITOR}:{}", task.id), open_words(task, context))] }));
-            }
         }
     }
     Some(common::section("specs", Some("Specs".into()), items))

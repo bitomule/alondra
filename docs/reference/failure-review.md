@@ -4,6 +4,14 @@ A scheduled task that reads what kept going wrong in one project and proposes be
 its agents. The specs under `specs/failure-review/` are the source of truth; where this page disagrees
 with one, the spec wins.
 
+## Where it is turned on
+<!-- section: failure-review.form-overview explains: failure-review.form -->
+
+Schedules offers the review in the terminal, the iPhone and the Mac, with or without schedules.
+Choosing it opens a new schedule already filled in: weekly on Monday at 09:00, active, with every
+pull request reviewed by you even where the project merges by itself. It needs a project. Saved, it
+is one more schedule.
+
 ## Where a review starts
 <!-- section: failure-review.window-overview explains: failure-review.window, decision:the-runs-say-where-a-review-starts -->
 

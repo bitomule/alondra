@@ -80,8 +80,8 @@ fn the_plan_card_with_specs_and_its_editor_are_goldens_whose_links_open_the_edit
     ] {
         let view = render(&state, &live, Client::Ios, lang, "card:i-1", "2026-10-15T10:00:00Z");
         assert_golden(plan, &view, plan_expected);
-        let specs = serde_json::to_string(view.sections.iter().find(|section| section.id == "specs").expect("the card has a Specs section")).unwrap();
-        assert!(specs.contains(r#""key":"task_specs:t-1""#), "the edit button opens the editor: {specs}");
+        let shown = serde_json::to_string(&view).unwrap();
+        assert!(shown.contains(r#""key":"task_specs:t-1""#), "the edit button opens the editor: {shown}");
         let screen = render(&state, &live, Client::Ios, lang, "task_specs:t-1", "2026-10-15T10:00:00Z");
         assert_golden(editor, &screen, editor_expected);
         assert!(serde_json::to_string(&screen).unwrap().contains(r#""key":"task_specs:t-1:scenario:"#), "a scenario of the editor opens its own screen");

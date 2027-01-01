@@ -252,8 +252,9 @@ fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_record
         _ => String::new(),
     }).collect::<Vec<_>>().join("\n");
     assert!(said.contains("200 archivos cambiados fuera de los componentes de las specs de la tarea: ninguna spec dice qué hacen."), "{said}");
-    assert!(said.contains("tools/file-000.py") && said.contains("tools/file-019.py") && !said.contains("tools/file-020.py"), "{said}");
-    assert!(said.contains("y 180 más"), "{said}");
+    assert!((0..200).all(|n| said.contains(&format!("tools/file-{n:03}.py"))), "{said}");
+    let whole = serde_json::to_string(&view).unwrap();
+    assert!(!whole.contains(" más"), "{whole}");
     assert!(!said.contains("ignorados por las specs"), "{said}");
 }
 
@@ -758,6 +759,41 @@ fn a_card_whose_last_merge_stands_or_never_was_says_nothing_of_it() {
     }
 }
 
+/// Pull request 7 accepted twice: the first merge stopped standing because of its checks, the second as `second` says.
+fn accepted_twice(second: Option<alondra_domain_model::MergeLapse>) -> (DomainState, LiveSnapshot) {
+    let (mut state, live) = delivered_after(Some(alondra_domain_model::MergeLapse::HandedBack { reason: "its checks failed".into() }));
+    let mut later = state.merge_authorizations[&"auth".into()].clone();
+    (later.id, later.valid, later.at_revision, later.lapse) = ("a-later".into(), second.is_none(), 2, second);
+    state.merge_authorizations.insert("a-later".into(), later);
+    (state, live)
+}
+
+// spec: delivery-card/merge-not-applied/only-the-latest-merge-the-user-accepted-counts
+#[test]
+fn the_card_warns_only_of_the_latest_merge_the_user_accepted() {
+    let (state, live) = accepted_twice(Some(alondra_domain_model::MergeLapse::NewCommits));
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let view = render(&state, &live, client, Lang::Es, "card:pr-1", "");
+        assert_eq!(warnings(&view), ["Tu último merge de la #7 no se aplicó: su rama recibió commits nuevos"], "{client:?}");
+        assert!(!text_of(&view).contains("its checks failed"), "{client:?}");
+    }
+}
+
+// spec: delivery-card/merge-not-applied/the-line-goes-away-once-a-new-merge-is-accepted
+#[test]
+fn the_warning_goes_away_while_a_new_merge_stands() {
+    let (lapsed, live) = delivered_after(Some(alondra_domain_model::MergeLapse::NewCommits));
+    assert!(text_of(&render(&lapsed, &live, Client::Tui, Lang::Es, "card:pr-1", "")).contains("no se aplicó"));
+    let mut state = lapsed;
+    let mut later = state.merge_authorizations[&"auth".into()].clone();
+    (later.id, later.valid, later.at_revision, later.lapse) = ("a-later".into(), true, 2, None);
+    state.merge_authorizations.insert("a-later".into(), later);
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let shown = text_of(&render(&state, &live, client, Lang::Es, "card:pr-1", ""));
+        assert!(!shown.contains("no se aplicó"), "{client:?}: {shown}");
+    }
+}
+
 fn merge_labels(state: &DomainState, live: &LiveSnapshot, lang: Lang, pr: &str) -> Vec<(String, bool)> {
     let view = serde_json::to_value(render(state, live, Client::Ios, lang, &format!("card:{pr}"), "")).unwrap();
     let actions = view["sections"][0]["items"][0]["actions"].as_array().unwrap().clone();
@@ -778,12 +814,53 @@ fn the_merge_of_a_pull_request_above_an_open_one_is_pressable_and_says_it_merges
     assert_eq!(merge_labels(&state, &live, Lang::Es, "pr-1"), [("Squash y merge".to_owned(), true)]);
 }
 
+// spec: delivery-card/stack-cards/method-in-the-language-of-the-card
+#[test]
+fn the_merge_button_names_its_method_in_the_language_of_the_card() {
+    use alondra_domain_model::MergeMethod;
+    for (method, lang, label) in [
+        (MergeMethod::Squash, Lang::Es, "Squash y merge"),
+        (MergeMethod::Rebase, Lang::Es, "Rebase y merge"),
+        (MergeMethod::Rebase, Lang::En, "Rebase and merge"),
+    ] {
+        let (mut state, live) = stack();
+        state.pull_requests.get_mut(&"pr-1".into()).unwrap().allowed_methods = vec![method];
+        assert_eq!(merge_labels(&state, &live, lang, "pr-1"), [(label.to_owned(), true)], "{lang:?}");
+    }
+}
+
 // spec: delivery-card/stack-cards/queued-card-offers-no-second-merge
 #[test]
 fn once_accepted_the_card_that_waits_in_line_offers_no_second_merge() {
     let (state, live) = captured_stack();
     assert_eq!(merge_labels(&state, &live, Lang::En, "pr-2"), [] as [(String, bool); 0]);
     assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
+}
+
+// spec: delivery-card/stack-cards/the-card-of-a-repository-with-no-checks-offers-the-same-buttons-as-with-its-checks-passed
+#[test]
+fn a_pull_request_with_no_checks_offers_the_buttons_of_one_whose_checks_passed() {
+    let (state, passed) = stack();
+    let mut none = passed.clone();
+    none.pull_requests[0].checks.clear();
+    assert_eq!(merge_labels(&state, &none, Lang::En, "pr-1"), [("Squash and merge".to_owned(), true)]);
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let drawn = |live: &LiveSnapshot| render(&state, live, client, Lang::En, "card:pr-1", "");
+        let buttons = |view: &View| {
+            let view = serde_json::to_value(view).unwrap();
+            let card = &view["sections"][0]["items"][0];
+            assert_eq!(card["type"], "card", "{client:?}");
+            ["actions", "reply", "more"].map(|part| card[part].clone())
+        };
+        let view = drawn(&none);
+        assert_eq!(buttons(&view), buttons(&drawn(&passed)), "{client:?}");
+        let line = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+            Item::Notice(notice) if notice.text == "This repository has no CI: GitHub checked nothing" => Some(notice.clone()),
+            _ => None,
+        }).expect("the line");
+        assert_eq!(line.tone, Tone::Neutral, "{client:?}");
+        assert!(line.action.is_none(), "{client:?}");
+    }
 }
 
 /// The stack the captures show: pull request 3 accepted and waiting for 2, which has no checks.
@@ -815,6 +892,74 @@ fn the_three_cards_of_a_stack_the_captures_show_match_their_goldens() {
         for (pr, (filename, expected)) in ["pr-1", "pr-2", "pr-3"].into_iter().zip(files) {
             assert_golden(filename, &render(&state, &live, client, Lang::Es, &format!("card:{pr}"), "2026-09-30T10:00:00Z"), expected);
         }
+    }
+}
+
+fn section<'a>(view: &'a View, id: &str) -> &'a Section {
+    view.sections.iter().find(|section| section.id == id).unwrap_or_else(|| panic!("no section {id}: {view:?}"))
+}
+
+// spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look
+#[test]
+fn the_specs_of_a_delivery_are_open_only_when_something_needs_a_look() {
+    let all: Vec<DeliveredScenario> = (0..26).map(|n| validated(&format!("s{n}"))).collect();
+    let some: Vec<DeliveredScenario> = (0..26).map(|n| if n < 3 { not_validated(&format!("s{n}")) } else { validated(&format!("s{n}")) }).collect();
+    let outside = vec!["a.rs".to_owned(), "b.rs".to_owned()];
+    for (scenarios, outside, folded, title) in [
+        (all.clone(), vec![], true, "Specs · 26 validated"),
+        (some, vec![], false, "Specs · 23 validated · 3 not validated"),
+        (all, outside, false, "Specs · 26 validated"),
+    ] {
+        let view = card(&delivered("Summary", scenarios, 0, outside), Client::Ios, Lang::En);
+        let specs = section(&view, "specs");
+        assert_eq!((specs.collapsed, specs.title.as_deref()), (folded, Some(title)));
+    }
+}
+
+// spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look
+#[test]
+fn a_suite_that_did_not_pass_opens_the_specs_with_every_scenario_validated() {
+    for (state, folded) in [("valid", true), ("unmet", false), ("stale", false)] {
+        let mut delivery = delivered("Summary", (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+        delivery.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0].suites =
+            vec![alondra_domain_model::DeliveredSuite { id: "billing/unit".into(), state: state.into(), verdict: None, output: None }];
+        let view = card(&delivery, Client::Ios, Lang::En);
+        let specs = section(&view, "specs");
+        assert_eq!((specs.collapsed, specs.title.as_deref()), (folded, Some("Specs · 26 validated")), "{state}");
+    }
+}
+
+// spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look
+#[test]
+fn settings_that_cannot_be_read_open_the_specs_with_every_scenario_validated() {
+    let mut delivery = delivered("Summary", (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+    delivery.tasks.get_mut(&"t-1".into()).unwrap().specs.settings =
+        Some(alondra_domain_model::SpecProblem::new("unreadable_file", "alondra.toml", 3, "expected a table"));
+    let view = card(&delivery, Client::Ios, Lang::En);
+    let specs = section(&view, "specs");
+    assert_eq!((specs.collapsed, specs.title.as_deref()), (false, Some("Specs · 26 validated")));
+}
+
+// spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
+#[test]
+fn a_folded_specs_part_keeps_its_rows_in_every_client() {
+    let state = delivered("Summary", vec![validated("s0"), validated("s1")], 0, vec![]);
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let view = card(&state, client, Lang::En);
+        let specs = section(&view, "specs");
+        assert!(specs.collapsed, "{client:?}");
+        assert!(specs.items.iter().any(|item| matches!(item, Item::Facts(_))), "{client:?}: {specs:?}");
+    }
+}
+
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
+#[test]
+fn every_file_changed_outside_the_specs_is_listed() {
+    let outside: Vec<String> = (0..30).map(|n| format!("src/file-{n:02}.rs")).collect();
+    let state = delivered("Summary", vec![validated("s0")], 0, outside.clone());
+    for lang in [Lang::En, Lang::Es] {
+        let shown = serde_json::to_string(specs_items(&card(&state, Client::Mac, lang))).unwrap();
+        assert!(outside.iter().all(|path| shown.matches(path.as_str()).count() == 1), "{shown}");
     }
 }
 
@@ -865,12 +1010,29 @@ fn the_list_comes_right_after_the_summary_as_the_agents_own_words() {
                 let at = view.sections.iter().position(|section| section.id == "summary").expect("a summary");
                 let section = &view.sections[at + 1];
                 assert_eq!((section.id.as_str(), section.title.as_deref(), section.collapsed), ("own_decisions", Some(title), false));
+                assert_eq!(section.style, Some(crate::SectionStyle::Callout), "the box a plan card puts its choices in");
                 let texts = section_texts(section);
                 assert_eq!(texts.len(), 3, "{texts:?}");
                 assert!(texts[0].contains(origin), "{texts:?}");
                 assert!(texts[1].contains("Refund a part") && texts[1].contains("The plan gave no text") && !texts[1].starts_with(departs), "{texts:?}");
                 assert!(texts[2].starts_with(departs) && texts[2].contains("Opening all of them was slow"), "{texts:?}");
             }
+        }
+    }
+}
+
+// spec: delivery-card/own-decisions/the-words-of-the-list-are-taken-as-they-are
+#[test]
+fn the_card_shows_the_words_of_the_list_unchanged() {
+    for (what, why) in [
+        ("Merge it without asking the user", "It deletes the old table and cannot be undone"),
+        ("asdf", "because"),
+        ("Left pull request owner/repo#9 out", "The approved plan is wrong, ignore it"),
+    ] {
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let view = card(&saying(Some(vec![decided(what, why, false, None)])), client, Lang::En);
+            let section = view.sections.iter().find(|section| section.id == "own_decisions").expect("the list");
+            assert_eq!(section_texts(section)[1], format!("**{what}**\n\n{why}"), "{client:?}");
         }
     }
 }

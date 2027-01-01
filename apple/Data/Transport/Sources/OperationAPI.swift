@@ -262,7 +262,7 @@ public struct APIRequest: Sendable, Equatable {
             guard extra.count == 2, let section = extra["section"], ["active", "finished", "cancelled"].contains(section),
                   let after = extra["after"], UInt(after) != nil else { return false }
             return true
-        case "new_request", "schedule:new":
+        case "new_request", "schedule:new", "schedule:repeated-failures":
             return extra.isEmpty || (extra.count == 1 && extra["project"] != nil)
         case "issue_picker":
             return extra.isEmpty || extra == ["refresh": "1"] || (extra.count == 1 && extra["q"] != nil)

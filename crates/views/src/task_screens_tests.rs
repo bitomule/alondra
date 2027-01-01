@@ -274,6 +274,8 @@ enum LeftForTheUser {
     Question,
     Result,
     Plan,
+    Action,
+    Test,
 }
 
 impl LeftForTheUser {
@@ -283,6 +285,15 @@ impl LeftForTheUser {
         let report = CardSpec::new(CardKind::Review, "Review the scan").why("The report is beside it").content(ContentKind::Report, "The scan reads every page.");
         let card = if let Self::Plan = self { report.plan("- [ ] Scan every page") } else { report };
         match self {
+            Self::Action => {
+                let mut card = CardSpec::new(CardKind::Do, "Log in").why("The upload needs a session");
+                card.verify = Some("I run asc whoami".into());
+                Command::RequestAction { attachments: vec![], interaction_id: "card".into(), scope: Scope::Task { task_id: "t".into() },
+                    recipient: Recipient::User, body: "Log in".into(), blocking: true, options: vec![], card }
+            }
+            Self::Test => Command::AskQuestion { attachments: vec![], interaction_id: "card".into(), scope: Scope::Task { task_id: "t".into() },
+                recipient: Recipient::User, body: "Try the build".into(), blocking: true,
+                card: CardSpec::new(CardKind::Test, "Try the build").why("Only you can try it"), options },
             Self::Question => Command::AskQuestion { attachments: vec![], interaction_id: "card".into(), scope: Scope::Task { task_id: "t".into() },
                 recipient: Recipient::User, body: "Ship it?".into(), blocking: true, card: CardSpec::question("Ship it?", &options), options },
             Self::Result | Self::Plan => Command::PresentResult { checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "card".into(),
@@ -296,7 +307,7 @@ impl LeftForTheUser {
 fn a_task_that_waits_for_the_user_while_its_command_runs_is_working_until_the_command_ends() {
     use alondra_domain_model::command_runs::{CommandEnd, CommandToRun};
     use alondra_domain_model::{Actor, Command};
-    for left in [LeftForTheUser::Question, LeftForTheUser::Result, LeftForTheUser::Plan] {
+    for left in [LeftForTheUser::Question, LeftForTheUser::Result, LeftForTheUser::Plan, LeftForTheUser::Action, LeftForTheUser::Test] {
         let mut state = created_task();
         admit_sdk(&mut state, "t", "a");
         let node = || Actor::Agent { agent_id: "a".into() };
@@ -599,6 +610,7 @@ fn a_groups_row_has_no_link_and_each_task_under_it_has_its_own() {
     for client in CLIENTS {
         let blocks = active_blocks(&state, &LiveSnapshot::default(), client, Lang::Es);
         let group = blocks.iter().flat_map(|block| &block.children).find(|row| row.id == "group:r-1").expect("a group");
+        assert_eq!(group.title, "Ship it", "{client:?}");
         assert_eq!(group.link, None, "{client:?}");
         let links: Vec<_> = group.children.iter().map(|row| row.link.clone()).collect();
         for id in ["t-1", "t-2"] {
@@ -725,10 +737,27 @@ fn the_pull_requests_own_view_shows_its_branch() {
     assert_eq!(branch, ["fix-crash"], "{:?}", facts(&view));
 }
 
+// spec: task-screens/detail-without-internal-ids/no-branch
+#[test]
+fn the_detail_shows_no_branch_on_any_client() {
+    let mut state = quiet();
+    open_worktree(&mut state, "t-1", "/w/one", alondra_domain_model::WorktreeOrigin::Task);
+    state.tasks.get_mut(&"t-1".into()).unwrap().worktrees.values_mut().for_each(|worktree| worktree.branch = Some("fix-crash".into()));
+    with_pr(&mut state, "t-1", 693, PrState::Open);
+    let live = LiveSnapshot { pull_requests: vec![read_pr("Fix the crash on launch", false)], ..LiveSnapshot::default() };
+    for client in CLIENTS {
+        let view = detail(&state, &live, client, Lang::Es);
+        assert_eq!(values(&view, "Rama"), Vec::<String>::new(), "{client:?}");
+        let text = serde_json::to_string(&view).unwrap();
+        assert!(!text.contains("fix-crash"), "{client:?} {text}");
+    }
+}
+
 // spec: task-screens/pull-request-rows/title-and-state
 #[test]
 fn a_pull_requests_row_shows_its_title_and_its_state() {
-    for (pr_state, draft, badge) in [(PrState::Merged, false, "Mergeado"), (PrState::Closed, false, "Cerrado"), (PrState::Open, true, "Borrador")] {
+    for (pr_state, draft, badge) in [(PrState::Merged, false, "Mergeado"), (PrState::Closed, false, "Cerrado"), (PrState::Open, true, "Borrador"),
+        (PrState::Open, false, "Listo para merge")] {
         let mut state = quiet();
         with_pr(&mut state, "t-1", 693, pr_state);
         let live = LiveSnapshot { pull_requests: vec![read_pr("Fix the crash on launch", draft)], ..LiveSnapshot::default() };
@@ -738,6 +767,34 @@ fn a_pull_requests_row_shows_its_title_and_its_state() {
         assert_eq!(rows[0].title, "PR #693 · Fix the crash on launch");
         assert_eq!(badges(rows[0]), [badge]);
         assert_eq!(rows[0].subtitle, None);
+    }
+}
+
+// spec: task-screens/pull-request-rows/the-row-shows-the-state-the-view-of-the-pull-request-shows
+#[test]
+fn a_pull_requests_row_and_its_own_view_show_the_same_state() {
+    let open = || read_pr("Fix the crash on launch", false);
+    let checked = |state| LivePullRequest { checks: vec![LiveCheck { name: "build".into(), state }], ..open() };
+    for (pr_state, live, shown) in [
+        (PrState::Merged, open(), "Mergeado"),
+        (PrState::Closed, open(), "Cerrado"),
+        (PrState::Open, read_pr("Fix the crash on launch", true), "Borrador"),
+        (PrState::Open, checked(CheckState::Fail), "Checks fallando"),
+        (PrState::Open, checked(CheckState::Pending), "Checks en marcha"),
+        (PrState::Open, LivePullRequest { conflicts: true, ..open() }, "Conflictos"),
+        (PrState::Open, LivePullRequest { blocked: true, ..open() }, "Bloqueado en GitHub"),
+        (PrState::Open, open(), "Listo para merge"),
+        (PrState::Open, LivePullRequest { fetched: false, ..open() }, "Consultando GitHub…"),
+    ] {
+        let mut state = quiet();
+        with_pr(&mut state, "t-1", 693, pr_state);
+        let live = LiveSnapshot { pull_requests: vec![live], ..LiveSnapshot::default() };
+        for client in CLIENTS {
+            let task = detail(&state, &live, client, Lang::Es);
+            assert_eq!(badges(rows_of(&task, "pull_requests")[0]), [shown], "{client:?}");
+            let own = render(&state, &live, client, Lang::Es, "pull_request:pr-693", "");
+            assert_eq!(values(&own, "Estado"), [shown], "{client:?}");
+        }
     }
 }
 
@@ -1140,11 +1197,22 @@ fn a_paused_task_and_a_waiting_task_still_list_their_worktrees() {
     let mut state = quiet();
     add_task(&mut state, "t-after", "Wait for the parser", TaskState::WaitingDependency);
     state.tasks.get_mut(&"t-after".into()).unwrap().dependencies = ["t-1".into()].into();
+    add_task(&mut state, "t-asks", "Ask about the parser", TaskState::NeedsYou);
+    add_task(&mut state, "t-room", "Start the parser", TaskState::NotStarted);
     open_worktree(&mut state, "t-1", "/w/paused", Task);
     open_worktree(&mut state, "t-after", "/w/waiting", Task);
-    let live = pacing_live(vec![], vec![paused_at("2026-11-30T09:00:00.000+00:00", LivePauseReason::User)], None);
+    let mut question = fixture().interactions[&"i-1".into()].clone();
+    question.id = "q-asks".into();
+    question.scope = Scope::Task { task_id: "t-asks".into() };
+    state.interactions.insert(question.id.clone(), question);
+    open_worktree(&mut state, "t-asks", "/w/asking", Task);
+    open_worktree(&mut state, "t-room", "/w/room", Task);
+    let live = pacing_live(vec![queued("t-room", 1, SLOTS)],
+        vec![paused_at("2026-11-30T09:00:00.000+00:00", LivePauseReason::User)], None);
     assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-1"), ["/w/paused"]);
     assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-after"), ["/w/waiting"]);
+    assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-asks"), ["/w/asking"]);
+    assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-room"), ["/w/room"]);
 }
 
 // spec: task-screens/task-worktrees/ended-worktree-not-listed
@@ -1203,11 +1271,39 @@ fn one_run(provider: Provider, named_account: Option<(&str, &str)>) -> DomainSta
 }
 
 fn first_run(state: &DomainState) -> String {
-    let view = render(state, &LiveSnapshot::default(), Client::Tui, Lang::En, "task:t-1", "");
-    view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
-        Item::Facts(facts) => facts.items.iter().find(|fact| fact.label.starts_with("1. ")).map(|fact| fact.value.clone()),
-        _ => None,
-    }).expect("the first execution is listed")
+    first_run_in(state, &LiveSnapshot::default())
+}
+
+fn run_facts(state: &DomainState, live: &LiveSnapshot) -> Vec<(String, String)> {
+    facts(&render(state, live, Client::Tui, Lang::En, "task:t-1", "")).into_iter()
+        .filter(|(label, _)| label.split_once(". ").is_some_and(|(number, _)| number.parse::<usize>().is_ok()))
+        .collect()
+}
+
+fn first_run_in(state: &DomainState, live: &LiveSnapshot) -> String {
+    run_facts(state, live).into_iter().find(|(label, _)| label.starts_with("1. ")).expect("the first execution is listed").1
+}
+
+// spec: task-screens/run-list/names-the-cost
+#[test]
+fn an_execution_says_what_it_cost() {
+    let mut live = LiveSnapshot::default();
+    live.run_costs.insert("t-1".into(), [("author-agent".to_owned(), 312)].into());
+    assert_eq!(first_run_in(&one_run(Provider::Claude, None), &live), "Sonnet · Claude · $3.12");
+}
+
+// spec: task-screens/run-list/latest-twelve
+#[test]
+fn only_the_latest_twelve_executions_are_listed() {
+    let mut state = one_run(Provider::Claude, None);
+    let runs = &mut state.tasks.get_mut(&"t-1".into()).unwrap().stages.runs;
+    let first = runs[0].clone();
+    for n in 2..=13 {
+        runs.push(alondra_domain_model::TaskRun { generation: n, agent: format!("agent-{n}").as_str().into(), ..first.clone() });
+    }
+    let numbers: Vec<_> = run_facts(&state, &LiveSnapshot::default()).into_iter()
+        .map(|(label, _)| label.split('.').next().unwrap().to_owned()).collect();
+    assert_eq!(numbers, (2..=13).map(|n| n.to_string()).collect::<Vec<_>>());
 }
 
 // spec: task-screens/run-list/names-the-provider

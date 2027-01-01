@@ -76,14 +76,14 @@ a list with a line for each box and each arrow, under a line that says so. A tas
 diagrams need when its specs are read; the map of a task stored before shows only the diagrams it
 has data for. The diagrams a spec cites are drawn as before, with no such line.
 
-The summary an agent writes says so where it is shown, on the card of a plan, of a change of specs
-or of a decision: "The agent's explanation, not taken from the specs".
+The summary an agent writes says so where it is shown, on the card of a change of specs or of a
+decision: "The agent's explanation, not taken from the specs".
 
 ## Cards about specs
 <!-- section: task-specs-screen.from-cards-overview explains: task-specs-screen.from-cards -->
 
 A card about a task's specs holds no map. A plan card opens with the author's summary and shows,
-after the plan, one line with the counts of the map and a button to the specs: "Edit the specs" where they are
+after the plan, one line with the counts of the map; with the buttons of the card, one to the specs: "Edit the specs" where they are
 edited by hand, "See the specs" in a project Probata reads. The card of a change to approved specs
 and of a lasting decision show their summary and "See the specs", and a final delivery offers it
 under its rows per spec; in the terminal, f lists it first, above each spec. A waiting card also says
@@ -133,7 +133,7 @@ exist for `.feature` files; `.toml` files and decisions get colours and problems
 128 KiB is only read. Diagrams and mockups are not edited here.
 
 Probata writes only in English and takes no language, so Alondra holds the Spanish of each of its
-sentences (`crates/view-model/src/probata_words.rs`), which the editor, the preview and the refusal
+sentences (`crates/spec-help/src/words.rs`), which the editor, the preview and the refusal
 to apply share. Names, titles, steps and the words of the language, such as `then`, stay as they
 are. A problem without its Spanish shows its code, never the English sentence. Moving to another
 Probata means reading its sentences again: a test fails until `SENTENCES_OF` names that version.

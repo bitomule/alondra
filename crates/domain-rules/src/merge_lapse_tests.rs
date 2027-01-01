@@ -72,13 +72,23 @@ fn a_go_ahead_something_else_takes_away_keeps_why() {
 
 // spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
 #[test]
-fn a_go_ahead_the_user_takes_back_or_gives_again_keeps_no_reason() {
+fn a_go_ahead_the_user_gives_again_keeps_no_reason_for_the_first() {
     let mut again = accepted();
     authorize(&mut again, "go-again");
     assert_eq!(go_ahead(&again), (false, None));
     assert_eq!(again.lapsed_merge(&PUBLIC.into()), None);
+}
 
+// spec: merge-queue/lapsed-merge/a-go-ahead-the-user-takes-back-or-whose-pull-request-merged-keeps-no-reason
+#[test]
+fn a_go_ahead_the_user_takes_back_or_whose_pull_request_merged_keeps_no_reason() {
     let mut taken_back = accepted();
     must(&mut taken_back, user(), feedback(Instruction::Changes, None));
     assert_eq!(go_ahead(&taken_back), (false, None));
+    assert_eq!(taken_back.lapsed_merge(&PUBLIC.into()), None);
+
+    let mut merged = accepted();
+    must(&mut merged, Actor::System, Command::ObservePrState { pr_id: PUBLIC.into(), head: FIRST_HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(FIRST_HEAD.into()) });
+    assert_eq!(go_ahead(&merged).1, None);
+    assert_eq!(merged.lapsed_merge(&PUBLIC.into()), None);
 }

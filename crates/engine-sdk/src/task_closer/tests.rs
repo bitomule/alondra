@@ -242,7 +242,7 @@ impl Rig {
 
     fn confirm(&self) {
         let id = format!("confirm-{}", alondra_foundation::random_hex(6));
-        command(&self.domain, agent(), &id, Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() });
+        command(&self.domain, agent(), &id, Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] });
     }
 
     async fn pass(&self, now: i64) {
@@ -1072,7 +1072,7 @@ async fn a_dirty_subagent_worktree_holds_the_close() {
     assert!(given_up.join("draft.txt").exists() && unpushed.exists(), "nothing with work is deleted");
 
     alondra_engine_doubles::worktrees::push(&unpushed);
-    command(&rig.domain, agent(), "give-up", Command::ConfirmCleanup { task_id: "t".into(), discard: vec![given_up.to_str().unwrap().into()] });
+    command(&rig.domain, agent(), "give-up", Command::ConfirmCleanup { task_id: "t".into(), discard: vec![given_up.to_str().unwrap().into()], not_done: vec![] });
     rig.pass(T0 + 5 * MINUTE).await;
     for dir in [&own, &given_up, &unpushed, &clean] {
         assert!(!dir.exists(), "{} is deleted once nothing in it is lost", dir.display());
@@ -1823,7 +1823,7 @@ async fn stored_records_of_folders_that_are_no_worktree_are_ignored_and_the_task
     let id = format!("confirm-discard-{}", alondra_foundation::random_hex(6));
     let discard = rig.domain.execute(&agent(), &CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.as_str().into(), expected_revision: state.revision,
-        command: Command::ConfirmCleanup { task_id: "t".into(), discard: vec![folders.plain.to_str().unwrap().into()] },
+        command: Command::ConfirmCleanup { task_id: "t".into(), discard: vec![folders.plain.to_str().unwrap().into()], not_done: vec![] },
     }, None, || Ok(()));
     assert!(discard.is_err(), "a folder without git is read as no worktree of the task, so the node cannot give it up");
     assert!(!rig.task().worktrees.contains_key(folders.plain.to_str().unwrap()), "the folder without git is ignored when read");

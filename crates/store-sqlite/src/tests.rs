@@ -1629,6 +1629,7 @@ fn why_an_accepted_merge_was_taken_away_is_the_same_after_a_restart() {
 }
 
 // spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
+// spec: merge-queue/lapsed-merge/a-go-ahead-an-older-version-stored-without-a-reason-has-none
 #[test]
 fn a_merge_stored_before_its_reason_was_kept_reads_as_having_none_and_keeps_it_from_then_on() {
     let fixture = Fixture::new();
@@ -2150,7 +2151,7 @@ fn a_tasks_wrap_up_survives_a_restart() {
     drop(store);
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let wrap_up = store.load().unwrap().tasks[&"task-1".into()].wrap_up.clone();
-    assert_eq!(wrap_up, WrapUp { asked_at: None, cleaned_at: None, close_cancelled: true, node: Some(NodeEnd::KeptByUser), post_merge_work: None, cleanup_turn: None, work_merged: vec![] });
+    assert_eq!(wrap_up, WrapUp { asked_at: None, cleaned_at: None, close_cancelled: true, node: Some(NodeEnd::KeptByUser), post_merge_work: None, cleanup_turn: None, work_merged: vec![], left_undone: vec![] });
 
     execute(&mut store, &user(), "reopen", Command::ReopenTask { task_id: "task-1".into() });
     drop(store);

@@ -413,8 +413,7 @@ fn orchestrator_questions_to_the_user_wait_in_home() {
         "2026-09-30T10:00:00Z",
     );
     assert!(view.sections[0].card_ids.contains(&"i-4".to_owned()));
-    let asking = view.sections[0].card_waits.iter().filter(|wait| *wait != "read").count();
-    assert_eq!(view.status.badge, asking as u32, "a card that is only read never counts on the icon");
+    assert_eq!(view.status.badge as usize, view.sections[0].card_ids.len(), "the icon counts every card the queue lists");
     assert_eq!(
         view.status.summary,
         "2 questions · 2 to read · 0 tasks working"
@@ -451,9 +450,9 @@ fn the_header_says_tasks_working_never_nodes() {
 fn icon_badge_counts_what_waits_in_home() {
     let state = fixture();
     let home = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "home", "2026-09-30T10:00:00Z");
-    assert_eq!(inbox_badge(&state), 3, "the orchestrator's question to the user is the user's; the notice is only read");
+    assert_eq!(inbox_badge(&state), 4, "the orchestrator's question to the user is the user's, and the notice counts too");
     assert_eq!(inbox_badge(&state), home.status.badge);
-    assert_eq!(inbox_badge(&state), home.sections[0].card_waits.iter().filter(|wait| *wait != "read").count() as u32);
+    assert_eq!(inbox_badge(&state) as usize, home.sections[0].card_ids.len());
     assert_eq!(inbox_badge(&DomainState::new("empty")), 0);
 }
 #[test]
@@ -1356,7 +1355,7 @@ fn pull_request_views_match_goldens() {
 
 /// `ALONDRA_GOLDEN_OUT=<dir>` writes there what the views render now when it differs from the golden
 /// (and from the file already in `<dir>`), to review and copy over the goldens, and compares nothing.
-fn assert_golden(filename: &str, view: &View, expected: &str) {
+pub(crate) fn assert_golden(filename: &str, view: &View, expected: &str) {
     if let Ok(dir) = std::env::var("ALONDRA_GOLDEN_OUT") {
         let committed: serde_json::Value = serde_json::from_str(expected).unwrap();
         if serde_json::to_value(view).unwrap() != committed {
@@ -1980,12 +1979,12 @@ fn without_a_claude_session_the_banner_and_the_queue_say_so_and_never_that_usage
     assert_eq!(status(&waiting, Lang::En).session_wait.map(|notice| notice.text).as_deref(),
         Some("No provider account is available · check Accounts"));
     assert_eq!(status(&waiting, Lang::Es).usage_exhausted, None, "no quota banner");
-    assert_eq!(task_line(&state, &waiting, Lang::Es), "En espera · Esperando una sesión de proveedor · arranca cuando una cuenta la tenga");
-    assert_eq!(task_line(&state, &waiting, Lang::En), "Waiting · Waiting for a provider session · starts once an account has one");
+    assert_eq!(task_line(&state, &waiting, Lang::Es), "En espera · No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
+    assert_eq!(task_line(&state, &waiting, Lang::En), "Waiting · No provider account is available · check Accounts");
     let mut refused = waiting.clone();
     refused.start_waits.clear();
     refused.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "usage_exhausted".into(), detail: None });
-    assert_eq!(task_line(&state, &refused, Lang::Es), "En espera · Esperando una sesión de proveedor");
+    assert_eq!(task_line(&state, &refused, Lang::Es), "En espera · No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
 }
 
 #[test]
@@ -3018,6 +3017,31 @@ fn a_final_delivery_shows_each_point_of_the_approved_plan_with_its_evidence() {
     assert!(without.sections.iter().all(|section| section.id != "plan"), "a delivery without an approved plan shows no plan");
 }
 
+// spec: delivery-card/folded-parts/the-approved-plan-is-open-only-when-a-point-is-pending
+#[test]
+fn the_approved_plan_of_a_delivery_is_open_only_while_a_point_is_pending() {
+    let mut state = checklist_delivery_fixture();
+    for (folded, title) in [(true, "Approved plan · 3 of 3 done"), (false, "Approved plan · 2 of 3 done")] {
+        let view = render(&state, &golden_live(), Client::Mac, Lang::En, "card:hf-weekly-2026-09-30", "");
+        let plan = view.sections.iter().find(|section| section.id == "plan").expect("the plan");
+        assert_eq!((plan.collapsed, plan.title.as_deref()), (folded, Some(title)));
+        state.checklist_marks.get_mut(&"hf-weekly-2026-09-30".into()).expect("the marks").pop();
+    }
+}
+
+// spec: delivery-card/folded-parts/where-the-report-is-kept-and-the-history-are-folded-at-the-end
+#[test]
+fn where_the_report_is_kept_and_the_history_of_a_delivery_sent_back_are_folded_at_the_end() {
+    let mut state = proposed_plan_fixture();
+    let delivery = state.interactions.get_mut(&"result-1".into()).unwrap();
+    let InteractionPayload::Delivery { feedback, .. } = &mut delivery.payload else { panic!("a delivery") };
+    feedback.push(alondra_domain_model::Feedback { target: Default::default(), reply_window_start: None, merge_failure: None,
+        attachments: vec![], user_id: "u".into(), body: "Say how long it takes".into(), at_revision: 1, instruction: alondra_domain_model::Instruction::Reply });
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:result-1", "");
+    let last: Vec<(&str, bool)> = view.sections.iter().rev().take(2).rev().map(|section| (section.id.as_str(), section.collapsed)).collect();
+    assert_eq!(last, [("kept", true), ("history", true)], "{view:?}");
+}
+
 /// Only a destructive action asks "are you sure?": merging, accepting, approving and answering are
 /// the decision itself, on every client and in every language.
 #[test]
@@ -3424,6 +3448,9 @@ fn generate_goldens() {
         ("machine-ios.json", "machine", Client::Ios, Lang::En),
         ("schedules-ios.json", "schedules", Client::Ios, Lang::En),
         ("schedule-new-ios.json", "schedule:new", Client::Ios, Lang::En),
+        ("schedule-review-ios.json", "schedule:repeated-failures", Client::Ios, Lang::En),
+        ("schedules-ios-es.json", "schedules", Client::Ios, Lang::Es),
+        ("schedule-review-ios-es.json", "schedule:repeated-failures", Client::Ios, Lang::Es),
         ("sidebar-mac.json", "sidebar", Client::Mac, Lang::En),
         ("card-question-mac.json", "card:a98d034b-249e-4487-a89b-57de38c26372", Client::Mac, Lang::En),
         ("card-pr-mac.json", "card:github.com/example/repo#12", Client::Mac, Lang::En),
@@ -6483,8 +6510,8 @@ fn an_answer_waits_in_every_inbox_after_its_request_closes() {
     let live = LiveSnapshot::default();
     let ios = render(&state, &live, Client::Ios, Lang::Es, "home", "");
     assert_eq!(ios.sections[0].card_ids, vec!["a7efd99d-answer".to_owned()]);
-    assert_eq!(ios.status.badge, 0, "the answer is only read: it never counts on the icon");
-    assert_eq!(inbox_badge(&state), 0);
+    assert_eq!(ios.status.badge, 1, "the answer counts on the icon, as the queue lists it");
+    assert_eq!(inbox_badge(&state), 1);
     let tui = render(&state, &live, Client::Tui, Lang::En, "home", "");
     let waiting = tui.sections.iter().find(|section| section.id == "to_read").unwrap();
     assert!(matches!(waiting.items.as_slice(), [Item::Card(card)] if card.id == "a7efd99d-answer"));
@@ -7005,7 +7032,7 @@ fn the_waiting_header_counts_exactly_the_cards_the_inbox_lists_and_each_one_open
             assert_eq!(queue.card_waits.len(), queue.card_ids.len(), "{name}: every card says what it waits for");
             let questions = queue.card_waits.iter().filter(|wait| *wait == "question").count();
             assert_eq!(home.status.summary.starts_with(&format!("{questions} ")), questions > 0, "{name}: {}", home.status.summary);
-            assert_eq!(home.status.badge as usize, queue.card_waits.iter().filter(|wait| *wait != "read").count(), "{name}");
+            assert_eq!(home.status.badge as usize, queue.card_ids.len(), "{name}");
             for id in &queue.card_ids {
                 let domain = with_cards(state);
                 let index = alondra_domain_model::ReadIndex::build(&domain);
@@ -8703,6 +8730,25 @@ fn mcp_card(client: Client, lang: Lang) -> (DomainState, Card) {
     (state, card)
 }
 
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
+#[test]
+fn every_task_that_waits_for_a_server_is_named_in_the_opened_card() {
+    let state = crate::domain_fixtures::many_waiting_for_linear(8);
+    let card = state.mcp_waiting()[0].card.clone();
+    for (client, lang) in [Client::Tui, Client::Ios, Client::Mac].into_iter().flat_map(|client| [(client, Lang::En), (client, Lang::Es)]) {
+        let view = render(&state, &LiveSnapshot::default(), client, lang, &format!("card:{card}"), "");
+        let shown = serde_json::to_string(&view).unwrap();
+        for n in 0..8 {
+            assert!(shown.contains(&format!("- Task m{n}")), "{client:?} {lang:?} lists task {n}: {shown}");
+            assert_eq!(shown.matches(&format!("Task m{n}")).count(), 1, "{client:?} {lang:?} names task {n} once: {shown}");
+        }
+        let Item::Card(card) = &view.sections[0].items[0] else { panic!("the MCP wait's card") };
+        let why = card.why.as_deref().unwrap();
+        let ending = if lang == Lang::En { "every waiting task goes on by itself." } else { "las tareas que esperan siguen solas." };
+        assert!(why.ends_with(ending), "{client:?} {lang:?} says how many more there are: {why}");
+    }
+}
+
 #[test]
 fn the_mcp_sign_in_card_matches_goldens() {
     for (filename, client, lang, expected) in [
@@ -10333,6 +10379,30 @@ fn outcome_state() -> DomainState {
     state
 }
 
+// spec: task-screens/finished-request-card/a-cancelled-task-says-why-it-was-cancelled
+// spec: task-screens/finished-request-card/the-card-links-every-pull-request-of-its-tasks
+#[test]
+fn a_partly_done_request_names_itself_each_task_its_reason_and_its_prs() {
+    let state = outcome_state();
+    let mut live = LiveSnapshot::default();
+    live.cancel_reasons.insert("t-docs".into(), "La documentación ya existía".into());
+    let links = "[owner/alondra#1290](https://github.com/owner/alondra/pull/1290) · [owner/alondra#1291](https://github.com/owner/alondra/pull/1291)";
+    for (lang, title, why, cancelled) in [
+        (Lang::En, "Done in part: “Dos cuentas de Claude”",
+            "Cancelled: “Documentar las cuentas”. Done: “Guardar varias cuentas de Claude” and “Cambiar de cuenta en Ajustes” (PR #1290 and PR #1291).",
+            "Documentar las cuentas — La documentación ya existía"),
+        (Lang::Es, "Hecho en parte: «Dos cuentas de Claude»",
+            "Cancelada: «Documentar las cuentas». Hechas: «Guardar varias cuentas de Claude» y «Cambiar de cuenta en Ajustes» (PR #1290 y PR #1291).",
+            "Documentar las cuentas — La documentación ya existía"),
+    ] {
+        let view = render(&state, &live, Client::Ios, lang, &format!("card:{OUTCOME_DONE_CARD}"), "2026-10-26T10:00:00Z");
+        let view = serde_json::to_string(&view).unwrap();
+        for expected in [title, why, cancelled, links] {
+            assert!(view.contains(expected), "{lang:?} lacks {expected}: {view}");
+        }
+    }
+}
+
 #[test]
 fn outcome_cards_match_goldens() {
     let state = outcome_state();
@@ -10362,19 +10432,21 @@ fn outcome_cards_match_goldens() {
     assert!(differ.is_empty(), "{differ:?} differ from their goldens");
 }
 
+// spec: task-screens/finished-request-card/the-title-names-the-request-and-its-outcome-once
+// spec: task-screens/finished-request-card/a-finished-task-is-shown-as-done-with-its-pull-request
 #[test]
-fn an_outcome_card_names_its_request_above_and_not_in_its_headline() {
+fn an_outcome_card_names_its_request_once() {
     let state = outcome_state();
     for (card, lang, title, meta) in [
-        (OUTCOME_DONE_CARD, Lang::Es, "Hecho en parte: se canceló 1 de 3 tareas", "Dos cuentas de Claude"),
-        (OUTCOME_DONE_CARD, Lang::En, "Done in part: 1 of 3 tasks was cancelled", "Dos cuentas de Claude"),
-        (OUTCOME_ANSWER_CARD, Lang::Es, "Sí: el iPhone ya cifra las imágenes antes de subirlas", "Cifrar imágenes en R2"),
-        (OUTCOME_TASKS_CARD, Lang::Es, "He creado 3 tareas", "Sincronizar notas"),
-        (OUTCOME_TASKS_CARD, Lang::En, "I created 3 tasks", "Sincronizar notas"),
+        (OUTCOME_DONE_CARD, Lang::Es, "Hecho en parte: «Dos cuentas de Claude»", None),
+        (OUTCOME_DONE_CARD, Lang::En, "Done in part: “Dos cuentas de Claude”", None),
+        (OUTCOME_ANSWER_CARD, Lang::Es, "Sí: el iPhone ya cifra las imágenes antes de subirlas", Some("Cifrar imágenes en R2")),
+        (OUTCOME_TASKS_CARD, Lang::Es, "He creado 3 tareas", Some("Sincronizar notas")),
+        (OUTCOME_TASKS_CARD, Lang::En, "I created 3 tasks", Some("Sincronizar notas")),
     ] {
         let view = render(&state, &LiveSnapshot::default(), Client::Ios, lang, &format!("card:{card}"), "2026-10-26T10:00:00Z");
         let Some(Item::Card(shown)) = view.sections.iter().flat_map(|section| &section.items).next() else { panic!("{card} renders as a card") };
-        assert_eq!((shown.title.as_str(), shown.meta.as_deref()), (title, Some(meta)));
+        assert_eq!((shown.title.as_str(), shown.meta.as_deref()), (title, meta));
         assert!(shown.actions.iter().any(|action| action.id.starts_with("read:")), "{card} is marked seen");
     }
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, &format!("card:{OUTCOME_DONE_CARD}"), "2026-10-26T10:00:00Z");
@@ -10385,7 +10457,7 @@ fn an_outcome_card_names_its_request_above_and_not_in_its_headline() {
     assert_eq!(facts, [
         ("Hecha: Guardar varias cuentas de Claude · github.com/owner/alondra#1290".to_owned(), Some(Link::View { key: "task:t-store".into() })),
         ("Hecha: Cambiar de cuenta en Ajustes · github.com/owner/alondra#1291".to_owned(), Some(Link::View { key: "task:t-switch".into() })),
-        ("Cancelada: Documentar las cuentas".to_owned(), Some(Link::View { key: "task:t-docs".into() })),
+        ("Cancelada: Documentar las cuentas — Sin motivo registrado".to_owned(), Some(Link::View { key: "task:t-docs".into() })),
     ]);
 }
 
@@ -11423,7 +11495,7 @@ fn absorbed_pending_outcomes_link_the_receiver_without_claiming_success() {
         let view = render(&state, &LiveSnapshot::default(), client, Lang::Es,
             &format!("card:{OUTCOME_DONE_CARD}"), "2026-10-26T10:00:00Z");
         let text = serde_json::to_string(&view).unwrap();
-        assert!(text.contains("El trabajo continúa en otra tarea"), "{text}");
+        assert!(text.contains("Continúa en otra tarea"), "{text}");
         assert!(text.contains("Contratos de tarjetas"), "{text}");
         assert!(!text.contains("El arreglo ya está hecho"), "{text}");
         assert!(!text.contains("Terminaron todas las tareas"), "{text}");

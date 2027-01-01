@@ -1,5 +1,5 @@
 @spec:task-specs-screen.large-maps
-@decision:a-probata-map-is-read-and-edited @bazel
+@decision:a-large-map-goes-on-in-parts @bazel
 Feature: The map of a very large change of specs opens on every client
   A screen of Alondra holds at most 744 KB, because an answer to the iPhone and the Mac travels
   whole. A change that moves a thousand scenarios to other components takes more than that with every
@@ -12,6 +12,14 @@ Feature: The map of a very large change of specs opens on every client
   that repeat the tree are left out too, and the components with what they depend on and ask of each
   other are drawn once, in the summary.
 
+  A change of how the specs are written, such as a move to another engine, changes many scenarios and
+  files without changing what they promise. In a shortened map, a scenario whose title, steps,
+  examples, criteria and evidence are the same, and only says another way how it is verified or what
+  it rests on, is shortened too: it says which of the two changed. A changed spec file holds no lines,
+  because its specs and scenarios say what changes in them. The removed records of validation are one
+  line that counts them, and a decision no longer lists what rests on it. A scenario whose title,
+  steps, examples, criteria or evidence change is always shown whole.
+
   Nor does what stays the same, or a file, repeat the action that asks for a change. In the terminal
   the map holds that action once for all its elements; the iPhone and the Mac offer it on the summary,
   on the components and on what changes. The actions that edit follow the same rule in a client that
@@ -19,9 +27,9 @@ Feature: The map of a very large change of specs opens on every client
   one once and offers on the selected element the ones that element admits.
 
   A map of up to 700 KB is shown whole, as before. The size of a map counts its actions to edit, also
-  for a client without the editor, so every client gets the same map. A change that would not fit even
-  so is refused when it is proposed, and an edit of the user when it is applied, so a card never leads
-  to a screen that cannot be opened.
+  for a client without the editor, so every client gets the same map. A change whose map does not fit
+  even shortened is proposed all the same: it opens in parts, as any large screen of a card does. The
+  preview of an edit that large holds no map and can still be applied.
 
   Background:
     Given a Probata project and a plan that moves 1000 scenarios and 40 decisions of 5 KB each of 3 components to 20 new ones in 158 files, adds the decision "Quiet pull requests are read less often", changes the "Then" of the scenario "Quiet pull requests", adds the scenario "A new one" and removes "An old one"
@@ -46,7 +54,7 @@ Feature: The map of a very large change of specs opens on every client
     And the node of its spec says once "The steps of the scenarios that are unchanged or only moved are the same and are not shown"
     And the specs of a component and the scenarios of a spec are listed under it in the tree, and not again inside its node
     And the node of a spec that is unchanged or only moved does not list the decisions it rests on
-    And the changed lines of a file are in the group "Files", and not again in the node of its spec
+    And the node of a spec holds no changed line of its file, and the node of that file is in the group "Files"
 
   Scenario: A large map draws the components once, in its summary
     Given the plan also makes each of the 20 new components depend on another of them
@@ -134,12 +142,47 @@ Feature: The map of a very large change of specs opens on every client
     When the map of that plan is built in Spanish
     Then the node of a spec with moved scenarios says «Los pasos de los escenarios que no cambian o solo se mueven son los mismos y no se muestran»
 
+  @id:only-the-way-it-is-checked
+  Scenario Outline: A scenario that only changes how it is verified or what it rests on is shortened
+    Given the plan also changes only <what> of the scenario "Quiet pull requests are remembered"
+    When the map of that plan is built in English
+    Then the node of that scenario holds its title and the mark "~" with "changed", and holds no step, no example and no method
+    And it says "<notice>"
+
+    Examples:
+      | what                        | notice                                                  |
+      | the method that verifies it | Only how it is verified changes: it promises the same   |
+      | the decision it rests on    | Only what it rests on changes: it promises the same     |
+      | both of them                | Only how it is verified and what it rests on change: it promises the same |
+
+  @id:files-the-specs-already-say
+  Scenario: A large map does not repeat the lines of the spec files
+    Given the plan also changes the lines of a spec file and removes 844 records of validation
+    When the map of that plan is built in English
+    Then the node of the changed spec file holds no line, and says "Its specs and scenarios say what changes"
+    And one node of the group "Files" says "844 records of validation are removed", and no removed record has a node of its own
+    And the node of the new decision holds its whole text and does not list what rests on it
+
   @id:changes-stay-whole
   Scenario: What changes is never shortened
     When the map of that plan is built
     Then the node of "Quiet pull requests" holds the steps it had and the steps it has now
     And the node of "A new one" holds all its steps, and the node of "An old one" holds the steps it had
     And the counts of the summary are the ones Probata gave
+
+  Scenario Outline: A scenario that changes in any part of what it promises is shown whole
+    Given the plan also changes only <part> of the scenario "Quiet pull requests are remembered"
+    When the map of that plan is built in English
+    Then the node of that scenario holds all that it holds in a map shown whole, its steps and its examples included
+    And it does not say that it promises the same
+
+    Examples:
+      | part         |
+      | the title    |
+      | the steps    |
+      | the examples |
+      | the criteria |
+      | the evidence |
 
   @id:small-maps-stay-whole
   Scenario Outline: Only a map over the limit is shortened
@@ -170,12 +213,12 @@ Feature: The map of a very large change of specs opens on every client
     Then it takes at most 744 KB, and every scenario the delivery still has holds its state
     And the failed one holds its reason, its tests and its files, and a moved one that passed holds neither tests nor files
 
-  @id:too-large-is-refused
-  Scenario Outline: A change whose map cannot fit is refused when it is proposed
+  @id:too-large-goes-on-in-parts
+  Scenario Outline: A change whose map does not fit even shortened is proposed and opens in parts
     Given a change of 1500 new scenarios whose map takes more than 700 KB after it is shortened
-    When its agent calls "<tool>" with it
-    Then the call is refused with "specs_too_large", with the size of the map and the limit of 700 KB, and says to propose the change in parts
-    And the task holds nothing new and no card is raised
+    When its agent calls "<tool>" with it, and the card and the map opened from it are asked for with all their parts
+    Then the call is accepted and raises its card
+    And each answer takes at most 744 KB, and together they hold the 1500 scenarios, each with all its steps
 
     Examples:
       | tool              |
@@ -183,9 +226,9 @@ Feature: The map of a very large change of specs opens on every client
       | propose_amendment |
 
   @id:edit-too-large-to-show
-  Scenario: The preview of an edit whose map cannot fit says so
+  Scenario: The preview of an edit too large for a screen lists its files and can be applied
     Given an edit without errors whose map, or the map of the task's specs with the edit in, takes more than 700 KB after it is shortened
     When the preview of the edit is built
     Then it holds no map, takes at most 744 KB and lists each file of the edit, each opening the editor on it
-    And its button to apply is disabled with "This edit is too large to be shown: undo part of it first" in English and «Esta edición es demasiado grande para mostrarla: deshaz antes una parte» in Spanish
-    And its button to discard is enabled
+    And it says "This edit is too large to be previewed: once applied, its map opens in parts" in English and «Esta edición es demasiado grande para la vista previa: al aplicarla, su mapa se abre en partes» in Spanish
+    And its buttons to apply and to discard are enabled

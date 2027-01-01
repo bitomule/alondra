@@ -3482,7 +3482,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::SettlePlanReview { review_id: ids.interaction.into(), task_id: ids.task.into(), outcome: PlanReviewOutcome::Unchanged { reason: "Same plan".into() } }, false),
         (Command::SettleStall { case_id: ids.interaction.into(), task_id: ids.task.into(), outcome: StallOutcome::Instruct { text: "Present it".into() } }, false),
         (Command::ReleaseTask { task_id: ids.task.into(), reason: "node closed by the user".into(), relaunch: Relaunch::AskUser, cwd: None }, false),
-        (Command::ConfirmCleanup { task_id: ids.task.into(), discard: Vec::new() }, false),
+        (Command::ConfirmCleanup { task_id: ids.task.into(), discard: Vec::new(), not_done: vec![] }, false),
         (Command::RecordNodeEnd { task_id: ids.task.into(), end: NodeEnd::Closed, agent_id: None }, false),
         (Command::WaitForTasks { task_id: ids.task.into(), tasks: BTreeSet::from([ids.task.into()]) }, false),
         (Command::SetRelations { task_id: ids.task.into(), delivered_dependencies: BTreeSet::new(), blocks: BTreeSet::new() }, false),
@@ -4119,13 +4119,13 @@ fn the_same_node_end_twice_changes_nothing_and_another_is_a_conflict() {
 fn only_the_tasks_node_confirms_its_cleanup_and_only_while_it_closes() {
     let mut s = fixture();
     register_b(&mut s);
-    reject_unchanged(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }, "not_closing");
+    reject_unchanged(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }, "not_closing");
     accept_text(&mut s);
-    reject_unchanged(&mut s, agent_b(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }, "not_assigned");
-    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }).unwrap();
+    reject_unchanged(&mut s, agent_b(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }, "not_assigned");
+    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }).unwrap();
     assert_eq!(s.tasks[&"t".into()].wrap_up.cleaned_at, Some(s.revision));
     end_node(&mut s, "t");
-    reject_unchanged(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }, "task_not_active");
+    reject_unchanged(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }, "task_not_active");
 }
 fn post_merge_work(reason: Option<&str>) -> Command {
     Command::DeclarePostMergeWork { task_id: "t".into(), reason: reason.map(str::to_owned), waits_for: vec![] }
@@ -4143,7 +4143,7 @@ fn only_the_tasks_node_declares_work_after_the_merge_and_cleanup_done_ends_it() 
     assert_eq!(s.tasks[&"t".into()].wrap_up.post_merge_work, None, "a blank reason ends it");
     exec(&mut s, agent(), post_merge_work(Some(&"x".repeat(500)))).unwrap();
     assert!(s.tasks[&"t".into()].wrap_up.post_merge_work.as_ref().unwrap().reason.chars().count() <= alondra_domain_model::checks::POST_MERGE_WORK_MAX);
-    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }).unwrap();
+    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }).unwrap();
     assert_eq!(s.tasks[&"t".into()].wrap_up.post_merge_work, None);
     end_node(&mut s, "t");
     reject_unchanged(&mut s, agent(), post_merge_work(Some("release.sh")), "task_not_active");
@@ -4160,7 +4160,7 @@ fn work_declared_before_delivering_keeps_the_merged_task_in_progress_until_it_en
     assert_eq!(s.tasks[&"t".into()].state, TaskState::Running, "accepting the PR does not close a task with work left");
     exec(&mut s, agent(), post_merge_work(None)).unwrap();
     assert_eq!(s.tasks[&"t".into()].state, TaskState::Closing);
-    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }).unwrap();
+    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }).unwrap();
     end_node(&mut s, "t");
     assert_eq!(s.tasks[&"t".into()].state, TaskState::Done);
 }
@@ -4171,7 +4171,7 @@ fn work_declared_while_closing_takes_the_task_back_to_in_progress() {
     assert_eq!(s.tasks[&"t".into()].state, TaskState::Closing);
     exec(&mut s, agent(), post_merge_work(Some("release.sh"))).unwrap();
     assert_eq!(s.tasks[&"t".into()].state, TaskState::Running);
-    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }).unwrap();
+    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }).unwrap();
     assert_eq!(s.tasks[&"t".into()].state, TaskState::Closing);
 }
 #[test]
@@ -4190,9 +4190,9 @@ fn alondra_closing_the_node_never_ends_its_work_after_the_merge_but_the_session_
 fn a_second_cleanup_confirmation_moves_its_revision() {
     let mut s = fixture();
     accept_text(&mut s);
-    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }).unwrap();
+    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }).unwrap();
     let first = s.tasks[&"t".into()].wrap_up.cleaned_at.unwrap();
-    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }).unwrap();
+    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }).unwrap();
     assert!(s.tasks[&"t".into()].wrap_up.cleaned_at.unwrap() > first);
 }
 #[test]
@@ -4219,7 +4219,7 @@ fn the_cleanup_request_is_sent_once_even_when_a_blocking_question_interrupts_it(
 fn feedback_on_an_accepted_text_delivery_during_cleanup_takes_the_task_back_and_forgets_the_cleanup() {
     let mut s = fixture();
     accept_text(&mut s);
-    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new() }).unwrap();
+    exec(&mut s, agent(), Command::ConfirmCleanup { task_id: "t".into(), discard: Vec::new(), not_done: vec![] }).unwrap();
     exec(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "final".into(),
         targets: text(), body: "One more thing".into(), instruction: Instruction::Changes }).unwrap();
     let t = &s.tasks[&"t".into()];

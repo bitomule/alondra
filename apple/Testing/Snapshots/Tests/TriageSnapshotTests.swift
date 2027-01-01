@@ -374,16 +374,16 @@ final class TriageSnapshotTests: XCTestCase {
                     var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
                     sections[0]["card_ids"] = [id]
                     sections[0]["card_waits"] = ["read"]
-                    sections[0]["count"] = 0
+                    sections[0]["count"] = 1
                     object["sections"] = sections
                     var status = try XCTUnwrap(object["status"] as? [String: Any])
-                    status["badge"] = 0
+                    status["badge"] = 1
                     status["summary"] = spanish ? "1 por leer · 0 tareas trabajando" : "1 to read · 0 tasks working"
                     status["summary_parts"] = nil
                     object["status"] = status
                 }
                 let store = try ScreenStores.triage(queue: [id], cards: [document], home: home)
-                XCTAssertEqual(store.withState(\.badge), 0)
+                XCTAssertEqual(store.withState(\.badge), 1)
                 assertScreen([.light, .dark], language: spanish ? .spanish : .english, inWindow: true,
                              testName: "\(#function)_\(name)") { Harness(store: store) }
             }
@@ -400,18 +400,49 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
-    // spec: card-reading/plan-face/face-says-the-plan
-    func test_aPlanKeepsItsContextAndPointsHoweverLittleRoomItsCardHas() async throws {
+    // spec: card-reading/plan-face
+    func test_aPlanNeverCutsASentenceHoweverLittleRoomItsCardHas() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }
         let store = try single(try Fixtures.longPlanCard())
-        let whole = Fixtures.longPlanPoints + ["and 3 more"]
-        for (height, points): (CGFloat, [String]) in [(852, whole), (667, whole), (568, Array(whole.prefix(1)))] {
+        for height: CGFloat in [852, 667] {
             let said = try await reader.read(height: height) { Harness(store: store, height: height) }.joined(separator: "\n")
-            for expected in [Fixtures.longPlanContext] + points + ["Approve"] {
+            for expected in [Fixtures.longPlanParagraphs[0], Fixtures.longPlanChoices, "Approve"] {
                 XCTAssert(said.contains(expected), "at \(Int(height)) points does not say «\(expected)»")
             }
         }
+    }
+
+    // spec: card-reading/plan-face/the-iphone-never-cuts-a-sentence-of-the-summary
+    func test_aPlanNeverCutsASentenceAtAnyTextSize() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        let store = try single(try Fixtures.longPlanCard())
+        let first = ScreenReader.words(Fixtures.longPlanParagraphs[0])
+        let second = ScreenReader.words(Fixtures.longPlanParagraphs[1])
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility5] {
+            let drawn = try await reader.drawn(width: 375, height: 667) {
+                Harness(store: store, height: 667).environment(\.dynamicTypeSize, size)
+            }
+            for expected in [first, ScreenReader.words(Fixtures.longPlanChoices), "approve"] {
+                XCTAssert(drawn.contains(expected), "at \(size) does not draw «\(expected)»: \(drawn)")
+            }
+            XCTAssert(drawn.contains(second) || !drawn.contains(String(second.prefix(30))), "at \(size) cuts the second paragraph: \(drawn)")
+        }
+    }
+
+    // spec: card-reading/plan-face/the-iphone-keeps-the-button-to-the-specs-for-the-opened-card
+    func test_aPlanInTheListKeepsTheButtonToItsSpecsForTheOpenedCard() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        let mac = try SpecMapMac()
+        let store = try single(try XCTUnwrap(mac.card()))
+        let listed = try await reader.read(height: 852) { Harness(store: store) }
+        XCTAssert(listed.contains { $0.contains("Approve") } && listed.contains { $0.contains("Describe the changes") }, "\(listed)")
+        assertNeverSays(listed, ["See the specs"])
+        let detail = try SpecMapScreens.card(mac)
+        let opened = try await reader.read { ScreenFrame(height: 4000) { CardDetailView(store: detail) } }
+        XCTAssert(opened.contains { $0.contains("See the specs") }, "\(opened)")
     }
 
     func test_reviewALongPlan() throws {

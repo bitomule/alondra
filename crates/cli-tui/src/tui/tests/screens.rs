@@ -1150,6 +1150,83 @@ fn a_review_sends_every_comment_written_even_after_its_send_field_was_closed_onc
     }
 }
 
+// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan
+#[test]
+fn a_comment_on_any_part_of_a_plan_is_sent_with_its_words() {
+    let mut value = super::parity::view_fixture("card-delivery-plan.json");
+    let part = |id: &str, title: &str, collapsed: bool, text: &str| serde_json::json!({
+        "id": id, "title": title, "collapsed": collapsed,
+        "items": [{ "type": "markdown", "text": text, "truncated": false, "commentable": true }],
+    });
+    let card = value["sections"][0].clone();
+    value["sections"] = serde_json::json!([card,
+        part("plan_choices", "What I chose without asking you", false, "- Long means over 100 lines"),
+        part("plan_work", "Work", false, "- [ ] Shorten long code"),
+        part("plan_detail_1", "How", true, "With one walk of the text."),
+    ]);
+    let mut app = english(serde_json::from_value(value).unwrap());
+    app.open_reader();
+    rendered(&mut app, 120, 60);
+    let heading = app.reader.as_ref().unwrap().blocks.iter().position(|block| block.fold.as_deref() == Some("plan_detail_1")).expect("the folded part");
+    app.reader.as_mut().unwrap().cursor = heading;
+    press(&mut app, KeyCode::Char('z'));
+    rendered(&mut app, 120, 60);
+    let written = ["Long means over 100 lines", "Shorten long code", "With one walk of the text."];
+    for words in written {
+        let block = app.reader.as_ref().unwrap().blocks.iter().position(|block| block.commentable() && block.quote().contains(words)).expect(words);
+        comment_on(&mut app, block, &format!("On {}", words.len()));
+    }
+    press(&mut app, KeyCode::Char('s'));
+    press(&mut app, KeyCode::Enter);
+    let sent = app.posted.borrow().clone();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let body = sent[0].1.to_string();
+    for words in written {
+        assert!(body.contains(words) && body.contains(&format!("On {}", words.len())), "{words}: {body}");
+    }
+}
+
+/// The opened plan card the daemon sends, with the actions that ask for a change on specs Probata reads.
+fn plan_with_requested_changes() -> views::View {
+    let mut value = super::parity::view_fixture("card-plan-story-tui.json");
+    assert!(value["sections"].as_array().unwrap().iter().any(|section| section["id"] == "plan_choices" && section["style"] == "callout"));
+    let requests = super::parity::view_fixture("card-plan-spec-map.json")["sections"].as_array().unwrap().iter().find(|section| section["id"] == "requests").unwrap().clone();
+    value["sections"].as_array_mut().unwrap().push(requests);
+    serde_json::from_value(value).unwrap()
+}
+
+// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan
+#[test]
+fn a_change_on_any_part_of_a_plan_with_specs_is_requested_with_its_words() {
+    let mut app = english(plan_with_requested_changes());
+    app.open_reader();
+    open_fold(&mut app, "plan_detail_1");
+    let written = [
+        ("Long means over 100 lines", "Make it 200"),
+        ("Shorten long code", "Tables too"),
+        ("With one walk of the text.", "Say which text"),
+    ];
+    for (words, comment) in written {
+        let block = app.reader.as_ref().unwrap().blocks.iter().position(|block| block.commentable() && block.quote().contains(words)).expect(words);
+        comment_on(&mut app, block, comment);
+    }
+    let asked = app.posted.borrow().clone();
+    assert_eq!(asked.len(), written.len(), "{asked:?}");
+    for ((_, body), (words, comment)) in asked.iter().zip(written) {
+        let (action, input) = (body["action_id"].as_str().unwrap(), &body["input"]);
+        assert!(action.starts_with("requested_change:") && action.ends_with("~ask"), "{body}");
+        assert_eq!(input["text"], comment, "{body}");
+        let element = input["fields"]["element"].as_str().unwrap();
+        assert!(element.starts_with("passage:") && element.contains(words), "{words}: {body}");
+        assert!(input["fields"]["title"].as_str().unwrap().contains(words), "{words}: {body}");
+    }
+    press(&mut app, KeyCode::Char('s'));
+    press(&mut app, KeyCode::Enter);
+    let sent = app.posted.borrow().clone();
+    assert_eq!(sent.len(), written.len() + 1, "{sent:?}");
+    assert!(sent.last().unwrap().1["action_id"].as_str().unwrap().ends_with("~send"), "{sent:?}");
+}
+
 #[test]
 fn the_cards_field_alone_still_answers_in_the_users_own_words() {
     let mut app = english(fixture_view("card-question.json"));
@@ -1961,4 +2038,49 @@ fn the_help_continues_a_long_line_on_the_next_one_instead_of_cutting_it() {
     assert!(wrapped.len() > help.len(), "some line is longer than 60 columns");
     assert!(wrapped.iter().all(|line| line.width() <= 60), "{wrapped:?}");
     assert_eq!(words(&wrapped), words(&help), "no word is lost");
+}
+
+fn opened_in_the_reader(name: &str) -> App {
+    let mut app = english(fixture_view(name));
+    app.open_reader();
+    rendered(&mut app, 120, 90);
+    app
+}
+
+fn open_fold(app: &mut App, section: &str) -> String {
+    let heading = app.reader.as_ref().unwrap().blocks.iter().position(|block| block.fold.as_deref() == Some(section)).expect(section);
+    app.reader.as_mut().unwrap().cursor = heading;
+    press(app, KeyCode::Char('z'));
+    rendered(app, 120, 90)
+}
+
+// spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings
+// spec: card-reading/plan-detail/nothing-is-said-twice
+#[test]
+fn an_opened_plan_folds_its_details_and_says_each_thing_once_in_the_terminal() {
+    let mut app = opened_in_the_reader("card-plan-story-tui.json");
+    let folded = rendered(&mut app, 120, 90);
+    let rows: Vec<&str> = folded.lines().collect();
+    let at = |needle: &str| rows.iter().position(|row| row.contains(needle)).unwrap_or_else(|| panic!("lacks «{needle}»:\n{folded}"));
+    assert!(at("Measure it") < at("How") && at("How") < at("Limits"), "{folded}");
+    assert!(!folded.contains("With one walk of the text.") && !folded.contains("Nothing else changes"), "{folded}");
+    let opened = open_fold(&mut app, "plan_detail_1");
+    assert!(opened.contains("With one walk of the text."), "{opened}");
+    let whole = open_fold(&mut app, "plan_detail_2");
+    for said in ["Long code is shown shortened.", "Today it opens blank.", "Long means over 100 lines", "The card shows 30 lines",
+        "Shorten long code", "Measure it", "With one walk of the text.", "Nothing else changes", "What I chose without asking you", "What will be done"] {
+        assert_eq!(whole.matches(said).count(), 1, "{said}:\n{whole}");
+    }
+}
+
+// spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
+#[test]
+fn a_folded_specs_part_opens_in_the_terminal_and_f_offers_the_specs() {
+    let mut app = opened_in_the_reader("card-delivery-folded-tui.json");
+    let folded = rendered(&mut app, 120, 90);
+    assert!(folded.contains("Specs · 26 validated") && !folded.contains("billing.refunds"), "{folded}");
+    let opened = open_fold(&mut app, "specs");
+    assert!(opened.contains("billing.partial") && opened.contains("billing.refunds"), "{opened}");
+    let keys = draw::footer_keys(&app);
+    assert!(keys.iter().any(|(key, _)| key == "f"), "{keys:?}");
 }

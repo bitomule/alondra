@@ -175,8 +175,16 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         None => domain.pr_cards(&whole).into_iter().next(),
     };
     let item: &InboxItem = scoped.as_deref().unwrap_or(&whole);
-    let card = from_item(item, context, true)?;
+    let mut card = from_item(item, context, true)?;
+    if context.client != Client::Ios && card.opened_why.is_some() {
+        card.why = card.opened_why.clone().filter(|why| !why.is_empty());
+        card.subtitle = card.why.clone();
+        card.chosen = None;
+    }
     let title = card.title.clone();
+    let under = card.context.iter().filter(|_| context.client == Client::Tui).map(|line| line.text.clone());
+    let once = is_plan(found, domain) || matches!(found.payload, InteractionPayload::Delivery { is_final: true, .. });
+    let said: Vec<String> = std::iter::once(title.clone()).chain(under).filter(|_| once).collect();
     let mut sections = vec![super::common::section("card", None, vec![Item::Card(card)])];
     if let Some(opening) = opening(found, context) {
         let edited = found.card.summary.is_none().then(|| super::specs::edited_since_summary(found, context)).flatten();
@@ -193,21 +201,25 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     let mut technical = None;
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
-        None => {
-            let mut content = content_items(item, context);
-            if context.client != Client::Tui {
-                technical = take_technical_detail(item, context, &mut content);
+        None => match plan_sections(item, context) {
+            Some(parts) => sections.extend(parts),
+            None => {
+                let mut content = content_items(item, context);
+                if context.client != Client::Tui {
+                    technical = take_technical_detail(item, context, &mut content);
+                }
+                if !content.is_empty() {
+                    sections.push(super::common::section("content", None, content));
+                }
             }
-            if !content.is_empty() {
-                sections.push(super::common::section("content", None, content));
-            }
-        }
+        },
     }
     if let Some(specs) = super::spec_delivery::delivery_section(found, context) {
         sections.push(specs);
     }
     if let Some((title, points)) = plan_points(item, context) {
-        sections.push(super::common::section("plan", Some(title), points));
+        let done = points.iter().all(|point| !matches!(point, Item::Row(row) if row.id.starts_with("plan-pending-")));
+        sections.push(super::Section { collapsed: done, ..super::common::section("plan", Some(title), points) });
     }
     if let Some(specs) = super::specs::plan_section(found, context) {
         sections.push(specs);
@@ -229,13 +241,20 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         sections.push(super::Section { collapsed: true,
             ..super::common::section("technical", Some(title.into()), vec![markdown(detail)]) });
     }
-    let around = context_items(item, context);
+    let around = context_items(item, &said, context);
     if !around.is_empty() {
         sections.push(super::common::section("context", Some(t!(context.lang, "Context", "Contexto").into()), around));
     }
+    let final_delivery = matches!(found.payload, InteractionPayload::Delivery { is_final: true, .. });
+    if final_delivery
+        && let Some(kept) = interaction_of(item, domain).and_then(|interaction| kept_at(interaction, context.lang))
+    {
+        let title = t!(context.lang, "Where the report is kept", "Dónde se guarda el informe").into();
+        sections.push(super::Section { collapsed: true, ..super::common::section("kept", Some(title), vec![kept]) });
+    }
     let history = history_rows(item, context);
     if !history.is_empty() {
-        sections.push(super::common::section("history", Some(t!(context.lang, "History", "Historial").into()), history));
+        sections.push(super::Section { collapsed: final_delivery, ..super::common::section("history", Some(t!(context.lang, "History", "Historial").into()), history) });
     }
     Ok(View {
         protocol: VIEWS_PROTOCOL,
@@ -269,8 +288,8 @@ fn own_decisions_section(item: &InboxItem, interaction: &Interaction, context: &
     }
     let origin = markdown(format!("*{}*", alondra_domain_model::own_decisions::origin(context.lang)));
     let entries = shown.iter().map(|decision| super::specs::commentable(decision.markdown(context.lang)));
-    Some(super::common::section("own_decisions", Some(alondra_domain_model::own_decisions::title(context.lang).into()),
-        std::iter::once(origin).chain(entries).collect()))
+    Some(super::Section { style: Some(super::SectionStyle::Callout), ..super::common::section("own_decisions", Some(alondra_domain_model::own_decisions::title(context.lang).into()),
+        std::iter::once(origin).chain(entries).collect()) })
 }
 
 /// The buttons the agent offers with its delivery, each with what it does and how its last press
@@ -339,7 +358,7 @@ fn warn_of_unfinished(action: &mut Action, interaction: &Interaction, context: &
 fn opening(interaction: &Interaction, context: &RenderContext<'_>) -> Option<String> {
     match interaction.card.summary.as_deref() {
         Some(summary) => Some(summary.opening(context.lang)),
-        None => super::specs::plan_summary(interaction, context).map(|summary| summary.explained(context.lang)),
+        None => super::specs::plan_summary(interaction, context).map(|summary| summary.opening(context.lang)),
     }
 }
 
@@ -580,13 +599,24 @@ fn is_plan(interaction: &Interaction, domain: &DomainState) -> bool {
     domain.holds.get(&interaction.id) == Some(&Hold::Plan) || proposed_plan(interaction).is_some()
 }
 
-const BRIEF_CONTEXT_MAX: usize = 280;
-const BRIEF_POINT_MAX: usize = 100;
-const BRIEF_POINTS: usize = 5;
+/// The headline and why of the summary of the plan's specs or, without one, the two paragraphs the
+/// plan opens with.
+fn plan_told(interaction: &Interaction, summary: Option<&SpecSummary>) -> Option<String> {
+    if let Some(summary) = summary {
+        return Some(format!("{}\n\n{}", summary.headline.trim(), summary.why.trim()));
+    }
+    let content = front_content(interaction)?;
+    let opening = alondra_domain_model::opening_paragraphs(without_included_files(&content.body));
+    (!opening.is_empty()).then(|| opening.join("\n\n"))
+}
 
-/// What the face of a plan card says of its plan: the headline of the summary of its specs or, without
-/// one, the first thing it tells in prose, then its points. `None` when there is nothing to read, so nothing to approve.
-fn plan_brief(interaction: &Interaction, summary: Option<&SpecSummary>, lang: Lang) -> Option<String> {
+/// What the face of a plan card says of its plan: the headline and why of the summary of its specs
+/// or, without one, the two paragraphs it opens with; a plan with neither says all its points.
+/// `None` when there is nothing to read, so nothing to approve.
+fn plan_brief(interaction: &Interaction, summary: Option<&SpecSummary>) -> Option<String> {
+    if let Some(told) = plan_told(interaction, summary) {
+        return Some(told);
+    }
     let content = front_content(interaction)?;
     let body = without_included_files(&content.body);
     let mut fenced = false;
@@ -597,36 +627,64 @@ fn plan_brief(interaction: &Interaction, summary: Option<&SpecSummary>, lang: La
             !marker && !fenced
         })
         .collect();
-    let prose: Vec<&str> = lines.iter().copied()
-        .skip_while(|line| !is_prose(line))
-        .take_while(|line| is_prose(line))
-        .collect();
     let mut points: Vec<String> = alondra_domain_model::checklist_items(body).into_iter().map(|item| item.text).collect();
     if points.is_empty() {
         points = lines.iter().filter_map(|line| list_text(line)).map(str::to_owned).collect();
     }
-    let context = if let Some(summary) = summary {
-        Some(summary.headline.trim().to_owned())
-    } else if !prose.is_empty() {
-        Some(clip(&prose.join(" "), BRIEF_CONTEXT_MAX))
-    } else if points.is_empty() {
-        lines.iter().find(|line| !line.is_empty() && !line.starts_with('#')).map(|line| clip(line, BRIEF_CONTEXT_MAX))
-    } else {
-        None
-    };
-    let mut listed: Vec<String> = points.iter().take(BRIEF_POINTS)
-        .map(|point| format!("- {}", clip(&point.replace("**", ""), BRIEF_POINT_MAX))).collect();
-    let rest = points.len().saturating_sub(BRIEF_POINTS);
-    if rest > 0 {
-        listed.push(tf!(lang, "- and {rest} more", "- y {rest} más", rest = rest));
+    if points.is_empty() {
+        return lines.iter().find(|line| !line.is_empty() && !line.starts_with('#')).map(|line| (*line).to_owned());
     }
-    let list = (!listed.is_empty()).then(|| listed.join("\n"));
-    let brief = context.into_iter().chain(list).collect::<Vec<_>>().join("\n\n");
-    (!brief.is_empty()).then_some(brief)
+    Some(points.iter().map(|point| format!("- {}", point.replace("**", ""))).collect::<Vec<_>>().join("\n"))
 }
 
-fn is_prose(line: &str) -> bool {
-    !line.is_empty() && !line.starts_with(['#', '|', '>', '<', '[']) && list_text(line).is_none()
+fn chosen_line(interaction: &Interaction, lang: Lang) -> Option<String> {
+    let content = front_content(interaction)?;
+    let count = alondra_domain_model::plan_parts(without_included_files(&content.body)).choices?.count;
+    Some(match count {
+        1 => t!(lang, "1 thing I chose without asking you", "1 cosa que elegí sin preguntarte").to_owned(),
+        n => tf!(lang, "{n} things I chose without asking you", "{n} cosas que elegí sin preguntarte"),
+    })
+}
+
+/// The parts of a plan card as sections, in the order they are read; `None` for any other card.
+fn plan_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<super::Section>> {
+    let lang = context.lang;
+    let interaction = interaction_of(item, context.domain)?;
+    if !is_plan(interaction, context.domain) || says_it_all(interaction) || alondra_domain_model::is_stopped_card(interaction) {
+        return None;
+    }
+    let content = front_content(interaction)?;
+    let body = without_included_files(&content.body);
+    if body.trim().is_empty() {
+        return None;
+    }
+    let parts = alondra_domain_model::plan_parts(body);
+    let part = |id: String, title: Option<String>, text: String| super::common::section(&id, title, vec![commentable_markdown(text)]);
+    let mut sections = vec![];
+    if !parts.opening.is_empty() {
+        sections.push(part("content".into(), None, parts.opening));
+    }
+    if let Some(choices) = parts.choices {
+        let title: String = t!(lang, "What I chose without asking you", "Lo que elegí sin preguntarte").into();
+        let list = without_heading(&choices.markdown, &title).to_owned();
+        sections.push(super::Section { style: Some(super::SectionStyle::Callout), ..part("plan_choices".into(), Some(title), list) });
+    }
+    if !parts.work.is_empty() {
+        sections.push(part("plan_work".into(), None, parts.work));
+    }
+    sections.extend(parts.details.into_iter().enumerate().map(|(n, detail)| {
+        super::Section { collapsed: true, ..part(format!("plan_detail_{}", n + 1), Some(detail.title), detail.markdown) }
+    }));
+    Some(sections)
+}
+
+/// The choices without a first line that only says the title of their box again.
+fn without_heading<'a>(markdown: &'a str, title: &str) -> &'a str {
+    let said = |text: &str| text.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    match markdown.split_once('\n') {
+        Some((first, rest)) if said(first) == said(title) => rest.trim_start(),
+        _ => markdown,
+    }
 }
 
 fn list_text(line: &str) -> Option<&str> {
@@ -943,14 +1001,23 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         ),
     };
     let plan = interaction.filter(|interaction| is_plan(interaction, domain));
-    let brief = plan.and_then(|interaction| plan_brief(interaction, super::specs::plan_summary(interaction, context), lang));
-    let why = match (why, brief) {
-        (Some(why), Some(brief)) => Some(format!("{why}\n\n{brief}")),
-        (why, brief) => why.or(brief),
-    };
-    let why = match uncheckable_why(item, context)
+    let said_by_result = plan.filter(|interaction| proposed_plan(interaction).is_some()).and_then(|_| why.clone());
+    let brief = plan.and_then(|interaction| {
+        let summary = super::specs::plan_summary(interaction, context);
+        match &said_by_result {
+            Some(said) => Some(match plan_told(interaction, summary).filter(|told| told != said) {
+                Some(told) => format!("{said}\n\n{told}"),
+                None => said.clone(),
+            }),
+            None => plan_brief(interaction, summary),
+        }
+    });
+    let status = uncheckable_why(item, context)
         .or_else(|| interaction.and_then(|i| waiting_reply(item, i, context)))
-        .or_else(|| unanswered_message_line(item, context)) {
+        .or_else(|| unanswered_message_line(item, context));
+    let opened_why = plan.map(|_| [status.clone(), said_by_result].into_iter().flatten().collect::<Vec<_>>().join("\n\n"));
+    let why = brief.or(why);
+    let why = match status {
         Some(reply) => Some(why.map_or_else(|| reply.clone(), |why| format!("{reply}\n\n{why}"))),
         None => why,
     };
@@ -974,6 +1041,8 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         need: Some(need.clone()),
         title_is_separate: spec.title.is_some() && ordered.is_none(),
         why: why.clone(),
+        chosen: plan.and_then(|interaction| chosen_line(interaction, lang)),
+        opened_why,
         meta: match ordered {
             Some(interaction) => subject_line(item, interaction, context),
             None => meta_line(item, interaction, context),
@@ -1000,6 +1069,16 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     };
     if plan.is_some() {
         card.meta = card.meta.take().and_then(|meta| unrepeated_meta(meta, item, &card.title, context));
+    }
+    if let Some(tasks) = interaction.and_then(|interaction| listed_tasks(interaction, domain)) {
+        card.meta = None;
+        card.context = vec![];
+        let blocked = Label { text: tf!(lang, "Blocks {count} tasks", "Bloquea {count} tareas", count = tasks.len()), tone: Tone::Warning, elapsed: None };
+        card.state = card.state.take().map(|_| blocked);
+    }
+    // implements: task-screens/finished-request-card
+    if interaction.is_some_and(|i| i.system_card == Some(SystemCard::RequestDone)) {
+        card.meta = card.meta.take().filter(|meta| !card.title.contains(meta.as_str()));
     }
     if !included {
         return Ok(card);
@@ -1448,6 +1527,32 @@ fn mcp_way(interaction: &Interaction, domain: &DomainState) -> Option<(alondra_d
     Some((server, way))
 }
 
+const MCP_TASKS_NAMED: usize = 3;
+
+/// The tasks a card belongs to when they are too many to name in its text, so the opened card lists
+/// them and no other part of it names one.
+fn listed_tasks<'a>(interaction: &Interaction, domain: &'a DomainState) -> Option<Vec<&'a str>> {
+    let (server, _) = mcp_way(interaction, domain)?;
+    let tasks: Vec<&str> = domain.mcp_waiting_for(&server).iter().filter_map(|waiting| domain.tasks.get(&waiting.task)).map(|task| task.title.as_str()).collect();
+    (tasks.len() > MCP_TASKS_NAMED).then_some(tasks)
+}
+
+/// The list of what the face of a card only counts, for its opened card.
+fn counted_names(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<String> {
+    if let Some(tasks) = listed_tasks(interaction, domain) {
+        return Some(tasks.iter().map(|title| format!("- {title}")).collect::<Vec<_>>().join("\n"));
+    }
+    if interaction.author != Author::System {
+        return None;
+    }
+    match interaction.system_card {
+        Some(SystemCard::Machine) => alondra_core::machine_incident::MachineCard::from_body(&interaction.body)?.detail(lang),
+        Some(SystemCard::OverPace { .. }) => alondra_core::usage::PaceCard::from_body(&interaction.body)?.detail(lang, CardSpec::WHY_MAX),
+        Some(SystemCard::Inbox { about: InboxCard::PlanReviewProblem, .. }) => alondra_domain_model::PlanReviewProblem::from_body(&interaction.body)?.detail(lang),
+        _ => None,
+    }
+}
+
 /// The card of the tasks that wait for an MCP server, in the viewer's language: Waiting for You
 /// shows one of them for every task that waits for the same server.
 fn mcp_wait_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
@@ -1473,13 +1578,10 @@ fn mcp_wait_text(interaction: &Interaction, domain: &DomainState, lang: Lang) ->
     let titles = |list: &[&str]| list.iter().map(|title| tf!(lang, "“{title}”", "«{title}»")).collect::<Vec<_>>();
     let who = match tasks.as_slice() {
         [] | [_] => String::new(),
-        [first @ .., last] if tasks.len() <= 3 => {
+        _ if tasks.len() > MCP_TASKS_NAMED => String::new(),
+        [first @ .., last] => {
             let (first, last) = (titles(first).join(", "), titles(&[*last]).concat());
             tf!(lang, " Waiting: {first} and {last}.", " Esperan: {first} y {last}.")
-        }
-        [first, second, rest @ ..] => {
-            let (shown, more) = (titles(&[*first, *second]).join(", "), rest.len());
-            tf!(lang, " Waiting: {shown} and {more} more.", " Esperan: {shown} y {more} más.")
         }
     };
     Some((clip(&need, CardSpec::NEED_MAX), format!("{why}{who}")))
@@ -2044,7 +2146,7 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
     }
     if interaction.author == Author::System
         && matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
-        && let Some((label, description)) = alondra_domain_model::close_problem::merged_option_text(&option.id, lang)
+        && let Some((label, description)) = alondra_domain_model::close_problem::merged_option_text(&option.id, &option.label, lang)
     {
         return (label.into(), Some(description.into()));
     }
@@ -2256,7 +2358,7 @@ fn plan_actions(interaction: &Interaction, available: Option<&AvailableAction>, 
     let lang = context.lang;
     let mut out = vec![];
     if let Some(id) = action_id(Verb::Accept, &interaction.id.0, interaction.revision, None)
-        && plan_brief(interaction, None, lang).is_some()
+        && plan_brief(interaction, None).is_some()
     {
         let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);
         approve.stamp = Some(t!(lang, "Approved", "Aprobado").into());
@@ -2555,7 +2657,7 @@ fn delivery_actions(
     let mut more = vec![];
     if pr.is_none() && proposed_plan(interaction).is_some() && item.card.kind != CardKind::Know {
         if !accepted
-            && plan_brief(interaction, None, lang).is_some()
+            && plan_brief(interaction, None).is_some()
             && let Some(id) = action_id(Verb::Accept, &interaction.id.0, interaction.revision, Some(super::action_id::APPROVE_PLAN.to_owned()))
         {
             let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);
@@ -2791,6 +2893,7 @@ fn content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let domain = context.domain;
     let Some(interaction) = interaction_of(item, domain) else { return vec![] };
     let mut out = main_content_items(item, context);
+    out.extend(counted_names(interaction, domain, lang).map(markdown));
     if !reads_in_order(interaction, domain)
         && domain.holds.get(&interaction.id).is_none_or(|hold| *hold == Hold::Question)
         && let InteractionPayload::Question { options, .. } = &interaction.payload
@@ -2863,7 +2966,7 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         && matches!(interaction.system_card, Some(SystemCard::OpenPrDelivery))
         && let Some(card) = alondra_domain_model::open_pr_delivery::OpenPrDelivery::from_body(&interaction.body)
     {
-        out.push(markdown(card.detail(lang)));
+        out.push(markdown(card.detail(lang, &[])));
         return out;
     }
     if let Some(content) = start_problem_card(interaction, domain, lang).and_then(|card| card.content) {
@@ -2884,12 +2987,19 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
         let only_the_subject = matches!(card.tasks.as_slice(), [task] if !task.cancelled && !task.pending && task.absorbed_into.is_none() && names_the_subject(interaction, domain, &task.title));
         let tasks: Vec<Fact> = card.tasks.iter().map(|task| {
-            let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
+            let (label, mut value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
+            if let Some(cancelled) = context.domain.tasks.get(&alondra_domain_model::TaskId(task.id.clone())).filter(|_| task.cancelled && task.absorbed_into.is_none()) {
+                value = format!("{value} — {}", super::task_state::cancel_reason(cancelled, context));
+            }
             let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
             Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
         }).collect();
         if !only_the_subject && !tasks.is_empty() {
             out.push(Item::Facts(Facts { items: tasks }));
+        }
+        let links = card.pr_links();
+        if !links.is_empty() {
+            out.push(markdown(links.join(" · ")));
         }
         out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
@@ -2923,7 +3033,6 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         }
         if proposed_plan(interaction).is_some() {
             out.push(commentable_markdown(body.to_owned()));
-            out.extend(kept_at(interaction, lang));
             return out;
         }
         out.push(markdown(match content.kind {
@@ -2932,7 +3041,9 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
             _ => body.to_owned(),
         }));
     }
-    out.extend(kept_at(interaction, lang));
+    if !matches!(interaction.payload, InteractionPayload::Delivery { is_final: true, .. }) {
+        out.extend(kept_at(interaction, lang));
+    }
     if domain.holds.get(&interaction.id) == Some(&Hold::Permission) {
         if let Some(line) = interaction.card.allow_for_task.as_ref().and_then(|offer| super::allow_for_task::refusal(offer, lang)) {
             out.push(markdown(line));
@@ -3104,8 +3215,10 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     let content = shown.as_deref().filter(|content| content.kind != DomainContent::Diff);
     let open_pr = (interaction.author == Author::System && matches!(interaction.system_card, Some(SystemCard::OpenPrDelivery)))
         .then(|| alondra_domain_model::open_pr_delivery::OpenPrDelivery::from_body(&interaction.body)).flatten();
+    let failing = checks.filter(|checks| checks.items.iter().any(|check| check.state != CheckState::Pass));
+    let named: Vec<&str> = failing.iter().flat_map(|checks| &checks.items).map(|check| check.name.as_str()).collect();
     let report = match open_pr {
-        Some(card) => Some(card.detail(lang)),
+        Some(card) => Some(card.detail(lang, &named)),
         None => content.map(|content| without_pr_link(&content.body, pr)),
     }.filter(|text| !text.is_empty());
     let live = live_pr(pr, context);
@@ -3113,7 +3226,7 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     let images = live.map(|detail| detail.images.as_slice()).unwrap_or_default();
     let report = report.map(|report| super::pr_images::show_in(&report, body, images, lang));
     let mut sections: Vec<super::Section> = other_prs_section(interaction, pr, context).into_iter().collect();
-    if let Some(failing) = checks.filter(|checks| checks.items.iter().any(|check| check.state != CheckState::Pass)) {
+    if let Some(failing) = failing {
         sections.push(super::common::section("checks", None, vec![Item::Checks(failing)]));
     }
     let stack: Vec<Fact> = facts.items.into_iter().filter(|fact| fact.link.is_some()).collect();
@@ -3130,11 +3243,13 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
     Some(sections)
 }
 
-fn context_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
+fn context_items(item: &InboxItem, said: &[String], context: &RenderContext<'_>) -> Vec<Item> {
     let task = item.task_id.as_ref().and_then(|id| context.domain.tasks.get(id)).map(|task| task.title.clone());
     let node = item.agent_id.as_ref().map(|_| node_name(item, context));
     let node = node.filter(|node| task.as_deref().is_none_or(|task| !task.trim().eq_ignore_ascii_case(node.trim())));
-    let line = [task, node].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let line = [task, node].into_iter().flatten()
+        .filter(|name| !said.iter().any(|said| said.trim().eq_ignore_ascii_case(name.trim())))
+        .collect::<Vec<_>>().join(" · ");
     let mut items: Vec<Item> = merge_not_applied(item, context).into_iter().collect();
     items.extend(stack_notices(item, context));
     let under_title = interaction_of(item, context.domain).is_some_and(|interaction| reads_in_order(interaction, context.domain));

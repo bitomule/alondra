@@ -106,6 +106,27 @@ fn a_paused_or_waiting_task_ends_when_its_last_pull_request_is_merged() {
     }
 }
 
+// spec: task-close/merged-work/a-paused-task-that-had-presented-its-final-result-ends-too
+#[test]
+fn a_paused_task_that_had_presented_its_final_result_ends_when_its_pull_request_is_merged() {
+    let mut s = running();
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() }];
+    must(&mut s, node("a"), Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: "r".into(), body: "Done".into(), is_final: true, nothing_to_review: false,
+        card: CardSpec::delivery("Review it", &targets, true), targets, checklist: vec![],
+    });
+    end_turn(&mut s);
+    pause(&mut s, PauseReason::ByUser);
+    assert!(s.node_pause(&"a".into()).is_some(), "paused with its result presented");
+    observe(&mut s, "pr", PrState::Merged);
+    assert!(s.in_cleanup(&the(&s)) && s.cleanup_held_by_alondra(&the(&s)), "its node is closed without waiting for the end of the pause");
+    must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
+    assert_eq!(the(&s).state, TaskState::Done);
+    assert_eq!(the(&s).final_presentation, Some("r".into()));
+    assert!(open_cards(&s).is_empty(), "{:?}", open_cards(&s));
+    assert_aggregate_rules(&s);
+}
+
 // spec: task-close/merged-work/waits-for-the-last-pull-request
 // spec: task-close/merged-work/waits-for-the-last-pull-request-2
 #[test]
@@ -170,7 +191,7 @@ fn a_task_that_declared_work_after_the_merge_keeps_waiting() {
 }
 
 /// `paused`, whose approved plan has points 2 and 3 with no evidence.
-fn unproven() -> DomainState {
+pub(super) fn unproven() -> DomainState {
     let mut s = running();
     let body = "# Release\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Publish it\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
@@ -313,6 +334,8 @@ fn the_close_card_says_the_worktrees_are_not_kept() {
 fn the_domain_files_of_the_component_never_reach_outside() {
     let sources = [
         ("crates/domain-rules/src/rules.rs", include_str!("rules.rs")),
+        ("crates/domain-rules/src/rules/close_rules.rs", include_str!("rules/close_rules.rs")),
+        ("crates/domain-rules/src/rules/transition.rs", include_str!("rules/transition.rs")),
         ("crates/domain-rules/src/rules/merged_work.rs", include_str!("rules/merged_work.rs")),
         ("crates/domain-model/src/lifecycle.rs", include_str!("../../domain-model/src/lifecycle.rs")),
         ("crates/domain-model/src/checks.rs", include_str!("../../domain-model/src/checks.rs")),
@@ -320,12 +343,15 @@ fn the_domain_files_of_the_component_never_reach_outside() {
         ("crates/domain-model/src/discard_worktrees.rs", include_str!("../../domain-model/src/discard_worktrees.rs")),
         ("crates/domain-rules/src/task_close_tests.rs", include_str!("task_close_tests.rs")),
         ("crates/domain-rules/src/worktree_close_tests.rs", include_str!("worktree_close_tests.rs")),
+        ("crates/domain-model/src/crash_report.rs", include_str!("../../domain-model/src/crash_report.rs")),
+        ("crates/domain-rules/src/open_pr_close_tests.rs", include_str!("open_pr_close_tests.rs")),
     ];
+    let outside = [["std::", "fs"], ["std::", "process"], ["std::", "net"], ["std::", "thread"], ["std::", "env"],
+        ["System", "Time"], ["Inst", "ant"], ["now_", "millis"], ["ran", "dom"]].map(|halves| halves.concat());
     for (path, source) in sources {
         let code = source.split("#[cfg(test)]\nmod tests").next().unwrap();
-        for module in ["fs", "process", "net", "thread"] {
-            let reached = format!("std::{module}");
-            assert!(!code.contains(&reached), "{path} uses {reached}");
+        for reached in &outside {
+            assert!(!code.contains(reached.as_str()), "{path} uses {reached}");
         }
     }
 }

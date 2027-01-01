@@ -17,6 +17,7 @@ pub mod mcp_servers;
 pub mod model_prices;
 pub mod programs;
 mod failed_update;
+mod undone_points;
 mod merge_method;
 mod branch_update;
 pub mod metrics;
@@ -28,6 +29,7 @@ mod permission_card;
 mod provider_unavailable;
 pub mod pr_status;
 mod schedules;
+pub use schedules::REVIEW_ID;
 mod spec_sheet;
 mod sidebar;
 mod status;
@@ -61,9 +63,6 @@ use std::sync::Arc;
 pub struct Views;
 
 impl Screens for Views {
-    fn probata_map_bytes(&self, task: &alondra_domain_model::Task, map: &alondra_domain_model::ProbataMap, lang: Lang) -> usize {
-        specs::waiting_map_bytes(task, map, lang)
-    }
     fn build(&self, key: &str, context: RenderContext<'_>) -> Result<View, BuildError> {
         build(key, context)
     }
@@ -89,10 +88,10 @@ pub fn wire(registry: &alondra_engine_ports::Registry) {
     registry.provide::<dyn Screens>(Arc::new(Views));
 }
 
-/// The app icon badge: the cards of the Waiting for You queue that ask the user for something, as
-/// `Status::badge` counts them; a card that is only read never counts.
+/// The app icon badge: every card of the Waiting for You queue, the ones that are only read
+/// included, so the icon, the tab and the Live Activity show one number.
 pub fn inbox_badge(index: &alondra_domain_model::ReadIndex) -> u32 {
-    index.cards().into_iter().filter(|item| home::asks(item)).count() as u32
+    index.activity().inbox
 }
 /// The counts the status header and the phone's Live Activity show, so they never differ: the index's.
 pub fn activity_counts(context: &RenderContext<'_>) -> alondra_domain_model::ActivityCounts {

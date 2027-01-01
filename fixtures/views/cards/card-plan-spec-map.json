@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v70edcfedfd6c3f0f",
+  "version": "v529b94ca5d8d79e3",
   "cursor": "cursor-1",
   "title": "Partial refunds",
   "status": {
-    "version": "v67d44b9523ab58c0",
+    "version": "v277b0f679c1281f4",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -30,7 +30,7 @@
         "other": "{count} tasks working"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",
@@ -75,7 +75,8 @@
           "kind": "review",
           "need": "Review the plan",
           "title_is_separate": true,
-          "why": "A customer can get part of an order back",
+          "why": "A customer can get part of an order back\n\nSupport refunds those parts by hand",
+          "opened_why": "",
           "content_row": {
             "kind": "plan",
             "icon": "document",
@@ -112,7 +113,7 @@
             "tone": "accent"
           },
           "title": "Partial refunds",
-          "subtitle": "A customer can get part of an order back",
+          "subtitle": "A customer can get part of an order back\n\nSupport refunds those parts by hand",
           "context": [
             {
               "icon": "task",
@@ -188,7 +189,7 @@
       "items": [
         {
           "type": "markdown",
-          "text": "*The agent's explanation, not taken from the specs*\n\n**A customer can get part of an order back**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 | It is refused | The customer receives 10 EUR |\n\n**Why**\n\nSupport refunds those parts by hand",
+          "text": "**A customer can get part of an order back**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 | It is refused | The customer receives 10 EUR |\n\n**Why**\n\nSupport refunds those parts by hand",
           "truncated": false,
           "commentable": true
         }
@@ -216,28 +217,6 @@
           "text": "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new",
           "truncated": false,
           "commentable": false
-        },
-        {
-          "type": "actions",
-          "actions": [
-            {
-              "id": "",
-              "label": "See the specs",
-              "style": "plain",
-              "role": "neutral",
-              "presentation": "button",
-              "input": {
-                "kind": "none"
-              },
-              "attachments": false,
-              "enabled": true,
-              "link": {
-                "kind": "view",
-                "key": "task_specs:t-1"
-              },
-              "resolves_card": false
-            }
-          ]
         }
       ]
     },
@@ -290,26 +269,6 @@
           "type": "notice",
           "text": "4 requested changes not sent",
           "tone": "info"
-        }
-      ]
-    },
-    {
-      "id": "context",
-      "title": "Context",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Task",
-              "value": "Partial refunds",
-              "link": {
-                "kind": "view",
-                "key": "task:t-1"
-              }
-            }
-          ]
         }
       ]
     }

@@ -190,7 +190,7 @@
           "title": "Descripción"
         },
         {
-          "collapsed": false,
+          "collapsed": true,
           "id": "plan",
           "items": [
             {

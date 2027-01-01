@@ -39,7 +39,7 @@ incremental_rust_test(
     crate_root = "src/lib.rs",
     edition = "2024",
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
-    env = {"HOME": ".", "TEST_EXECS": "/bin/cat /bin/sh /usr/bin/git /usr/bin/head /usr/bin/touch /usr/bin/wc tmpdir"},
+    env = {"HOME": ".", "TEST_EXECS": "/bin/cat /bin/sh /bin/sleep /usr/bin/git /usr/bin/head /usr/bin/touch /usr/bin/wc tmpdir"},
     version = VERSION,
     deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
         "//crates/daemon-engine-model:daemon_engine_model",

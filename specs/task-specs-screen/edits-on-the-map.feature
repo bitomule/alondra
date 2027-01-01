@@ -1,5 +1,5 @@
 @spec:task-specs-screen.edits-on-the-map
-@decision:a-probata-map-is-read-and-edited
+@decision:a-large-map-goes-on-in-parts
 @decision:task-flow/an-edit-of-the-specs-waits-in-alondra-until-it-is-applied @bazel
 Feature: The specs of a Probata project are edited, previewed and applied from their map
   In a client that has the editor, each node of the map of a task under way offers to edit the file
@@ -195,14 +195,14 @@ Feature: The specs of a Probata project are edited, previewed and applied from t
 
     Examples:
       | delivery              | client                          | button             | choices                                                   |
-      | with one pull request | announces "spec_editor"         | «Squash and merge» | «Volver a tu edición» and «Hacer merge y descartarla»     |
+      | with one pull request | announces "spec_editor"         | «Squash y merge»   | «Volver a tu edición» and «Hacer merge y descartarla»     |
       | without pull requests | announces "spec_editor"         | «Dar por hecha»    | «Volver a tu edición» and «Darla por hecha y descartarla» |
-      | with one pull request | does not announce "spec_editor" | «Squash and merge» | «Hacer merge y descartarla»                               |
+      | with one pull request | does not announce "spec_editor" | «Squash y merge»   | «Hacer merge y descartarla»                               |
 
   @id:delivery-with-requested-changes-too
   Scenario: An edit and requested changes are asked about one after the other
     Given the card of a final delivery with one pull request, an edit that is not applied and 3 requested changes
-    When «Squash and merge» is pressed and «Hacer merge y descartarla» is chosen
+    When «Squash y merge» is pressed and «Hacer merge y descartarla» is chosen
     Then the menu «Tienes 3 cambios pedidos sin enviar» is shown next, and the edit and the 3 changes still wait
     And choosing «Hacer merge y descartarlos» there authorizes the merge and drops both in the same step, and Esc leaves both waiting
 

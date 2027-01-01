@@ -135,3 +135,19 @@ Feature: A held task goes on in the same conversation on another account when wa
     When the user resumes the task at 10:05
     Then no host starts for the task on "Work"
     And the task waits on the usage limit of "Personal"
+
+  @id:moved-by-hand-with-the-option-off
+  Scenario: With the option off the user still moves a held task by hand
+    Given the user has not turned on "Move a node when its account runs out"
+    And a task its account's usage limit holds, and a second Claude account "Work"
+    When the user moves the task to "Work" and a slot is free
+    Then exactly one host starts for the task on "Work"
+    And no card about the task is open for the user
+
+  @id:unknown-last-request-moves
+  Scenario: A conversation whose last request is unknown lets the task move
+    Given a task on the Claude account "Personal" whose conversation's last request is unknown
+    And Claude refused it at 10:00 for the 5-hour limit of "Personal", which resets at 10:30
+    And a second Claude account "Work" whose usage reading measured at 10:00 shows 10 % used
+    When the account the task goes on with is chosen
+    Then it is "Work"

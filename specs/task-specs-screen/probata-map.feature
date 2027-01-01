@@ -1,5 +1,5 @@
 @spec:task-specs-screen.probata-map
-@decision:a-probata-map-is-read-and-edited
+@decision:a-large-map-goes-on-in-parts
 @decision:spec-cards-open-on-their-summary @bazel
 Feature: The map of a Probata project holds what Probata reads
   In a project whose specs Probata reads, the specs opened from the plan card, from the card of a
@@ -174,8 +174,8 @@ Feature: The map of a Probata project holds what Probata reads
     Given the plan also changes "specs/probata.toml" and only the prose of the spec "Receipts"
     When the group "Files" of its map is built
     Then it holds one node per file the plan adds, changes or removes, those two included
-    And a new or a removed file holds its whole text
-    And a changed file holds only the lines it loses, each after "-", the lines it gains, each after "+", and up to three unchanged lines around them, with "⋯" where lines are left out
+    And in a map shown whole a new or a removed file holds its whole text
+    And in a map shown whole a changed file holds only the lines it loses, each after "-", the lines it gains, each after "+", and up to three unchanged lines around them, with "⋯" where lines are left out
 
   @id:delivery-states
   Scenario Outline: In a delivery each scenario says the state Probata gives it
@@ -242,9 +242,9 @@ Feature: The map of a Probata project holds what Probata reads
     Then it holds no tab and no map, and <specs>
 
     Examples:
-      | project                                         | specs                                          |
-      | a project whose specs the previous engine reads | its section "Specs" holds "Edit the specs"     |
-      | a project without specs                         | no section "Specs"                             |
+      | project                                         | specs                                                                                                                 |
+      | a project whose specs the previous engine reads | its section "Specs" holds the count line and no button, and "Edit the specs" is once, with the buttons of the card    |
+      | a project without specs                         | it holds no section "Specs" and no button to the specs                                                                |
 
   @id:dependency-marks
   Scenario: A change of dependencies is drawn and marked

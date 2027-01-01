@@ -20,6 +20,11 @@ Feature: A pull request whose branch moved is still the same pull request
     Then the record of pull request 42 names branch "csv-export"
     And registering it again at head "h2" without a branch keeps branch "csv-export"
 
+  Scenario: The first good read replaces the branch the node registered
+    Given task "t" registered pull request 42 of "ana/lumo" at head "h1" from branch "csv-export"
+    When a read at that address finds pull request 42 at that same head "h1" on branch "renamed"
+    Then the record is confirmed as that pull request and names branch "renamed"
+
   @id:advanced-branch-is-the-same-pull-request
   Scenario: A new head on the recorded branch is the same pull request
     Given a record of pull request 42 of "ana/lumo" at head "h1" on branch "csv-export", not yet verified

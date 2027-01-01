@@ -19,6 +19,25 @@ Feature: A pull request in the detail shows its title and its state
       | merged  | Mergeado  |
       | closed  | Cerrado   |
       | a draft | Borrador  |
+      | open and ready to merge | Listo para merge |
+
+  Scenario Outline: The row shows the state the view of the pull request shows
+    Given a task with the pull request #693 that is <state>
+    When its detail and the view of the pull request are shown in Spanish
+    Then the row has the badge "<shown>"
+    And the "Estado" of the pull request's own view reads "<shown>"
+
+    Examples:
+      | state                                | shown                |
+      | merged                               | Mergeado             |
+      | closed                               | Cerrado              |
+      | a draft                              | Borrador             |
+      | open with a failing check            | Checks fallando      |
+      | open with a running check            | Checks en marcha     |
+      | open with conflicts                  | Conflictos           |
+      | blocked by GitHub                    | Bloqueado en GitHub  |
+      | open and ready to merge              | Listo para merge     |
+      | open and not read from its host yet  | Consultando GitHub…  |
 
   @id:title-not-read-yet
   Scenario: A pull request whose title Alondra has not read yet
