@@ -56,7 +56,7 @@ public struct CardDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .task { store.send(.task) }
-        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
+        .onContentDrawn(store.screen.document) { store.send(.screen(.drawn)) }
         .onDisappear { store.send(.disappeared) }
     }
 

@@ -7,6 +7,8 @@ import Synchronization
 public enum ScreenPart: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
     /// Reading what this device had saved of the screen.
     case savedRead = "saved_read"
+    /// Reading which Macs this device is paired with.
+    case pairings = "read_pairings"
     /// Learning the Mac's address and letting the relay know this device.
     case findMac = "find_mac"
     case dial

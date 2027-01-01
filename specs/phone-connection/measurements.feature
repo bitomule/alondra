@@ -19,3 +19,21 @@ Feature: The phone measures where the time of each screen goes
     Given a file of measurements written by a version without the parts
     When it is summarized
     Then its requests count with their total time and without parts
+
+  Scenario Outline: Every attempt to connect leaves the time of each part
+    Given a phone that tries to connect to a Mac
+    When <ending>
+    Then the measurement of that attempt says "<outcome>", why it failed when it did, and the milliseconds of <parts>
+
+    Examples:
+      | ending                                     | outcome | parts                                     |
+      | the Mac answers its hello                  | ok      | finding the Mac, dialing and the hello    |
+      | the Mac does not answer the dial in time   | failed  | finding the Mac and dialing               |
+      | the Mac does not answer the hello in time  | failed  | finding the Mac, dialing and the hello    |
+      | the phone cannot read its paired Macs      | failed  | reading the paired Macs                   |
+
+  Scenario: Opening the app leaves the time until the Mac's first screen
+    Given an app that opens or comes back to the front
+    When the first screen the Mac sent after that is on screen
+    Then a measurement has the milliseconds from the opening to that screen
+    And it has those of reading the paired Macs, connecting, the Mac's first answer and drawing

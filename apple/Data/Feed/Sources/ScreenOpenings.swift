@@ -16,22 +16,30 @@ public enum ScreenSource: String, Codable, Sendable {
     var parts: Set<ScreenPart> {
         switch self {
         case .saved: [.savedRead, .draw]
-        case .mac: Set(ScreenPart.allCases).subtracting([.savedRead])
+        case .mac: Set(ScreenPart.allCases).subtracting([.savedRead, .pairings])
         case .memory: [.draw]
         }
     }
 }
 
-/// One screen that opened: the time from the tap to its content on screen, and that of each part.
+/// One screen that opened: the time from `start` to its content on screen, and that of each part.
 public struct ScreenObservation: Equatable, Sendable {
+    public enum Start: Equatable, Sendable {
+        case tap
+        /// The app opened or came back to the front, and this is the first screen its Mac answered.
+        case app
+    }
+
+    public var start: Start
     public var screen: String?
     public var source: ScreenSource
     public var route: ConnectionRoute?
     public var duration: Duration
     public var parts: [ScreenPart: Duration]
 
-    public init(screen: String?, source: ScreenSource, route: ConnectionRoute?, duration: Duration, parts: [ScreenPart: Duration]) {
-        self.screen = screen; self.source = source; self.route = route; self.duration = duration; self.parts = parts
+    public init(start: Start = .tap, screen: String?, source: ScreenSource, route: ConnectionRoute?, duration: Duration,
+                parts: [ScreenPart: Duration]) {
+        self.start = start; self.screen = screen; self.source = source; self.route = route; self.duration = duration; self.parts = parts
     }
 }
 
@@ -50,24 +58,47 @@ public final class ScreenOpenings: Sendable {
         let at: ContinuousClock.Instant
     }
 
+    /// What this Mac did since the app opened.
+    private struct SinceApp {
+        let opened: ContinuousClock.Instant
+        var connecting: [RequestTrace.Span] = []
+        var screens: [String: Opening] = [:]
+    }
+
     public let now: @Sendable () -> ContinuousClock.Instant
+    private let app: AppOpening?
     private let record: @Sendable (ScreenObservation) -> Void
     private let latest = Mutex<Opening?>(nil)
+    private let inSight = Mutex<String?>(nil)
+    private let sinceApp = Mutex<SinceApp?>(nil)
 
-    public init(now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
+    public init(now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }, app: AppOpening? = nil,
                 record: @escaping @Sendable (ScreenObservation) -> Void = { _ in }) {
         self.now = now
+        self.app = app
         self.record = record
     }
 
     public func tapped(_ key: ViewKey) {
         let opening = Opening(key: key.rawValue, tapped: now())
         latest.withLock { $0 = opening }
+        inSight.withLock { $0 = key.rawValue }
     }
 
     /// The person looks at something else before the screen they opened has its content.
     public func left() {
         latest.withLock { $0 = nil }
+        inSight.withLock { $0 = nil }
+    }
+
+    /// The app left the front, and will show the same screen when it is back.
+    public func appLeft() {
+        latest.withLock { $0 = nil }
+    }
+
+    /// An attempt to connect to this Mac ended.
+    public func connecting(_ spans: [RequestTrace.Span]) {
+        updateSinceApp { $0.connecting += spans }
     }
 
     /// The screen has what this device had saved of it, read since `start`.
@@ -86,8 +117,18 @@ public final class ScreenOpenings: Sendable {
 
     /// A read of `key` from the Mac ended; without its content when it failed. One that ends before
     /// the screen is drawn is part of the wait, though an earlier one already brought the content.
-    func read(_ key: String, _ trace: RequestTrace, brought: Bool) {
+    /// `current` says the Mac answered that the screen is up to date, also without sending it again,
+    /// and `redraws` whether what is on screen changes with that.
+    func read(_ key: String, _ trace: RequestTrace, brought: Bool, current: Bool, redraws: Bool) {
         let spans = trace.spans, route = trace.route, at = now()
+        updateSinceApp { since in
+            var opening = since.screens[key] ?? Opening(key: key, tapped: since.opened)
+            guard opening.content == nil else { return }
+            opening.spans += spans.filter { !Self.connectionParts.contains($0.part) }
+            if current { opening.content = Content(source: .mac, route: route, at: at) }
+            since.screens[key] = opening
+        }
+        if current, !redraws, inSight.withLock({ $0 == key }) { endAppOpening(with: key, at: at, drawn: false) }
         update(key) {
             guard $0.content == nil || brought && $0.content?.source == .mac else { return }
             $0.spans += spans
@@ -98,6 +139,7 @@ public final class ScreenOpenings: Sendable {
     /// The first frame with the content of `key` is done.
     public func drawn(_ key: ViewKey) {
         let end = now()
+        endAppOpening(with: key.rawValue, at: end, drawn: true)
         let opening: Opening? = latest.withLock { latest in
             guard let opening = latest, opening.key == key.rawValue else { return nil }
             latest = nil
@@ -105,14 +147,41 @@ public final class ScreenOpenings: Sendable {
         }
         guard let opening else { return }
         let content = opening.content ?? Content(source: .memory, route: nil, at: opening.tapped)
-        var parts: [ScreenPart: Duration] = [.draw: content.at.duration(to: end)]
-        for span in opening.spans where content.source.parts.contains(span.part) {
-            let start = max(span.start, opening.tapped)
-            guard span.end >= start else { continue }
-            parts[span.part, default: .zero] += start.duration(to: span.end)
-        }
+        var parts = Self.parts(opening.spans.filter { content.source.parts.contains($0.part) }, since: opening.tapped)
+        parts[.draw] = content.at.duration(to: end)
         record(ScreenObservation(screen: RequestObservation.screen(of: "/views/\(key.rawValue)"), source: content.source,
                                  route: content.route, duration: opening.tapped.duration(to: end), parts: parts))
+    }
+
+    /// Connecting is measured apart from the reads: it may end before the first of them leaves.
+    private static let connectionParts: Set<ScreenPart> = [.findMac, .dial, .hello]
+
+    private func endAppOpening(with key: String, at end: ContinuousClock.Instant, drawn: Bool) {
+        var since: SinceApp?
+        updateSinceApp { since = $0 }
+        guard let since, let screen = since.screens[key], let content = screen.content,
+              let readingPairings = app?.end(openedAt: since.opened) else { return }
+        var parts = Self.parts(readingPairings + since.connecting + screen.spans, since: since.opened)
+        if drawn { parts[.draw] = content.at.duration(to: end) }
+        record(ScreenObservation(start: .app, screen: RequestObservation.screen(of: "/views/\(key)"), source: content.source,
+                                 route: content.route, duration: since.opened.duration(to: end), parts: parts))
+    }
+
+    private static func parts(_ spans: [RequestTrace.Span], since opened: ContinuousClock.Instant) -> [ScreenPart: Duration] {
+        spans.reduce(into: [:]) { parts, span in
+            let start = max(span.start, opened)
+            guard span.end >= start else { return }
+            parts[span.part, default: .zero] += start.duration(to: span.end)
+        }
+    }
+
+    private func updateSinceApp(_ change: (inout SinceApp) -> Void) {
+        guard let opened = app?.openedAt else { return }
+        sinceApp.withLock { since in
+            var current = since?.opened == opened ? since! : SinceApp(opened: opened)
+            change(&current)
+            since = current
+        }
     }
 
     private func update(_ key: String, _ change: (inout Opening) -> Void) {

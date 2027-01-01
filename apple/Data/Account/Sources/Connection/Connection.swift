@@ -50,7 +50,7 @@ public actor Connection {
                 measurements: ConnectionMeasurements? = nil,
                 localNetworkAllowed: @escaping @Sendable () -> Bool = { LocalNetworkAccess.standard.allowed },
                 irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)? = nil,
-                accountTransport: (any HTTPTransport)? = nil, savedScreens: URL? = nil,
+                accountTransport: (any HTTPTransport)? = nil, savedScreens: URL? = nil, appOpening: AppOpening? = nil,
                 opensAtOnce: Bool = true, stayAwake: @escaping IrohCarrier.StayAwake = { {} }) async throws {
         let signing = try P256.Signing.PrivateKey(rawRepresentation: approved.signingPrivateKey)
         let agreement = try P256.KeyAgreement.PrivateKey(rawRepresentation: approved.agreementPrivateKey)
@@ -103,7 +103,7 @@ public actor Connection {
         self.init(operations: routed, server: server, deviceID: approved.deviceID, macName: approved.name,
                   macID: approved.macID, intents: intents, measurements: measurements, irohRoute: irohRoute,
                   isDirectOnly: !pairedWithAccount, account: account,
-                  savedScreens: savedScreens?.appending(path: revision))
+                  savedScreens: savedScreens?.appending(path: revision), appOpening: appOpening)
         followRevocation()
         if let carrier = iroh?.carrier {
             await follow(carrier)
@@ -193,7 +193,7 @@ public actor Connection {
     /// answer, and a connection in use is not closed.
     public func goIdle(pausingUpdates: Bool) async {
         live = false
-        viewsFeed.openings.left()
+        viewsFeed.openings.appLeft()
         accountCheckTask?.cancel()
         if pausingUpdates { await viewsFeed.rest() }
         guard !live else { return }
@@ -232,7 +232,7 @@ public actor Connection {
 
     private init(operations: any FeedOperations, server: URL, deviceID: String, macName: String?, macID: String?,
                  intents: OpenedActionIntents?, measurements: ConnectionMeasurements?, irohRoute: IrohRouteHolder?,
-                 isDirectOnly: Bool, account: RelayAccount? = nil, savedScreens: URL? = nil) {
+                 isDirectOnly: Bool, account: RelayAccount? = nil, savedScreens: URL? = nil, appOpening: AppOpening? = nil) {
         self.operations = operations
         self.account = account
         self.isDirectOnly = isDirectOnly
@@ -256,7 +256,7 @@ public actor Connection {
         }, record: { observation in
             measured.yield(ConnectionMeasurement(observation, at: Date(), mac: mac, network: Connection.currentNetwork))
         })
-        let openings = ScreenOpenings(record: { opened in
+        let openings = ScreenOpenings(app: appOpening, record: { opened in
             measured.yield(ConnectionMeasurement(opened, at: Date(), mac: mac, network: Connection.currentNetwork))
         })
         api = AlondraAPIClient(serviceURL: server, deviceID: deviceID, operations: monitored)
@@ -288,7 +288,7 @@ public actor Connection {
         }
     }
 
-    private static var currentNetwork: ConnectionMeasurement.NetworkSnapshot {
+    static var currentNetwork: ConnectionMeasurement.NetworkSnapshot {
         .init(interface: NetworkReachability.shared.interfaceKind, radio: RadioAccess.current)
     }
 
@@ -306,15 +306,19 @@ public actor Connection {
         let mac = ConnectionMeasurement.macReference(macID)
         let viewsFeed = viewsFeed
         let measured = measured
-        let (events, observed) = AsyncStream<IrohCarrier.Event>.makeStream()
-        await carrier.observe { observed.yield($0) }
+        let (events, observed) = AsyncStream<(IrohCarrier.Event, at: ContinuousClock.Instant)>.makeStream()
+        await carrier.observe { observed.yield(($0, at: .now)) }
+        await carrier.observeAttempts {
+            viewsFeed.openings.connecting($0.spans)
+            measured.yield(.attempted($0, at: Date(), mac: mac, network: Connection.currentNetwork))
+        }
         let irohRoute = irohRoute
         carrierTask = Task {
-            for await event in events {
+            for await (event, instant) in events {
                 if event.isDirect { irohRoute?.allowLocalDials() }
                 switch event {
                 case let .connected(route, after):
-                    await viewsFeed.catchUp()
+                    await viewsFeed.catchUp(since: instant)
                     record(route, after, inBackground: false)
                 case let .connectedOnDemand(route, after):
                     record(route, after, inBackground: true)
@@ -323,7 +327,7 @@ public actor Connection {
                 case .lost:
                     await monitor.handle(.transportLost)
                 case let .recovered(route):
-                    await viewsFeed.catchUp()
+                    await viewsFeed.catchUp(since: instant)
                     await monitor.handle(.transportRecovered(route ?? .irohRelay))
                 case .released:
                     await monitor.handle(.released)

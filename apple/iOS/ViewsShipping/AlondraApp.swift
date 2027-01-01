@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             notifications?.activityRegistrationFailures = failures
         }
         liveActivity.start()
+        NetworkReachability.shared.hint(on: UIApplication.protectedDataDidBecomeAvailableNotification)
         notifications.pairingsChanged = { [liveActivity] clients, contexts in liveActivity.relayPairings(clients, contexts) }
         let owner = cloudPairing
         notifications.prepareSession = { [weak owner] in try await owner?.prepareNotificationSession() }
