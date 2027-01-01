@@ -1,1 +1,0 @@
-//deploy/apple:beta_test 9f04c6d3b08e881286a56162

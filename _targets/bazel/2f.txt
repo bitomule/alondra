@@ -1,2 +1,0 @@
-//crates/provider-codex:provider_codex_test 9a789dcc27e3dfb5d61e135f
-//crates/view-model:view_model_test 1730099a97bd07c6e8b98687

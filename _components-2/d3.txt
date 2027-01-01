@@ -1,2 +1,0 @@
-mac-inventory b96c50c379c75df76189fd6d ce6659191ec77b47e80a28ef cf9c5fcab4ccffc11dedf850
-spec-engine 180664bbc5fd095c078da180 ca5827f6cb2835ba6e6965c4

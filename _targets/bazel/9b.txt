@@ -1,3 +1,0 @@
-//apple/Data/Feed:ActionJournalProcessTests 0f8eba186acd19cbf5f7eed6
-//apple/Testing/Snapshots:AlondraDetailSnapshotTests 0df196ac9fc10609fad1058c
-//crates/views:views_test 7d6fcaa3301f98eeae5b9558 a8cfac82f7f4fb1575cbb4b5

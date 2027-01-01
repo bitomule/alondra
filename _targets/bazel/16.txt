@@ -1,2 +1,0 @@
-//tools:ci_test 09ba5730daa2587d82825334
-//tools:tools_tests_checked_test a3962ff02962e0e43bc29efb
