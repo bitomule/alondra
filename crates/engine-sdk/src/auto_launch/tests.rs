@@ -816,8 +816,11 @@ async fn the_owner_of_a_kept_node_never_takes_over_the_node_the_reopened_task_ru
     let kept = agent_of(&f, "f1").expect("its first node");
     let kept_host = f.sdk.hosts.live().into_iter().find(|folder| folder.ends_with(&kept.0)).expect("the kept node's host runs");
 
+    eprintln!("TEMPORARY found: {}", f.sdk.hosts.served(&kept_host).is_some());
     command(&f.domain, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "f1".into(), reason: None });
+    eprintln!("TEMPORARY cancelled: {}", f.sdk.hosts.served(&kept_host).is_some());
     command(&f.domain, Actor::System, Command::RecordNodeEnd { task_id: "f1".into(), end: NodeEnd::KeptByUser, agent_id: Some(kept.clone()) });
+    eprintln!("TEMPORARY kept: {}", f.sdk.hosts.served(&kept_host).is_some());
     let (replacing, replacement) = std::sync::mpsc::channel();
     let (go_on, held) = std::sync::mpsc::channel::<()>();
     f.domain.before_replacement(move || {

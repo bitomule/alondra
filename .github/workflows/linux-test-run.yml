@@ -24,5 +24,6 @@ jobs:
           df -h /
       - name: Run every test outside the apps
         run: |
-          bazelisk test --config=ci --keep_going --test_output=errors \
-            --run_under=//tools:test_tmpdir //crates/... //agent-host/... //tools/... //deploy/brew/...
+          bazelisk test --config=ci --keep_going --test_output=errors --runs_per_test=40 --nocache_test_results \
+            --test_arg=the_owner_of_a_kept_node_never_takes_over --test_arg=--nocapture \
+            --run_under=//tools:test_tmpdir //crates/engine-sdk:engine_sdk_engine_test
