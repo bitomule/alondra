@@ -5692,6 +5692,33 @@ fn a_permission_card_that_can_stop_asking_offers_allow_always_saying_exactly_wha
 }
 
 #[test]
+fn a_permission_card_says_what_each_git_command_does_to_references_and_history() {
+    use alondra_core::allow_always::{Refusal, Why};
+    use alondra_domain_model::{CardKind, ContentKind as Content, Hold};
+    let cases = [
+        ("git update-ref -d refs/tmp/check", Lang::En, "Delete or move a git reference", "Commits that nothing else keeps can be lost."),
+        ("git update-ref -d refs/tmp/check", Lang::Es, "Borrar o mover una referencia de git", "Se pueden perder los commits que nada más guarde."),
+        ("git reflog expire --all", Lang::En, "Delete entries of git's reference log", "Commits that nothing else keeps can be lost."),
+        ("git filter-repo --path src", Lang::En, "Rewrite the git history", "Commits already made can stop existing."),
+    ];
+    for (command, lang, title, subtitle) in cases {
+        let title_stored = format!("⚠️ destructivo · Bash: {command}");
+        let mut state = held_fixture(Hold::Permission, spec(CardKind::Authorize, &title_stored, "").content(Content::Command, command));
+        let interaction = state.interactions.get_mut(&"i-1".into()).unwrap();
+        interaction.body = format!("{title_stored}\n\n```\n{command}\n```");
+        interaction.card.allow_always = Some(Refusal::new(command, Why::Git).into());
+        let view = render(&state, &LiveSnapshot::default(), Client::Ios, lang, "card:i-1", "");
+        let card = card_of(&view);
+        assert_eq!((card.title.as_str(), card.subtitle.as_deref()), (title, Some(subtitle)), "{command}");
+        let refused = match lang {
+            Lang::En => "can lose changes or commits and always asks.",
+            Lang::Es => "puede perder cambios o commits y siempre pregunta.",
+        };
+        assert!(serde_json::to_string(&view).unwrap().contains(refused), "{command}");
+    }
+}
+
+#[test]
 fn a_permission_card_without_allow_always_says_why_in_one_line() {
     use alondra_core::allow_always::{Refusal, Why};
     use alondra_domain_model::{CardKind, Hold};
