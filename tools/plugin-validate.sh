@@ -1,4 +1,5 @@
 #!/bin/sh
+# implements: outside-world
 # Checks that the Claude Code on PATH accepts the node plugin (`claude plugin validate`, judged by its
 # exit status), on a copy of the plugin and with a throwaway Claude config: no session, sign-in or network.
 # Usage: tools/plugin-validate.sh <plugin/.claude-plugin/plugin.json>
