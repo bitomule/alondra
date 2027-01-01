@@ -49,7 +49,8 @@ fn named(root: &Path, workspace: &Workspace, settings: &Settings, path: &str) ->
 }
 
 /// Whether what runs the tests reads `path`: a runner, a file one of its `inputs` or `selectors`
-/// names, or a `global` file: the complete run of Probata 0.14 rests on them without a check naming them.
+/// names, a file of the package that runs it, or a `global` file: the complete run of Probata 0.14
+/// rests on them without a check naming them.
 fn read_by_a_runner(model: &probata::model::Model, path: &str) -> bool {
     let named = |prop: &probata::rules::Prop| match (&prop.name[..], &prop.value) {
         ("inputs" | "selectors", probata::rules::PValue::List(items)) => items.iter().any(|item| matches!(item, probata::rules::PValue::Text(pattern) if coverage::path_matches(pattern, path))),
@@ -57,6 +58,7 @@ fn read_by_a_runner(model: &probata::model::Model, path: &str) -> bool {
     };
     model.global.iter().any(|pattern| coverage::path_matches(pattern, path))
         || model.runners.values().any(|runner| runner.path == path || runner.settings.iter().any(named))
+        || model.packages.values().any(|package| package.files().iter().any(|file| file.as_str() == path))
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, String> {
