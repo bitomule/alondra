@@ -1258,7 +1258,7 @@ case "$args" in
 *check-runs*) conditional runs '{{"check_runs":[]}}';;
 *rules/branches*) conditional rules '[]';;
 *protection*) reply '404 Not Found' none '{{"message":"Not Found"}}';;
-*"pulls?"*) v=merge-$(($(wc -l < merged))); conditional $v "[{{\"number\":1,\"updated_at\":\"$v\"}}]";;
+*"pulls?"*) n=0; while read -r _; do n=$((n+1)); done < merged; v=merge-$n; conditional $v "[{{\"number\":1,\"updated_at\":\"$v\"}}]";;
 *) echo "$args" >> unknown; false;;
 esac
 status=$?
