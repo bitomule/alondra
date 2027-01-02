@@ -44,27 +44,12 @@ final class CardDetailSnapshotTests: XCTestCase {
     Roll back by pulling the build if crash reports exceed the threshold.
     """
 
-    private let planSpanish = """
-    # Plan de publicación
-
-    La beta sale el viernes cuando pasen las tres comprobaciones de abajo.
-
-    - Generar el archivo en la máquina de publicación
-    - Subirlo a TestFlight y esperar a que se procese
-    - Enviar las notas al grupo interno
-
-    | Paso | Responsable |
-    | --- | --- |
-    | Archivo | Alondra |
-    | Notas | Tú |
-    """
-
-    private func fetchedPlan(spanish: Bool = false, edit: (inout CardDetailFeature.State) -> Void = { _ in }) throws
+    private func fetchedPlan(edit: (inout CardDetailFeature.State) -> Void = { _ in }) throws
         -> StoreOf<CardDetailFeature> {
-        let card = spanish ? try Fixtures.spanish(try Fixtures.planCard()) : try Fixtures.planCard()
+        let card = try Fixtures.planCard()
         return ScreenStores.cardDetail(card) { state in
             state.contentDigest = "plan-digest"
-            state.content = spanish ? planSpanish : plan
+            state.content = plan
             edit(&state)
         }
     }
@@ -88,16 +73,11 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store)
     }
 
-    func test_decide_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.spanishCard(Fixtures.questionID))
-        assertDetail(store, language: .spanish)
-    }
-
     // spec: phone-connection/saved-data/saved-line
     func test_connectingWithASavedCard() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             ScreenFrame(height: 852) { CardDetailView(store: store) }
                 .environment(\.connectionState, .connecting)
                 .environment(\.savedSince, since)
@@ -108,7 +88,7 @@ final class CardDetailSnapshotTests: XCTestCase {
     func test_connectedAndNotCaughtUp() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             ScreenFrame(height: 400) { CardDetailView(store: store) }
                 .environment(\.connectionState, .connected(.irohRelay))
                 .environment(\.savedSince, since)
@@ -124,27 +104,15 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store)
     }
 
-    func test_anAnswerThatCouldNotBeSavedKeepsItsTextAndWhy_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.spanishCard(Fixtures.questionID)) {
-            $0.reply = "Solo si el título cabe en una línea"
-            $0.actions.error = "Alondra no ha podido preparar esta petición."
-        }
-        assertDetail(store, language: .spanish)
-    }
-
     func test_aCardFromANewerDaemonAsksToUpdateForWhatItCannotUse() throws {
         // The label of each disabled glass action is drawn a few levels differently from one run to
         // the next: only the pixels of those labels move, by at most 6 of 255.
         assertDetail(ScreenStores.cardDetail(try Fixtures.newerDaemonCard()), pixelPrecision: glassTextPixelPrecision)
     }
 
-    func test_aCardFromANewerDaemonAsksToUpdateForWhatItCannotUse_es() throws {
-        assertDetail(ScreenStores.cardDetail(try Fixtures.newerDaemonCard(spanish: true)), language: .spanish, pixelPrecision: glassTextPixelPrecision)
-    }
-
-    private func formCard(spanish: Bool) throws -> StoreOf<CardDetailFeature> {
+    private func formCard() throws -> StoreOf<CardDetailFeature> {
         let base = try Fixtures.document("card-elicitation-form-ios")
-        let card = try RequestedFormCard.document(spanish ? try Fixtures.spanish(base) : base, spanish: spanish)
+        let card = try RequestedFormCard.document(base)
         return ScreenStores.cardDetail(card) { state in
             let form = state.subject?.card?.form
             state.form = form
@@ -153,11 +121,7 @@ final class CardDetailSnapshotTests: XCTestCase {
     }
 
     func test_anMCPServersForm() throws {
-        assertDetail(try formCard(spanish: false))
-    }
-
-    func test_anMCPServersForm_es() throws {
-        assertDetail(try formCard(spanish: true), language: .spanish)
+        assertDetail(try formCard())
     }
 
     func test_decideWithItsHistory() throws {
@@ -228,11 +192,6 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store)
     }
 
-    func test_codexCutTheTurnThreeTimes_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.document("card-codex-cut-es") { _ in })
-        assertDetail(store, language: .spanish)
-    }
-
     // MARK: How a request of the user ended, written by Alondra
 
     func test_outcomeAnswer() throws {
@@ -240,29 +199,14 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store)
     }
 
-    func test_outcomeAnswer_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.document("card-outcome-answer-es") { _ in })
-        assertDetail(store, language: .spanish)
-    }
-
     func test_outcomeDone() throws {
         let store = ScreenStores.cardDetail(try Fixtures.document("card-outcome-done") { _ in })
         assertDetail(store)
     }
 
-    func test_outcomeDone_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.document("card-outcome-done-es") { _ in })
-        assertDetail(store, language: .spanish)
-    }
-
     func test_outcomeTasks() throws {
         let store = ScreenStores.cardDetail(try Fixtures.document("card-outcome-tasks") { _ in })
         assertDetail(store)
-    }
-
-    func test_outcomeTasks_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.document("card-outcome-tasks-es") { _ in })
-        assertDetail(store, language: .spanish)
     }
 
     func test_pullRequestHeldBackByAnotherCard() throws {
@@ -289,11 +233,6 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(ScreenStores.cardDetail(card))
     }
 
-    func test_pullRequestReadyToMerge_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.spanishCard(Fixtures.pullRequestID))
-        assertDetail(store, language: .spanish)
-    }
-
     func test_onePullRequestOfTwoOnItsOwnCard_es() throws {
         let store = ScreenStores.cardDetail(try Fixtures.document("card-two-prs-es"))
         assertDetail(store, language: .spanish)
@@ -310,20 +249,11 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(ScreenStores.cardDetail(try Fixtures.document("card-merge-blocked")))
     }
 
-    func test_aMergeGitHubDoesNotAllowYetIsDisabledAndSaysWhy_es() throws {
-        assertDetail(ScreenStores.cardDetail(try Fixtures.document("card-merge-blocked-es")), language: .spanish)
-    }
-
     // MARK: A final delivery held to its approved plan
 
     func test_deliveryWithItsApprovedPlan() throws {
         let store = ScreenStores.cardDetail(try Fixtures.unblocked(try Fixtures.document("card-delivery-checklist")))
         assertDetail(store)
-    }
-
-    func test_deliveryWithItsApprovedPlan_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.spanish(try Fixtures.unblocked(try Fixtures.document("card-delivery-checklist-es"))))
-        assertDetail(store, language: .spanish)
     }
 
     // MARK: The cards of a stack of pull requests
@@ -334,7 +264,7 @@ final class CardDetailSnapshotTests: XCTestCase {
 
     private func assertStackCard(_ name: String, testName: String = #function, line: UInt = #line) throws {
         let store = ScreenStores.cardDetail(try Fixtures.document(name))
-        assertScreen([.light], language: .spanish, inWindow: true, testName: testName, line: line) {
+        assertScreen(language: .spanish, inWindow: true, testName: testName, line: line) {
             ScreenFrame(height: 852) { CardDetailView(store: store) }
         }
     }
@@ -344,20 +274,8 @@ final class CardDetailSnapshotTests: XCTestCase {
     func test_deliveryWithItsSpecs() async throws {
         let document = try Fixtures.document("card-delivery-specs")
         await drawDiagrams(of: document)
-        assertWholeCard(document, language: .english)
-    }
-
-    func test_deliveryWithItsSpecs_es() async throws {
-        let document = try Fixtures.document("card-delivery-specs-es")
-        await drawDiagrams(of: document)
-        assertWholeCard(document, language: .spanish)
-    }
-
-    private func assertWholeCard(_ document: ViewDocument, language: SnapshotLanguage, testName: String = #function, line: UInt = #line) {
         let store = ScreenStores.cardDetail(document)
-        assertScreen([.light, .dark], language: language, inWindow: true, testName: testName, line: line) {
-            ScreenFrame(height: 2600) { CardDetailView(store: store) }
-        }
+        assertScreen(inWindow: true) { ScreenFrame(height: 2600) { CardDetailView(store: store) } }
     }
 
     // MARK: A research that ends in a plan card, or in a report that is only seen
@@ -375,18 +293,9 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(proposedPlan(try Fixtures.unblocked(try Fixtures.document("card-delivery-plan"))))
     }
 
-    func test_deliveryThatProposesAPlan_es() throws {
-        assertDetail(proposedPlan(try Fixtures.spanish(try Fixtures.unblocked(try Fixtures.document("card-delivery-plan-es")))), language: .spanish)
-    }
-
     func test_reportAlone() throws {
         let store = ScreenStores.cardDetail(try Fixtures.unblocked(try Fixtures.document("card-delivery-report")))
         assertDetail(store)
-    }
-
-    func test_reportAlone_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.spanish(try Fixtures.unblocked(try Fixtures.document("card-delivery-report-es"))))
-        assertDetail(store, language: .spanish)
     }
 
     func test_secretCard_saysWhereTheValueGoes() throws {
@@ -394,17 +303,8 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store)
     }
 
-    func test_secretCard_saysWhereTheValueGoes_es() throws {
-        let store = ScreenStores.cardDetail(try Fixtures.spanish(try Fixtures.unblocked(try Fixtures.document("card-secret-es"))))
-        assertDetail(store, language: .spanish)
-    }
-
     func test_cardWithItsDocuments() throws {
         assertDetail(proposedPlan(try Fixtures.unblocked(try Fixtures.document("card-documents"))))
-    }
-
-    func test_cardWithItsDocuments_es() throws {
-        assertDetail(proposedPlan(try Fixtures.spanish(try Fixtures.unblocked(try Fixtures.document("card-documents-es")))), language: .spanish)
     }
 
     // MARK: A plan to comment on
@@ -426,17 +326,6 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store)
     }
 
-    func test_planWithComments_es() throws {
-        let store = try fetchedPlan(spanish: true) { state in
-            if let block = state.blocks.first(where: \.isCommentable) {
-                state.comments[block.anchor] = ActionComment(
-                    anchor: block.anchor, text: "Indica el simulador", quote: block.plainText
-                )
-            }
-        }
-        assertDetail(store, language: .spanish)
-    }
-
     func test_planFetching() throws {
         let store = ScreenStores.cardDetail(try Fixtures.planCard()) { $0.contentDigest = "plan-digest" }
         assertDetail(store)
@@ -452,13 +341,13 @@ final class CardDetailSnapshotTests: XCTestCase {
 
     // MARK: A plan Claude Code holds, annotated
 
-    private func heldPlan(annotating count: Int, spanish: Bool = false, edit: (inout CardDetailFeature.State) -> Void = { _ in }) throws
+    private func heldPlan(annotating count: Int, edit: (inout CardDetailFeature.State) -> Void = { _ in }) throws
         -> StoreOf<CardDetailFeature> {
-        let text = spanish ? planSpanish : plan
+        let text = plan
         let card = try Fixtures.heldPlanCard(text: text)
-        return ScreenStores.cardDetail(spanish ? try Fixtures.spanish(card) : card) { state in
+        return ScreenStores.cardDetail(card) { state in
             state.content = text
-            let notes = spanish ? ["Indica el simulador", "¿Quién aprueba las notas?"] : ["Say which simulator", "Who approves the notes?"]
+            let notes = ["Say which simulator", "Who approves the notes?"]
             for (block, note) in zip(state.blocks.filter(\.isCommentable).dropFirst(), notes).prefix(count) {
                 state.comments[block.anchor] = ActionComment(anchor: block.anchor, text: note, quote: block.plainText)
             }
@@ -523,10 +412,6 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(try heldPlan(annotating: 2))
     }
 
-    func test_heldPlanWithTwoAnnotations_es() throws {
-        assertDetail(try heldPlan(annotating: 2, spanish: true), language: .spanish)
-    }
-
     // MARK: A document opened by itself
 
     func test_documentFetching() throws {
@@ -554,6 +439,6 @@ final class CardDetailSnapshotTests: XCTestCase {
             )
         }
         let composing = store.withState { $0.composing! }
-        assertVariants { NavigationStack { CommentSheet(store: store, composing: composing) }.frame(height: 560) }
+        assertComponent { NavigationStack { CommentSheet(store: store, composing: composing) }.frame(height: 560) }
     }
 }

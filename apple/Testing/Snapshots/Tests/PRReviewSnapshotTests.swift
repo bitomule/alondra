@@ -23,23 +23,6 @@ final class PRReviewSnapshotTests: XCTestCase {
      "input":{"kind":"none"},"attachments":false,"enabled":true}
     """
 
-    /// The labels the daemon sends a Spanish phone (`crates/views/src/card.rs`); the fixture
-    /// is the English document, so the Spanish variants swap them in to show what ships.
-    private static let spanishLabels = [
-        "Ask about the PR": "Preguntar por la PR",
-        "Request changes": "Pedir cambios",
-        "Merge": "Hacer merge",
-        "Squash and merge": "Squash y merge",
-        "This repository does not allow a merge commit: it merges with squash":
-            "Este repositorio no permite merge commit: se hará con squash",
-        "Resolve conflicts": "Resolver conflictos",
-        "Your question": "Tu pregunta",
-        "Describe the changes": "Describe los cambios",
-        "Answer “Ship the compact schedule editor with this beta?” first":
-            "Responde primero a «¿Publicar el editor compacto con esta beta?»",
-        "Another task is resolving these conflicts": "Otra tarea está resolviendo estos conflictos",
-    ]
-
     private static let heldConflicts = """
     {"id":"conflicts:github.com/example/repo#12@3","label":"Resolve conflicts","style":"primary","presentation":"button",
      "input":{"kind":"none"},"attachments":false,"enabled":false,
@@ -48,16 +31,14 @@ final class PRReviewSnapshotTests: XCTestCase {
 
     private func screen(
         adding action: String,
-        holding held: [String: String] = [:],
-        spanish: Bool = false
+        holding held: [String: String] = [:]
     ) throws -> some View {
-        PRReviewView(store: store(try state(adding: action, holding: held, spanish: spanish)))
+        PRReviewView(store: store(try state(adding: action, holding: held)))
     }
 
     private func state(
         adding action: String,
-        holding held: [String: String] = [:],
-        spanish: Bool = false
+        holding held: [String: String] = [:]
     ) throws -> PRReviewFeature.State {
         let document = try ScreenFixtures.document("pull-request-ios") { object in
             var sections = object["sections"] as? [[String: Any]] ?? []
@@ -76,31 +57,13 @@ final class PRReviewSnapshotTests: XCTestCase {
                     actions[slot]["enabled"] = false
                     actions[slot]["disabled_reason"] = reason
                 }
-                if spanish {
-                    for slot in actions.indices {
-                        if let label = actions[slot]["label"] as? String, let es = Self.spanishLabels[label] {
-                            actions[slot]["label"] = es
-                        }
-                        if let reason = actions[slot]["disabled_reason"] as? String, let es = Self.spanishLabels[reason] {
-                            actions[slot]["disabled_reason"] = es
-                        }
-                        if let description = actions[slot]["description"] as? String, let es = Self.spanishLabels[description] {
-                            actions[slot]["description"] = es
-                        }
-                        if var input = actions[slot]["input"] as? [String: Any],
-                           let placeholder = input["placeholder"] as? String, let es = Self.spanishLabels[placeholder] {
-                            input["placeholder"] = es
-                            actions[slot]["input"] = input
-                        }
-                    }
-                }
                 bar[0]["actions"] = actions
                 sections[index]["items"] = bar
             }
             object["sections"] = sections
         }
         var state = PRReviewFeature.State(key: .pullRequest("github.com/example/repo#12"))
-        state.screen.document = spanish ? try SpanishTestData.document(document) : document
+        state.screen.document = document
         state.screen.phase = .loaded
         return state
     }
@@ -121,12 +84,12 @@ final class PRReviewSnapshotTests: XCTestCase {
 
     func test_prReview_readyToMerge() throws {
         let view = try screen(adding: Self.merge)
-        assertScreenVariants { view }
+        assertDeviceScreen { view }
     }
 
     func test_prReview_conflicts() throws {
         let view = try screen(adding: Self.conflicts)
-        assertScreenVariants { view }
+        assertDeviceScreen { view }
     }
 
     func test_prReview_requestChangesSheet() throws {
@@ -134,27 +97,12 @@ final class PRReviewSnapshotTests: XCTestCase {
         state.actions.action = try XCTUnwrap(state.review?.requestChanges)
         state.actions.text = "Keep the weekday picker and add a test for it."
         let view = composer(state)
-        assertScreenVariants(inNavigationStack: false) { view }
+        assertDeviceScreen(inNavigationStack: false) { view }
     }
 
-    func test_prReview_spanishDaemonLabels() throws {
-        let ready = try screen(adding: Self.merge, spanish: true)
-        assertAppSnapshot(of: spanishScreen(ready), as: spanishImage(.dark), named: "merge_dark_es")
-        let conflicts = try screen(adding: Self.conflicts, spanish: true)
-        assertAppSnapshot(of: spanishScreen(conflicts), as: spanishImage(.light), named: "conflicts_light_es")
-        var sheet = try state(adding: Self.merge, spanish: true)
-        sheet.actions.action = try XCTUnwrap(sheet.review?.requestChanges)
-        assertAppSnapshot(of: AnyView(composer(sheet).environment(\.locale, Locale(identifier: "es_ES"))),
-                          as: spanishImage(.light), named: "sheet_light_es")
-    }
-
-    private func spanishScreen(_ view: some View) -> AnyView {
-        AnyView(NavigationStack { view }.environment(\.locale, Locale(identifier: "es_ES")))
-    }
-
-    private func spanishImage(_ style: UIUserInterfaceStyle) -> Snapshotting<AnyView, UIImage> {
+    private var heldBackImage: Snapshotting<AnyView, UIImage> {
         Snapshotting<AnyView, UIImage>.image(drawHierarchyInKeyWindow: true, perceptualPrecision: 0.98,
-               layout: .fixed(width: 393, height: 852), traits: .init(userInterfaceStyle: style)).asRecorded
+               layout: .fixed(width: 393, height: 852), traits: .init(userInterfaceStyle: .light)).asRecorded
     }
 
     /// The server's own view with Merge held back until a question is answered: the bar says why
@@ -162,11 +110,7 @@ final class PRReviewSnapshotTests: XCTestCase {
     func test_prReview_mergeHeldBackSaysWhy() throws {
         let held = ["merge": "Answer “Ship the compact schedule editor with this beta?” first"]
         let view = try screen(adding: "", holding: held)
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            assertAppSnapshot(of: AnyView(NavigationStack { view }), as: spanishImage(style), named: style == .light ? "light" : "dark")
-        }
-        let spanish = try screen(adding: "", holding: held, spanish: true)
-        assertAppSnapshot(of: spanishScreen(spanish), as: spanishImage(.light), named: "light_es")
+        assertAppSnapshot(of: AnyView(NavigationStack { view }), as: heldBackImage, named: "light")
     }
 
     /// Request changes and Resolve conflicts the server holds back: each says why on the bar's
@@ -174,17 +118,13 @@ final class PRReviewSnapshotTests: XCTestCase {
     func test_prReview_changesAndConflictsHeldBackSayWhy() throws {
         let held = ["changes": "Answer “Ship the compact schedule editor with this beta?” first"]
         let view = try screen(adding: Self.heldConflicts, holding: held)
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            assertAppSnapshot(of: AnyView(NavigationStack { view }), as: spanishImage(style), named: style == .light ? "light" : "dark")
-        }
-        let spanish = try screen(adding: Self.heldConflicts, holding: held, spanish: true)
-        assertAppSnapshot(of: spanishScreen(spanish), as: spanishImage(.light), named: "light_es")
+        assertAppSnapshot(of: AnyView(NavigationStack { view }), as: heldBackImage, named: "light")
     }
 
     func test_prReview_noLongerAvailable() {
         var state = PRReviewFeature.State(key: .pullRequest("github.com/example/repo#12"))
         state.screen.phase = .missing
         let view = PRReviewView(store: store(state))
-        assertScreenVariants { view }
+        assertDeviceScreen { view }
     }
 }

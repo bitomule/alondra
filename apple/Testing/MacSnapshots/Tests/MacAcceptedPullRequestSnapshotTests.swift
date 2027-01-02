@@ -26,7 +26,7 @@ final class MacAcceptedPullRequestSnapshotTests: XCTestCase {
         return try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: root.appendingPathComponent("fixtures/views/cards/\(name).json")))
     }
 
-    private func assertTask(_ name: String, appearance: NSAppearance.Name = .aqua, spanish: Bool = false, named: String, testName: String = #function) throws {
+    private func assertTask(_ name: String, testName: String = #function) throws {
         let document = try document(name)
         var state = MacPresentationFeature.State()
         state.sidebarDocument = try self.document("sidebar-mac")
@@ -35,18 +35,17 @@ final class MacAcceptedPullRequestSnapshotTests: XCTestCase {
         state.selectedViewKey = document.key
         let store = Store(initialState: state) { MacPresentationFeature() }
         let hosting = NSHostingView(rootView: MacServiceDetail(presentation: store)
-            .environment(\.locale, spanish ? Locale(identifier: "es_ES") : .current)
             .background(Color(nsColor: .windowBackgroundColor)))
         let window = snapshotWindow(size: size)
         defer { window.close() }
-        window.appearance = NSAppearance(named: appearance)
+        window.appearance = NSAppearance(named: .aqua)
         window.contentView = hosting
         hosting.frame = CGRect(origin: .zero, size: size)
         hosting.layoutSubtreeIfNeeded()
-        assertAppSnapshot(of: hosting as NSView, as: .image(perceptualPrecision: 0.98, size: size), named: named, testName: testName)
+        assertAppSnapshot(of: hosting as NSView, as: .image(perceptualPrecision: 0.98, size: size), named: "light", testName: testName)
     }
 
     func test_taskDetail_notUpToDate() throws {
-        try assertTask("task-update-failed-mac", named: "light")
+        try assertTask("task-update-failed-mac")
     }
 }

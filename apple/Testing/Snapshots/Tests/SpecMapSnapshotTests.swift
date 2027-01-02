@@ -28,7 +28,7 @@ final class SpecMapSnapshotTests: XCTestCase {
     }
 
     private func assertSpecs<Content: View>(height: CGFloat = 852, testName: String = #function, line: UInt = #line, @ViewBuilder _ content: () -> Content) {
-        assertScreen([.light], inWindow: true, testName: testName, line: line) {
+        assertScreen(inWindow: true, testName: testName, line: line) {
             ScreenFrame(height: height) { content().environment(\.storedFiles, SpecMapScreens.files) }
         }
     }
@@ -69,7 +69,7 @@ final class SpecMapSnapshotTests: XCTestCase {
 
     func test_listOfRequests() throws {
         let store = try SpecMapScreens.specs(SpecMapMac(requests: SpecMapMac.three))
-        assertScreen([.light], inWindow: true) { ChangeRequestsList(store: store).frame(height: 852) }
+        assertScreen(inWindow: true) { ChangeRequestsList(store: store).frame(height: 852) }
     }
 
     func test_aRefusedRequestWithItsReason() async throws {
@@ -80,7 +80,7 @@ final class SpecMapSnapshotTests: XCTestCase {
         store.send(.draftChanged("Also cover a refund cancelled halfway"))
         await store.send(.draftSaved).finish()
         let draft = try XCTUnwrap(store.draft)
-        assertScreen([.light], inWindow: true) { ChangeDraftSheet(store: store, draft: draft).frame(height: 500) }
+        assertScreen(inWindow: true) { ChangeDraftSheet(store: store, draft: draft).frame(height: 500) }
     }
 
     func test_planWithoutSpecs() throws {
@@ -99,7 +99,7 @@ final class SpecMapSnapshotTests: XCTestCase {
             for (index, scene) in SpecMapGallery.scenes.enumerated() {
                 let content = try gallery(scene, spanish: spanish)
                 for variant in [SnapshotVariant.light, .dark] {
-                    let picture = screen(variant, language: language) {
+                    let picture = screen(language: language) {
                         ScreenFrame(height: scene.phoneHeight) { content.environment(\.storedFiles, SpecMapScreens.files).environment(\.opensDiagramsAsLists, scene.opensDiagramsAsLists) }
                     }
                     let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: variant.style), UITraitCollection(displayScale: 2)])

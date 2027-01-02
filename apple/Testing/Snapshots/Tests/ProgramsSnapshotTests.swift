@@ -13,6 +13,6 @@ final class ProgramsSnapshotTests: XCTestCase {
         var state = ServerSettingsFeature.State(key: .programs)
         state.document = try SampleViews.document("programs-ios")
         let store = Store(initialState: state) { ServerSettingsFeature() }
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 900) { NavigationStack { ProgramsScreen(store: store) } } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 900) { NavigationStack { ProgramsScreen(store: store) } } }
     }
 }

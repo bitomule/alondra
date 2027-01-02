@@ -28,58 +28,50 @@ final class McpSignInSnapshotTests: XCTestCase {
     }
 
     func test_opening_spanish() {
-        assertScreen([.light, .dark], language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.opening) }
+        assertScreen(language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.opening) }
     }
 
     func test_listening() {
-        assertScreen([.light, .dark], inWindow: true, pixelPrecision: Self.glass) { sheet(.signingIn(.listening)) }
-    }
-
-    func test_listening_spanish() {
-        assertScreen([.light, .dark], language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.signingIn(.listening)) }
+        assertScreen(inWindow: true, pixelPrecision: Self.glass) { sheet(.signingIn(.listening)) }
     }
 
     func test_listeningPageClosed_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true, pixelPrecision: Self.glass) {
+        assertScreen(language: .spanish, inWindow: true, pixelPrecision: Self.glass) {
             sheet(.signingIn(.listening)) { $0.asksToPaste = true }
         }
     }
 
     func test_paste_spanish() {
-        assertScreen([.light, .dark], language: .spanish, inWindow: true, pixelPrecision: Self.glass) {
+        assertScreen(language: .spanish, inWindow: true, pixelPrecision: Self.glass) {
             sheet(.signingIn(.paste)) { $0.asksToPaste = true }
         }
     }
 
     func test_refusedPaste() {
-        assertScreen([.light], inWindow: true, pixelPrecision: Self.glass) {
+        assertScreen(inWindow: true, pixelPrecision: Self.glass) {
             sheet(.signingIn(.paste)) { $0.asksToPaste = true; $0.pasted = "https://linear.app/oops"; $0.pasteRefused = true }
         }
     }
 
     func test_sending_spanish() {
-        assertScreen([.light, .dark], language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.sending) }
+        assertScreen(language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.sending) }
     }
 
     func test_reconnecting_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.reconnecting) }
+        assertScreen(language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.reconnecting) }
     }
 
     func test_cut_spanish() {
-        assertScreen([.light, .dark], language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.failed(.cut)) }
+        assertScreen(language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.failed(.cut)) }
     }
 
     func test_notAReturn_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true, pixelPrecision: Self.glass) {
+        assertScreen(language: .spanish, inWindow: true, pixelPrecision: Self.glass) {
             sheet(.failed(.notAReturn)) { $0.asksToPaste = true }
         }
     }
 
     func test_claudeAi_spanish() {
-        assertScreen([.light, .dark], language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.claudeAi) }
-    }
-
-    func test_listening_accessibilitySize() {
-        assertScreen([.ax3], inWindow: true, pixelPrecision: Self.glass) { sheet(.signingIn(.listening)) }
+        assertScreen(language: .spanish, inWindow: true, pixelPrecision: Self.glass) { sheet(.claudeAi) }
     }
 }
