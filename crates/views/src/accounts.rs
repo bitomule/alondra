@@ -28,13 +28,13 @@ pub(super) fn list(context: &RenderContext<'_>) -> View {
     view.account_configuration = (!context.index.account_config_version().is_empty()).then(|| super::AccountConfigurationPresentation { version: context.index.account_config_version().into() });
     let mut section = list_style(common::section("accounts", None, std::mem::take(&mut rows)));
     if accounts.len() > 1 && !context.index.account_config_version().is_empty() {
-        if let Some(mut reorder) = common::action(Verb::AccountOrder, "accounts", context.domain.revision, t!(lang, "Reorder accounts", "Reordenar cuentas"), Style::Secondary) {
-            reorder.id = super::action_id::ActionId::new(Verb::AccountOrder, "accounts", context.domain.revision,
+        if let Some(mut reorder) = common::action(Verb::AccountOrder, "accounts", common::ANY_MOMENT, t!(lang, "Reorder accounts", "Reordenar cuentas"), Style::Secondary) {
+            reorder.id = super::action_id::ActionId::new(Verb::AccountOrder, "accounts", common::ANY_MOMENT,
                 Some(context.index.account_config_version().into())).expect("account config version is an action identifier").to_string();
             section.actions.push(reorder);
         }
     }
-    if let Some(check) = common::action(Verb::AccountCheck, "accounts", context.domain.revision, t!(lang, "Check accounts", "Comprobar cuentas"), Style::Secondary) { section.actions.push(check); }
+    if let Some(check) = common::action(Verb::AccountCheck, "accounts", common::ANY_MOMENT, t!(lang, "Check accounts", "Comprobar cuentas"), Style::Secondary) { section.actions.push(check); }
     view.sections.push(section);
     let provider_rows = Provider::ALL.into_iter().map(|provider| {
         if accounts.iter().any(|account| account.provider == provider) { add_row(provider, context) } else { connect_row(provider, context) }
@@ -107,7 +107,7 @@ fn allowed(context: &RenderContext<'_>, provider: Provider, change: AccountChang
 
 fn change_action(verb: Verb, account: &AccountStatus, change: AccountChange, label: &str, style: Style, context: &RenderContext<'_>) -> Option<Action> {
     allowed(context, account.provider, change).ok()?;
-    scoped_action(verb, account, label, style, context)
+    scoped_action(verb, account, label, style)
 }
 
 fn account_row(account: &AccountStatus, position: usize, measured: Option<&alondra_core::usage::AccountUsage>, context: &RenderContext<'_>) -> Item {
@@ -138,11 +138,11 @@ fn account_row(account: &AccountStatus, position: usize, measured: Option<&alond
         off.description = Some(t!(lang, "No new work starts on it; what runs on it goes on", "No empieza trabajo nuevo en ella; lo que ya trabaja sigue").into());
         row.actions.push(off);
     }
-    if let Some(mut rename) = scoped_action(Verb::AccountRename, account, t!(lang, "Rename", "Renombrar"), Style::Secondary, context) {
+    if let Some(mut rename) = scoped_action(Verb::AccountRename, account, t!(lang, "Rename", "Renombrar"), Style::Secondary) {
         rename.input = Input::Text { placeholder: shown.clone(), required: true, multiline: false, secret: false };
         row.actions.push(rename);
     }
-    if let Some(refresh) = scoped_action(Verb::AccountModels, account, t!(lang, "Refresh models", "Actualizar modelos"), Style::Secondary, context) { row.actions.push(refresh); }
+    if let Some(refresh) = scoped_action(Verb::AccountModels, account, t!(lang, "Refresh models", "Actualizar modelos"), Style::Secondary) { row.actions.push(refresh); }
     row.actions.extend(key_actions(account, context));
     row.actions.extend(remove_action(account, &shown, context));
     Item::Row(row)
@@ -157,13 +157,13 @@ fn key_actions(account: &AccountStatus, context: &RenderContext<'_>) -> Vec<Acti
     let placeholder = key_name(status.access, lang);
     let mut actions = vec![];
     let label = if status.key_set { t!(lang, "Replace key", "Cambiar clave") } else { t!(lang, "Set key", "Poner clave") };
-    if let Some(mut set) = scoped_action(Verb::AccountCredential, account, label, if status.key_set { Style::Secondary } else { Style::Primary }, context) {
+    if let Some(mut set) = scoped_action(Verb::AccountCredential, account, label, if status.key_set { Style::Secondary } else { Style::Primary }) {
         set.input = Input::Text { placeholder: placeholder.into(), required: true, multiline: false, secret: true };
         set.description = Some(t!(lang, "Alondra keeps it in a file only you can read, and gives it only to this account's agy", "Alondra la guarda en un archivo que solo tú puedes leer y solo se la da al agy de esta cuenta").into());
         set.stamp = Some(t!(lang, "Key saved", "Clave guardada").into());
         actions.push(set);
     }
-    if status.key_set && let Some(mut clear) = scoped_action(Verb::AccountCredential, account, t!(lang, "Remove key", "Quitar clave"), Style::Destructive, context) {
+    if status.key_set && let Some(mut clear) = scoped_action(Verb::AccountCredential, account, t!(lang, "Remove key", "Quitar clave"), Style::Destructive) {
         clear.option_id = Some("clear".into());
         let shown = name(account, lang);
         clear.confirm = Some(Confirm { cancel: None,
@@ -197,7 +197,7 @@ fn credential_presentation(account: &AccountStatus, lang: Lang) -> Option<super:
 /// The weight to count the account for: its plan's, or one the user picks.
 fn weight_action(account: &AccountStatus, measured_plan: Option<&str>, context: &RenderContext<'_>) -> Option<Action> {
     let lang = context.lang;
-    let mut action = scoped_action(Verb::AccountWeight, account, t!(lang, "Weight", "Peso"), Style::Secondary, context)?;
+    let mut action = scoped_action(Verb::AccountWeight, account, t!(lang, "Weight", "Peso"), Style::Secondary)?;
     action.presentation = Presentation::Menu;
     action.description = Some(t!(lang, "How much room it counts for when work is spread, as plans do: Pro 1, Max 5x 5, Max 20x 10",
         "Cuánto margen cuenta al repartir el trabajo, como los planes: Pro 1, Max 5x 5, Max 20x 10").into());
@@ -222,7 +222,7 @@ fn remove_action(account: &AccountStatus, shown: &str, context: &RenderContext<'
     if refused.as_ref().is_some_and(|refusal| !matches!(refusal, alondra_domain_model::Refusal::AccountInUse { .. })) {
         return None;
     }
-    let mut remove = scoped_action(Verb::AccountRemove, account, t!(lang, "Remove", "Quitar"), Style::Destructive, context)?;
+    let mut remove = scoped_action(Verb::AccountRemove, account, t!(lang, "Remove", "Quitar"), Style::Destructive)?;
     if let Some(refusal) = refused {
         remove.enabled = false;
         remove.disabled_reason = Some(super::messages::refusal_text(&refusal, lang));
@@ -247,7 +247,7 @@ fn add_row(provider: Provider, context: &RenderContext<'_>) -> Item {
     let mut row = common::row(&format!("{}-add", provider.as_str()), KEY, Icon::Action, tf!(lang, "Add {article} {name} account", "Añadir una cuenta de {name}"),
         Some(tf!(lang, "Choose a name; then sign it in to {name} in Terminal on the Mac", "Elige un nombre; luego inicia su sesión de {name} en Terminal en el Mac")));
     row.link = None;
-    if let Some(mut add) = common::action(Verb::AccountAdd, provider.as_str(), context.domain.revision, t!(lang, "Add", "Añadir"), Style::Primary) {
+    if let Some(mut add) = common::action(Verb::AccountAdd, provider.as_str(), common::ANY_MOMENT, t!(lang, "Add", "Añadir"), Style::Primary) {
         add.role = Some(Role::Advance);
         let input = Input::Text { placeholder: t!(lang, "Account name", "Nombre de la cuenta").into(), required: true, multiline: false, secret: false };
         add.stamp = Some(t!(lang, "Added", "Añadida").into());
@@ -275,7 +275,7 @@ fn connect_row(provider: Provider, context: &RenderContext<'_>) -> Item {
         tf!(lang, "Connect {name}", "Conectar {name}"), Some(tf!(lang, "Use the {name} session you signed in to on the Mac", "Usar la sesión de {name} que iniciaste en el Mac")));
     row.link = None;
     if allowed(context, provider, AccountChange::Connect).is_ok()
-        && let Some(mut connect) = common::action(Verb::ProviderConnect, provider.as_str(), context.domain.revision, t!(lang, "Connect", "Conectar"), Style::Primary)
+        && let Some(mut connect) = common::action(Verb::ProviderConnect, provider.as_str(), common::ANY_MOMENT, t!(lang, "Connect", "Conectar"), Style::Primary)
     {
         connect.role = Some(Role::Advance);
         connect.description = Some(sign_in_hint(provider, None, lang));
@@ -313,7 +313,7 @@ fn moves_row(context: &RenderContext<'_>) -> Item {
     });
     if allowed(context, Provider::Claude, AccountChange::SetMoveWhenExhausted { on: !on }).is_ok() {
         let label = if on { t!(lang, "Turn off", "Desactivar") } else { t!(lang, "Turn on", "Activar") };
-        if let Some(mut switch) = common::action(Verb::AccountMoves, "moves", context.domain.revision, label, Style::Secondary) {
+        if let Some(mut switch) = common::action(Verb::AccountMoves, "moves", common::ANY_MOMENT, label, Style::Secondary) {
             switch.option_id = Some(if on { "off" } else { "on" }.into());
             switch.description = Some(if on {
                 t!(lang, "A task held by its account's limit waits for it to reset", "Una tarea retenida por el límite de su cuenta espera a que se reinicie")
@@ -342,7 +342,7 @@ fn policy_row(context: &RenderContext<'_>) -> Item {
         Policy::Chain => Policy::Margin,
     };
     if has_claude_accounts(context) && allowed(context, Provider::Claude, AccountChange::SetPolicy { policy: other }).is_ok()
-        && let Some(mut change) = common::action(Verb::AccountPolicy, "policy", context.domain.revision, t!(lang, "Change", "Cambiar"), Style::Secondary)
+        && let Some(mut change) = common::action(Verb::AccountPolicy, "policy", common::ANY_MOMENT, t!(lang, "Change", "Cambiar"), Style::Secondary)
     {
         let (label, description) = policy_text(other, lang);
         let id = match other {
@@ -359,10 +359,10 @@ fn policy_row(context: &RenderContext<'_>) -> Item {
 
 
 
-fn scoped_action(verb: Verb, account: &AccountStatus, label: &str, style: Style, context: &RenderContext<'_>) -> Option<Action> {
-    let mut action = common::action(verb, account.id.as_str(), context.domain.revision, label, style)?;
+fn scoped_action(verb: Verb, account: &AccountStatus, label: &str, style: Style) -> Option<Action> {
+    let mut action = common::action(verb, account.id.as_str(), common::ANY_MOMENT, label, style)?;
     if account.provider != Provider::Claude {
-        action.id = super::action_id::ActionId::new(verb, account.id.as_str(), context.domain.revision, Some(account.provider.as_str().into())).ok()?.to_string();
+        action.id = super::action_id::ActionId::new(verb, account.id.as_str(), common::ANY_MOMENT, Some(account.provider.as_str().into())).ok()?.to_string();
     }
     Some(action)
 }

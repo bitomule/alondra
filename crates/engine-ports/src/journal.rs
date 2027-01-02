@@ -252,7 +252,7 @@ pub trait Journal: Send {
     fn fix_estimates(&mut self) -> Result<usize>;
     /// The models the stored tasks of the last 90 days used.
     fn used_models(&self) -> Result<std::collections::BTreeSet<(alondra_core::accounts::Provider, String)>>;
-    fn task_started_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
+    fn task_steps_since(&self, after: Revision) -> Result<Vec<TaskStepTime>>;
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>>;
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool>;
     fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>>;
@@ -299,6 +299,15 @@ impl dyn Journal + '_ {
     pub fn select_batch(&mut self, run: &str, selection: &impl Serialize) -> Result<()> {
         self.select_batch_value(run, &serde_json::to_value(selection)?)
     }
+}
+
+/// When a Task entered a state, and the commit that says so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskStepTime {
+    pub revision: Revision,
+    pub task: TaskId,
+    pub running: bool,
+    pub at: i64,
 }
 
 /// Opaque and local to one reader: two cursors are equal only when nothing this reader reads

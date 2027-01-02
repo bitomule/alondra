@@ -256,6 +256,10 @@ pub(super) fn node_closed(task: &alondra_domain_model::Task, context: &super::Re
         && context.live.closed_tasks.contains(&task.id.0)
 }
 
+/// The revision of a button that is judged by how things are when it arrives, whatever the person
+/// saw: it does not move with what happens elsewhere, so neither does the version of its view.
+pub(super) const ANY_MOMENT: u64 = 0;
+
 pub(super) fn action(
     verb: Verb,
     subject: &str,

@@ -159,6 +159,17 @@ pub fn validate_card(card: &CardSpec, options: &[QuestionOption], source: Source
     if card.why.chars().count() > CardSpec::WHY_MAX {
         return refuse("invalid_input", "card.why", &format!("At most {} characters: long text goes in card.content.body, never in why", CardSpec::WHY_MAX));
     }
+    if let Some(test) = &card.test {
+        if card.kind != CardKind::Test {
+            return refuse("invalid_input", "card.test", "Only a test card carries the parts of a test: use request_test");
+        }
+        if card.why.trim().is_empty() {
+            return refuse("invalid_input", "card.why", &format!("Say why the test is needed, in at most {} characters", CardSpec::WHY_MAX));
+        }
+        if let Some((part, fix)) = test.problem() {
+            return refuse("invalid_input", &format!("card.test.{part}"), &fix);
+        }
+    }
     if card.kind.needs_why() && source != Source::Hold && card.why.trim().is_empty() {
         return refuse("invalid_input", "card.why", &format!("A {kind} card says why: add one or two sentences, and whom it holds back"));
     }
@@ -1801,6 +1812,16 @@ impl DomainState {
         }
         changed
     }
+    /// The last change to a Request's Tasks, which is what withdrawing or answering it depends on.
+    pub fn request_revision(&self, request: &RequestId) -> Revision {
+        self.tasks.values().filter(|task| &task.request_id == request).map(|task| task.revision).max().unwrap_or(0)
+    }
+
+    /// The last change to the ended Tasks still on the lists: clearing at it takes what they show.
+    pub fn ended_revision(&self) -> Revision {
+        self.tasks.values().filter(|task| task.state.terminal() && !task.archived).map(|task| task.revision).max().unwrap_or(0)
+    }
+
     /// The revision a command's expected_revision must reach: its Task for
     /// Task-directed commands, the Interaction for decisions on one, and the
     /// whole state for commands without a narrower subject.
@@ -1898,6 +1919,7 @@ impl DomainState {
             | Command::ResendUntakenInput { task_id, .. }
             | Command::RecordDroppedInput { task_id, .. }
             | Command::SetModel { task_id, .. }
+            | Command::SetPriority { task_id, .. }
             | Command::SetPermissionMode { task_id, .. }
             | Command::ReadMcpStatus { task_id }
             | Command::ReconnectMcp { task_id, .. }
@@ -1984,6 +2006,7 @@ impl DomainState {
             Command::CreateSchedule { .. } | Command::UpdateSchedule { .. } => Some(0),
             Command::BeginAccountLogin { .. } | Command::CancelAccountLogin { .. } | Command::RecordAccountLogin { .. } => Some(0),
             Command::SetAccountOrder { .. } | Command::SetModelProfile { .. } | Command::ReplaceAccountConfiguration { .. } | Command::RecordAccountCredential { .. } => Some(0),
+            Command::CloseRequest { request_id, .. } => Some(self.request_revision(request_id)),
             // Clearing takes only what the user saw at `seen`, so any snapshot may ask for it.
             Command::ClearCompleted { .. } => Some(0),
             // A setting of this Mac's, not of anything the client read: any snapshot may change it.

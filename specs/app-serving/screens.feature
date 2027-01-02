@@ -32,3 +32,33 @@ Feature: The Mac serves the apps' screens apart from its own work
       | time             | lines |
       | 999 milliseconds | 0     |
       | 1 second         | 1     |
+
+  Scenario: Screens asked for at once do not wait for each other
+    Given a Mac where 3 screens are being read and do not end
+    When a paired phone asks for its Home
+    Then it is answered with status 200 while those 3 go on
+
+  Scenario: What several screens share is read once
+    Given a Mac that has just stored a change
+    When 5 different screens are asked for at once
+    Then what the 5 share is read from the database once
+
+  Scenario: A change that is not about tasks does not read their history again
+    Given a Mac with 1,000 ended tasks that has answered a Home
+    When the Mac stores what a node did, without changing any task, and the phone asks for its Home again
+    Then the Home is answered reading 0 rows of the history of the tasks
+
+  Scenario: The threads that answer the apps go before the builds
+    Given a Mac that answers a screen
+    When it reads the database for it, draws it and sends it
+    Then each of the 3 runs on a thread with the macOS quality of service "user initiated"
+
+  Scenario Outline: The log says when it took long to say what changed
+    Given an app that asks what changed, and a Mac that works <worked> on the answer after waiting 20 seconds for a change
+    When the Mac answers it
+    Then the log has <lines> slow screen line that names "changes" and the milliseconds it waited for a turn, waited for the database, read and drew
+
+    Examples:
+      | worked           | lines |
+      | 999 milliseconds | 0     |
+      | 1 second         | 1     |

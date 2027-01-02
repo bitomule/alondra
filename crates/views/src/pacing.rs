@@ -25,7 +25,7 @@ pub(super) fn limit_text(pacing: &LivePacing, lang: super::Lang) -> String {
 /// `options.toml`. It lives in this Mac's settings, never in the Tasks header.
 pub(super) fn limit_action(pacing: &LivePacing, context: &RenderContext<'_>) -> Option<super::Action> {
     let lang = context.lang;
-    let mut action = common::action(Verb::SetLimit, "limit", context.domain.revision,
+    let mut action = common::action(Verb::SetLimit, "limit", common::ANY_MOMENT,
         t!(lang, "Nodes at once", "Nodos a la vez"), Style::Secondary)?;
     action.presentation = Presentation::Menu;
     let auto = pacing.auto;
@@ -126,7 +126,7 @@ pub(super) fn priority_action(task: &Task, context: &RenderContext<'_>) -> Optio
         return None;
     }
     let lang = context.lang;
-    let mut action = common::action(Verb::SetPriority, &task.id.0, context.domain.revision,
+    let mut action = common::action(Verb::SetPriority, &task.id.0, task.revision,
         t!(lang, "Priority", "Prioridad"), Style::Secondary)?;
     action.presentation = Presentation::Menu;
     action.key = (context.client == super::Client::Tui).then(|| "P".into());

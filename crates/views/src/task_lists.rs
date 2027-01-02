@@ -364,6 +364,9 @@ pub(super) fn list(key: &str, context: &RenderContext<'_>) -> Result<View, Build
         }
         view.sections.push(section);
     }
+    if let Some((asked, _)) = page {
+        view.sections.retain(|section| section.id == asked);
+    }
     if context.domain.tasks.is_empty() {
         view.empty = Some(Notice {
             text: t!(context.lang, "No tasks yet", "Aún no hay tareas").into(),
@@ -382,7 +385,7 @@ fn clear_completed(context: &RenderContext<'_>) -> Option<super::Action> {
     let mut action = common::action(
         Verb::ClearCompleted,
         "view",
-        context.domain.revision,
+        context.domain.ended_revision(),
         t!(context.lang, "Clear Completed", "Limpiar completadas"),
         Style::Secondary,
     )?;

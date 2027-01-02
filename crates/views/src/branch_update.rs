@@ -31,7 +31,7 @@ pub(super) fn settings_row(context: &RenderContext<'_>) -> Option<Item> {
     if !context.domain.set_branch_update_action(other).enabled {
         return None;
     }
-    let mut action = common::action(Verb::SetBranchUpdate, "branch_update", context.domain.revision,
+    let mut action = common::action(Verb::SetBranchUpdate, "branch_update", common::ANY_MOMENT,
         t!(lang, "Update a PR's branch with main", "Actualizar la rama de un PR con main"), Style::Secondary)?;
     action.presentation = Presentation::Menu;
     action.stamp = Some(t!(lang, "Branch update changed", "Modo de actualizar la rama cambiado").into());

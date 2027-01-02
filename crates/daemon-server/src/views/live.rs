@@ -149,10 +149,81 @@ pub(crate) struct LiveSnapshots {
     /// A holder that panics empties it: see `cache`.
     entries: Mutex<HashMap<String, (Facts, std::sync::Arc<SnapshotData>)>>,
     nodes: super::node_rows::Cache,
+    /// What every key shares, built once at a time per language: see `Shared`.
+    shared: [Shared; 2],
+    history: Mutex<History>,
     #[cfg(test)]
     gathered: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     keyed: std::sync::atomic::AtomicUsize,
+}
+
+/// The screens asked for at once wait for one build of what they share instead of each making its
+/// own. A build answers only who asked before it began, so nobody gets less than was true then.
+#[derive(Default)]
+struct Shared {
+    turns: std::sync::atomic::AtomicU64,
+    last: tokio::sync::Mutex<Option<Built>>,
+}
+
+struct Built {
+    began: u64,
+    epoch: String,
+    revision: alondra_domain_model::Revision,
+    cursor: alondra_domain_model::NodeChangeCursor,
+    live: std::sync::Arc<SnapshotData>,
+}
+
+impl Shared {
+    fn turn(&self) -> u64 { self.turns.fetch_add(1, std::sync::atomic::Ordering::SeqCst) }
+}
+
+impl Built {
+    fn serves(&self, asked: u64, read: &alondra_domain_model::ReadSnapshot) -> bool {
+        let state = read.state();
+        self.began > asked && self.revision == state.revision && self.epoch == state.data_epoch.0 && self.cursor == read.node_cursor()
+    }
+}
+
+/// When the tasks entered their states and what was committed when, which never changes once it is
+/// stored: only what is new since the last read is read. A holder that panics empties it: see
+/// `cache`.
+#[derive(Default)]
+struct History {
+    epoch: String,
+    read_to: alondra_domain_model::Revision,
+    since: std::sync::Arc<BTreeMap<TaskId, i64>>,
+    started: std::sync::Arc<BTreeMap<TaskId, i64>>,
+    revisions: BTreeMap<alondra_domain_model::Revision, i64>,
+}
+
+type TaskTimes = std::sync::Arc<BTreeMap<TaskId, i64>>;
+
+impl History {
+    fn of(&mut self, epoch: &str) -> &mut Self {
+        if self.epoch != epoch { *self = Self { epoch: epoch.to_owned(), ..Self::default() }; }
+        self
+    }
+
+    /// When each task entered the state it is in, and when it first ran.
+    fn tasks(&mut self, store: &dyn alondra_engine_ports::journal::Journal) -> anyhow::Result<(TaskTimes, TaskTimes)> {
+        let steps = store.task_steps_since(self.read_to)?;
+        if let Some(last) = steps.last() { self.read_to = last.revision; }
+        for step in steps {
+            if step.running { std::sync::Arc::make_mut(&mut self.started).entry(step.task.clone()).or_insert(step.at); }
+            std::sync::Arc::make_mut(&mut self.since).insert(step.task, step.at);
+        }
+        Ok((self.since.clone(), self.started.clone()))
+    }
+
+    fn revisions(&mut self, store: &dyn alondra_engine_ports::journal::Journal, wanted: &[alondra_domain_model::Revision])
+        -> anyhow::Result<BTreeMap<alondra_domain_model::Revision, i64>> {
+        let missing: Vec<_> = wanted.iter().copied().filter(|revision| !self.revisions.contains_key(revision)).collect();
+        if !missing.is_empty() { self.revisions.extend(store.revision_times(&missing)?); }
+        let wanted: BTreeSet<_> = wanted.iter().copied().collect();
+        self.revisions.retain(|revision, _| wanted.contains(revision));
+        Ok(self.revisions.clone())
+    }
 }
 
 /// What a snapshot was read from: the domain revision, every row written to the store, the live
@@ -191,7 +262,7 @@ impl Facts {
         let sampled = client.feeds.subscribe_shared();
         let pull_requests = client.details.version();
         let contexts = live.contexts_version(runtime);
-        let Ok((store_rows, newest)) = screen_times::read(&*client.domain).read_mark() else {
+        let Ok((store_rows, newest)) = screen_times::marks(&*client.domain).read_mark() else {
             client.view_observation.invalid(Stage::Observe, Cause::Store.bit() | Cause::ReadError.bit());
             return None;
         };
@@ -236,7 +307,7 @@ struct Marks {
 impl Marks {
     fn now(client: &crate::client_routes::Client) -> Self {
         Self {
-            store_rows: screen_times::read(&*client.domain).read_mark().ok().map(|(rows, _)| rows),
+            store_rows: screen_times::marks(&*client.domain).read_mark().ok().map(|(rows, _)| rows),
             pull_requests: client.details.version(),
             contexts: client.api.live.contexts_version(&*client.domain),
         }
@@ -387,16 +458,7 @@ async fn gather_now(
             client.view_observation.add(Metric::SharedHit, 1);
             live
         }
-        None => {
-            #[cfg(test)]
-            snapshots.gathered.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let live = gather_at(client, read, lang, &[], false, false, now).await;
-            let live = snapshots.reuse_payload(&shared, live);
-            if let Some(facts) = &facts {
-                snapshots.insert(client, shared, facts.clone(), live.clone());
-            }
-            live
-        }
+        None => shared_by_all(client, read, lang, shared, facts.as_ref(), now).await,
     };
     if keys.is_empty() {
         return live;
@@ -408,6 +470,38 @@ async fn gather_now(
     if watched && let Some(facts) = facts {
         snapshots.insert(client, key, facts, live.clone());
     }
+    live
+}
+
+async fn shared_by_all(
+    client: &crate::client_routes::Client,
+    read: &std::sync::Arc<alondra_domain_model::ReadSnapshot>,
+    lang: Lang,
+    key: String,
+    facts: Option<&Facts>,
+    now: Millis,
+) -> Snapshot {
+    let snapshots = &client.live_snapshots;
+    let shared = &snapshots.shared[usize::from(lang == Lang::Es)];
+    let asked = shared.turn();
+    let mut last = screen_times::waiting_its_turn(shared.last.lock()).await;
+    let built = last.as_ref().filter(|built| built.serves(asked, read)).map(|built| Snapshot::kept(built.live.clone()));
+    if let Some(live) = built.or_else(|| snapshots.get(client, &key, read, None)) {
+        client.view_observation.add(Metric::SharedHit, 1);
+        return live;
+    }
+    #[cfg(test)]
+    snapshots.gathered.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let began = shared.turn();
+    let live = gather_at(client, read, lang, &[], false, false, now).await;
+    let live = snapshots.reuse_payload(&key, live);
+    if let Some(facts) = facts {
+        snapshots.insert(client, key, facts.clone(), live.clone());
+    }
+    let state = read.state();
+    *last = Some(Built {
+        began, epoch: state.data_epoch.0.clone(), revision: state.revision, cursor: read.node_cursor(), live: live.0.clone(),
+    });
     live
 }
 
@@ -488,32 +582,42 @@ struct Stored {
     launched: anyhow::Result<std::collections::BTreeSet<TaskId>>,
     revision_times: anyhow::Result<BTreeMap<alondra_domain_model::Revision, i64>>,
     request_times: BTreeMap<alondra_domain_model::RequestId, i64>,
-    task_state_times: BTreeMap<TaskId, i64>,
-    task_started_times: BTreeMap<TaskId, i64>,
+    task_state_times: TaskTimes,
+    task_started_times: TaskTimes,
     cancel_reasons: BTreeMap<TaskId, String>,
 }
 
 impl Stored {
     fn read(client: &crate::client_routes::Client, state: &DomainState, waiting: &[&alondra_domain_model::Task], clock_only: bool) -> Self {
+        // Only the reader of marks can say that nothing was committed between two moments, so its
+        // cursor holds for this read when it is the same before and after the read begins.
+        let cursor = || screen_times::marks(&*client.domain).read_cursor().ok();
+        let before = cursor();
         let store = screen_times::read(&*client.domain);
+        let boundary = before.filter(|before| store.read_mark().is_ok() && cursor().as_ref() == Some(before));
         let launched = if waiting.is_empty() { Ok(Default::default()) } else { store.launched_tasks(waiting.iter().map(|task| &task.id)) };
-        let boundary = store.read_cursor().ok();
         let launches = store.request_launch_summaries();
         let launches_ok = launches.is_ok();
         client.view_observation.add(Metric::NodeStoreRowsRead, launches.as_ref().map_or(0, |rows| rows.len() as u64));
         let (launches, refusals, retries) = (launches.unwrap_or_default(), store.launch_refusals().unwrap_or_default(), store.start_retries().unwrap_or_default());
+        let mut history = cache(&client.live_snapshots.history);
+        let history = history.of(&state.data_epoch.0);
+        let times = history.tasks(&*store);
+        // The sampler shows none of it, but it reads before any screen after a start, so none has
+        // to read the whole history of the tasks.
         if clock_only {
             return Self { boundary, launches_ok, launches, refusals, retries, launched, revision_times: Ok(Default::default()), request_times: Default::default(),
                 task_state_times: Default::default(), task_started_times: Default::default(), cancel_reasons: Default::default() };
         }
         let revisions = state.inbox_orders().iter().map(|(_, order)| *order)
             .chain(state.unanswered_message_revisions().into_iter().map(|(_, revision)| revision)).collect::<Vec<_>>();
+        let (task_state_times, task_started_times) = times.unwrap_or_default();
         Self {
             boundary, launches_ok, launches, refusals, retries, launched,
-            revision_times: store.revision_times(&revisions),
+            revision_times: history.revisions(&*store, &revisions),
             request_times: store.request_times().unwrap_or_default(),
-            task_state_times: store.task_state_times().unwrap_or_default(),
-            task_started_times: store.task_started_times().unwrap_or_default(),
+            task_state_times,
+            task_started_times,
             cancel_reasons: store.cancel_reasons().unwrap_or_default(),
         }
     }
@@ -1440,7 +1544,7 @@ mod cache_tests {
         let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (weak, once) = (Arc::downgrade(&client), fired.clone());
         domain.kernel().reads.lock().unwrap().sqlite_mut().on_live_read(move |getter| {
-            if getter == "task_state_times" && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
+            if getter == "task_steps_since" && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
                 && let Some(client) = weak.upgrade() { client.feeds.shared_changed(); }
         });
         let home = ["home".to_owned()];
@@ -1768,7 +1872,7 @@ mod cache_tests {
         let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (weak, once) = (Arc::downgrade(&client), fired.clone());
         domain.kernel().reads.lock().unwrap().sqlite_mut().on_live_read(move |getter| {
-            if getter == "task_state_times" && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
+            if getter == "task_steps_since" && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
                 && let Some(client) = weak.upgrade() { client.feeds.shared_changed(); }
         });
         gather(&client, &read, Lang::En, &home, true, false).await;
@@ -1793,7 +1897,7 @@ mod cache_tests {
         let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (weak, once) = (Arc::downgrade(&client), fired.clone());
         domain.kernel().reads.lock().unwrap().sqlite_mut().on_live_read(move |getter| {
-            if getter == "task_state_times" && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
+            if getter == "task_steps_since" && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
                 && let Some(client) = weak.upgrade() { client.feeds.shared_changed(); }
         });
         let raced = gather_now(&client, &read, Lang::En, &home, false, false, 1_000).await;
@@ -1852,24 +1956,90 @@ mod cache_tests {
             }
             assert_eq!(getters, BTreeMap::from([
                 ("request_launch_summaries", 1), ("launch_refusals", 1), ("start_retries", 1),
-                ("launched_tasks", 1), ("revision_times", 1), ("request_times", 1),
-                ("task_state_times", 1), ("task_started_times", 1), ("cancel_reasons", 1),
+                ("launched_tasks", 1), ("request_times", 1), ("task_steps_since", 1), ("cancel_reasons", 1),
             ]), "a cold home snapshot has a bounded set of real live getter calls");
-            let started = trace.iter().find(|read| read.getter == "task_started_times").unwrap();
-            let started_work = u64::try_from(started.vm_steps.expect("the first-start statement reports VM steps")).unwrap();
-            assert!(started_work <= 64 * (history + tasks), "first Task start read exceeded linear SQLite work budget: {started_work} VM steps");
-            let read = trace.iter().find(|read| read.getter == "task_state_times").unwrap();
+            let read = trace.iter().find(|read| read.getter == "task_steps_since").unwrap();
             assert_eq!(read.statement_attempts, 1);
-            assert_eq!(read.rows as u64, tasks, "the latest-state query returns one row per Task, not per history entry");
-            let work = u64::try_from(read.vm_steps.expect("the executed latest-state statement must report VM steps")).unwrap();
+            assert_eq!(read.rows as u64, history, "the first read takes the whole history, once");
+            let work = u64::try_from(read.vm_steps.expect("the history statement must report VM steps")).unwrap();
             assert!(work > 0, "the work budget must measure the actual SQLite statement");
-            // SQLite opcodes cover the grouped scan and per-Task join, with room for fixed
-            // setup/sort overhead. This bounds this statement, not all work of a snapshot.
-            assert!(work <= 64 * (history + tasks), "latest Task state read exceeded linear SQLite work budget: {work} VM steps for {history} history rows and {tasks} Tasks");
+            // SQLite opcodes cover the scan and its join, with room for fixed setup overhead. This
+            // bounds this statement, not all work of a snapshot.
+            assert!(work <= 64 * (history + tasks), "the read of the Task history exceeded linear SQLite work budget: {work} VM steps for {history} history rows and {tasks} Tasks");
             measured.push((history, work));
         }
         assert!(measured[1].0 > 9 * measured[0].0, "the second fixture contains approximately ten times the SQL history");
-        assert!(measured[1].1 <= 10 * measured[0].1, "latest-state SQLite work grows at most with the history increase: {measured:?}");
+        assert!(measured[1].1 <= 10 * measured[0].1, "the SQLite work on it grows at most with the history increase: {measured:?}");
+    }
+
+    const SCREENS: [&str; 5] = ["home", "tasks", "task:room", "machine", "accounts"];
+
+    /// Asks for `SCREENS` at once, all of them before the first is read.
+    async fn asked_at_once(domain: &Arc<dyn alondra_engine_ports::Runtime>, client: &Arc<crate::client_routes::Client>) -> usize {
+        let before = gathered(client);
+        let asked: Vec<_> = SCREENS.map(|key| {
+            let (client, read) = (client.clone(), domain.read());
+            tokio::spawn(async move { gather(&client, &read, Lang::En, &[key.to_owned()], false, false).await })
+        }).into();
+        for screen in asked { screen.await.unwrap(); }
+        gathered(client) - before
+    }
+
+    // spec: app-serving/screens/what-several-screens-share-is-read-once
+    #[tokio::test]
+    async fn the_screens_asked_for_at_once_after_a_change_read_once_what_they_share() {
+        let (_home, domain, client) = wait_fixture();
+        gather(&client, &domain.read(), Lang::En, &["home".to_owned()], false, false).await;
+        execute(&*domain, Actor::System, "node", Command::RegisterAgent { agent_id: "node".into(), name: "Node".into(), at: 0 });
+        assert_eq!(asked_at_once(&domain, &client).await, 1);
+    }
+
+    #[tokio::test]
+    async fn the_screens_that_wait_while_something_changes_share_one_read_made_after_it() {
+        let (_home, domain, client) = wait_fixture();
+        let (weak, changes) = (Arc::downgrade(&client), std::sync::atomic::AtomicUsize::new(0));
+        domain.kernel().reads.lock().unwrap().sqlite_mut().on_live_read(move |getter| {
+            if getter == "task_steps_since" && changes.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0
+                && let Some(client) = weak.upgrade() { client.feeds.shared_changed(); }
+        });
+        assert_eq!(asked_at_once(&domain, &client).await, 2, "the read a change cut short serves nobody who came after it began");
+    }
+
+    // spec: app-serving/screens/a-change-that-is-not-about-tasks-does-not-read-their-history-again
+    #[tokio::test]
+    async fn a_change_that_is_not_about_tasks_reads_no_row_of_their_history() {
+        let (_home, domain, client) = wait_fixture();
+        domain.store().lock().unwrap().sqlite_mut().add_task_history(1_000, 2);
+        let home = ["home".to_owned()];
+        let history_rows = async || {
+            domain.kernel().reads.lock().unwrap().sqlite_mut().begin_live_read_trace();
+            let live = gather(&client, &domain.read(), Lang::En, &home, false, false).await;
+            let trace = domain.kernel().reads.lock().unwrap().sqlite_mut().end_live_read_trace();
+            let history: Vec<_> = trace.iter().filter(|read| read.getter.starts_with("task_")).collect();
+            assert!(!history.is_empty(), "the home was read again: {trace:?}");
+            (live.task_since.clone(), history.iter().map(|read| read.rows).sum::<usize>())
+        };
+        let (before, rows) = history_rows().await;
+        assert!(rows >= 2_000, "{rows} rows");
+        execute(&*domain, Actor::System, "node", Command::RegisterAgent { agent_id: "node".into(), name: "Node".into(), at: 0 });
+        assert_eq!(history_rows().await, (before.clone(), 0));
+        domain.store().lock().unwrap().sqlite_mut().add_history_step("room", "running", 1_900_000_000_000);
+        let (after, rows) = history_rows().await;
+        assert_eq!((after["room"].clone(), rows), (timestamp(1_900_000_000_000), 1), "a step of a task is the only one read");
+        assert_eq!(after.len(), before.len());
+    }
+
+    #[tokio::test]
+    async fn the_first_screen_after_a_start_reads_no_row_of_the_history_the_sampler_read() {
+        let (_home, domain, client) = wait_fixture();
+        domain.store().lock().unwrap().sqlite_mut().add_task_history(1_000, 2);
+        gather(&client, &domain.read(), Lang::En, &[], false, true).await;
+        domain.kernel().reads.lock().unwrap().sqlite_mut().begin_live_read_trace();
+        let live = gather(&client, &domain.read(), Lang::En, &["home".to_owned()], false, false).await;
+        let trace = domain.kernel().reads.lock().unwrap().sqlite_mut().end_live_read_trace();
+        let history: Vec<_> = trace.iter().filter(|read| read.getter == "task_steps_since").map(|read| read.rows).collect();
+        assert_eq!(history, [0], "{trace:?}");
+        assert!(live.task_since.contains_key("room"));
     }
 
     #[tokio::test]

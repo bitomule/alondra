@@ -5,18 +5,15 @@ Feature: Every change of state is reviewed and its document is checked against t
   "docs/architecture/state-machines.md" is checked against the code by "tools/state_inventory.py",
   which runs offline and gives the same answer for the same tree. The check is the Bazel test
   "//tools:state_inventory_test", which lists the sources as its data, so a change to one of them runs
-  that test and reopens no rule. The only judgment reads the review document and its table of
-  exceptions, "tools/state_inventory_exempt.tsv". The inventory document is never judged: what it says about the code that a program can compare is
-  compared, and a place in the code is named by its file and its symbol (a function, a type or a
+  that test and reopens no rule. Another test reads the review
+  document for its questions. What the inventory document says about the code that a program can
+  compare is compared, and a place in the code is named by its file and its symbol (a function, a type or a
   constant), never by a line number, so the name stays true when the code around it moves.
 
-  @id:every-state-answers-seven-questions @agent
-  Scenario: Every changed piece of state answers the seven questions
-    Criteria: it asks of every changed piece of state its seven questions: one source of truth, allowed transitions, no state without a way out, old answers not applied again, what survives a restart, concurrency, and time decides nothing a fact should decide
-    Criteria: it asks that each answer names the file and symbol of the changed tree that show it
-    Criteria: it asks that no finding the change introduces is left unfixed
+  @id:every-state-answers-seven-questions @bazel
+  Scenario: The review asks the seven questions of every changed piece of state
     Given the review document "docs/architecture/state-machines-review.md"
-    When it is read with "tools/state_inventory_exempt.tsv"
+    When its text is searched
     Then it asks of every changed piece of state its seven questions: one source of truth, allowed transitions, no state without a way out, old answers not applied again, what survives a restart, concurrency, and time decides nothing a fact should decide
     And it asks that each answer names the file and symbol of the changed tree that show it
     And it asks that no finding the change introduces is left unfixed

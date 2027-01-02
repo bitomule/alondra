@@ -911,7 +911,6 @@ fn inbox_selection_keeps_user_cards_current_final_delivery_and_action_guards() {
     ok(&mut s, agent(), present("final", text(), true, review()));
     let final_order = s.revision;
     ok(&mut s, orchestrator(), inform("a-notice", Scope::Orchestrator { request_id: None }, "Second notice"));
-    let revision = s.revision;
     let before = s.clone();
     let inbox = selected_inbox(&s);
     assert_eq!(inbox.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
@@ -925,9 +924,9 @@ fn inbox_selection_keeps_user_cards_current_final_delivery_and_action_guards() {
     assert_eq!(inbox[0].agent_id, Some("a".into()));
     assert!(inbox[0].pending);
     assert!(inbox[0].available_actions.iter().any(|a| a.kind == "accept_delivery" && a.enabled
-        && a.presentation_id == Some("final".into()) && a.expected_revision == revision));
+        && a.presentation_id == Some("final".into()) && a.expected_revision == final_order));
     assert!(inbox[1].available_actions.iter().any(|a| a.kind == "mark_read" && a.enabled
-        && a.expected_revision == revision));
+        && a.expected_revision == notice_order));
     assert_eq!(s, before, "reading the inbox changes nothing");
     ok(&mut s, user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: text() });
     ok(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
@@ -1778,4 +1777,19 @@ fn the_orchestrator_asks_the_user_nothing_about_a_task_for_its_node() {
     ok(&mut s, agent(), action(scope("t")));
     let about_the_request = || Scope::Orchestrator { request_id: Some("r".into()) };
     ok(&mut s, orchestrator(), question(about_the_request()));
+}
+
+// spec: card-reading/test-card/a-part-that-does-not-fit-goes-back-to-the-agent-instead-of-being-cut
+#[test]
+fn a_test_card_keeps_only_parts_that_fit() {
+    let parts = || alondra_domain_model::TestParts {
+        place: "Build 41".into(), steps: vec!["Open the app".into()], works: "It opens".into(), fails: "It does not".into(),
+    };
+    let card = |test| CardSpec { test: Some(Box::new(test)), ..CardSpec::new(CardKind::Test, "Try the export").needing("Try the export").why("The export changed") };
+    let mut s = fixture();
+    let cut = alondra_domain_model::TestParts { works: "a".repeat(201), ..parts() };
+    assert_eq!(refused(&mut s, agent(), ask("long", "t", false, card(cut))).1.as_deref(), Some("card.test.works"));
+    let none = alondra_domain_model::TestParts { steps: vec![], ..parts() };
+    assert_eq!(refused(&mut s, agent(), ask("none", "t", false, card(none))).1.as_deref(), Some("card.test.steps"));
+    ok(&mut s, agent(), ask("whole", "t", false, card(parts())));
 }

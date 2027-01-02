@@ -61,8 +61,8 @@ impl Fixture {
     }
 
     fn inputs(&self) -> (Launches, Option<alondra_engine_ports::journal::ReadCursor>) {
+        let boundary = Some(self.client.domain.mark_read().read_cursor().unwrap());
         let store = self.client.domain.live_read();
-        let boundary = Some(store.read_cursor().unwrap());
         let launches = store.request_launch_summaries().unwrap();
         (launches, boundary)
     }

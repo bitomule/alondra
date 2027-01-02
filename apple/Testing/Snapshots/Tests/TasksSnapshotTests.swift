@@ -28,10 +28,9 @@ final class TasksSnapshotTests: XCTestCase {
         for page in opened {
             for section in page.sections where expanded.contains(section.id) {
                 let rows = section.items.compactMap { if case .row(let row) = $0 { row } else { nil } }
-                state.pages[section.id] = TasksPage(rows: rows, more: section.more)
+                state.pages[section.id] = SectionPage(rows: rows, more: section.more, list: document.version)
             }
         }
-        state.pagesVersion = opened.isEmpty ? nil : document.version
         return Store(initialState: state) { TasksFeature() } withDependencies: {
             $0.viewsClient.observe = ViewsClient.serving(document)
         }

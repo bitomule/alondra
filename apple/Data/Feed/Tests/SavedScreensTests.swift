@@ -72,6 +72,54 @@ struct SavedScreensTests {
         await third.close()
     }
 
+    // spec: app-resend/reads/coming-back-to-a-screen-that-stayed-the-same-reads-nothing
+    @Test func comingBackToAScreenShowsItAsItWasWithoutAskingForIt() async throws {
+        let app = app(on: try TestFiles.directory().appending(path: "mac"))
+        var queue = ViewObservation.stream(session: app.session, key: .home).makeAsyncIterator()
+        _ = try await queue.next()
+        var looks: [Bool] = []
+        for _ in 1 ... 10 {
+            let opened = try await app.session.open("task:a")
+            looks.append(opened.document?.savedAt != nil)
+            await app.session.close(opened.lease)
+        }
+        await app.close()
+        let reads = await mac.reads
+        #expect(reads == ["home", "task:a"])
+        #expect(looks == Array(repeating: false, count: 10))
+    }
+
+    // spec: app-resend/reads/coming-back-to-a-screen-that-stayed-the-same-reads-nothing
+    @Test func aMacAppComingBackToAScreenAsksForItOnce() async throws {
+        let session = FeedSession(transport: mac, client: .mac, lang: "en", restartCoalescing: .zero)
+        var queue = ViewObservation.stream(session: session, key: .home).makeAsyncIterator()
+        _ = try await queue.next()
+        for _ in 1 ... 10 { await session.close(try await session.open("task:a").lease) }
+        await session.stop()
+        let reads = await mac.reads
+        #expect(reads == ["home", "task:a"])
+    }
+
+    /// Without the Mac, coming back shows what is held as saved, as opening the app does.
+    @Test func comingBackWithTheMacAwayMarksTheScreenAsSavedUntilItAnswers() async throws {
+        let (misses, missed) = AsyncStream<Void>.makeStream()
+        let saved = SavedScreens(directory: try TestFiles.directory().appending(path: "mac"), lang: "en")
+        let session = FeedSession(transport: mac, client: .ios, lang: "en", saved: saved,
+                                  retryDelay: { _ in missed.yield(); try await Task.sleep(for: .seconds(600)) },
+                                  restartCoalescing: .zero, now: { Date(timeIntervalSince1970: 100) })
+        var queue = ViewObservation.stream(session: session, key: .home).makeAsyncIterator()
+        _ = try await queue.next()
+        await session.close(try await session.open("task:a").lease)
+        await mac.goAway()
+        await session.reconnect()
+        for await _ in misses { break }
+
+        let back = try await session.open("task:a")
+        #expect(back.document?.savedAt == Date(timeIntervalSince1970: 100))
+        await session.stop()
+        await saved.finish()
+    }
+
     // spec: phone-connection/launch/what-is-saved-stays-on-the-phone-and-protected
     @Test func whatIsSavedIsProtectedOutOfBackupsAndWithoutTheAttachment() async throws {
         let directory = try TestFiles.directory().appending(path: "mac")

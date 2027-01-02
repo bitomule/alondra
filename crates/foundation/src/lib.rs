@@ -16,6 +16,7 @@ pub mod locks;
 pub mod outside;
 pub mod runtime_mutex;
 pub mod save;
+pub mod thread_priority;
 mod execution;
 mod mcp;
 mod poll;

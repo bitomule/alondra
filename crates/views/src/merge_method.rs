@@ -65,7 +65,7 @@ pub(super) fn settings_row(context: &RenderContext<'_>) -> Option<Item> {
     if !context.domain.set_merge_method_action(other).enabled {
         return None;
     }
-    let mut action = common::action(Verb::SetMergeMethod, "merge_method", context.domain.revision,
+    let mut action = common::action(Verb::SetMergeMethod, "merge_method", common::ANY_MOMENT,
         t!(lang, "PR merges", "Merge de las PR"), Style::Secondary)?;
     action.presentation = Presentation::Menu;
     action.stamp = Some(t!(lang, "Merge method changed", "Modo de merge cambiado").into());

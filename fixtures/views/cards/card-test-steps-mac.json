@@ -1,0 +1,225 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:i-1",
+  "client": "mac",
+  "version": "vce77fa27fc911774",
+  "cursor": "cursor-1",
+  "title": "Does the exported photo keep its date?",
+  "status": {
+    "version": "v1436268c54d02ddb",
+    "summary": "2 questions · 2 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 4,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-1",
+          "kind": "test",
+          "need": "Try the exported photo",
+          "title_is_separate": true,
+          "why": "If the date is lost, albums come out in the wrong order. Your answer decides whether the change ships.",
+          "meta": "Build a feature",
+          "reply": {
+            "id": "reply:i-1@1",
+            "label": "Reply",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Say what you saw…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "You answered",
+            "key": "r",
+            "resolves_card": true
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-1"
+          },
+          "icon": "check",
+          "eyebrow": {
+            "text": "Test",
+            "tone": "accent"
+          },
+          "title": "Does the exported photo keep its date?",
+          "subtitle": "If the date is lost, albums come out in the wrong order. Your answer decides whether the change ships.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Build a feature",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Needs you",
+                "tone": "warning"
+              }
+            }
+          ],
+          "state": {
+            "text": "Blocks Build a feature",
+            "tone": "warning"
+          },
+          "detail": "included",
+          "actions": [
+            {
+              "id": "ans:i-1@1",
+              "label": "Works",
+              "style": "primary",
+              "role": "advance",
+              "option_id": "works",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Answered",
+              "key": "1",
+              "resolves_card": true
+            },
+            {
+              "id": "ans:i-1@1",
+              "label": "Doesn't work",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "fails",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Answered",
+              "key": "2",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "test_where",
+      "title": "Where",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Your iPhone, app Lumen 2.1, already installed",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "test_steps",
+      "title": "Steps",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "1. Open Lumen and choose a photo from last year\n2. Tap Export and then Save\n3. In Photos, open the copy and swipe up",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "test_answers",
+      "title": "What to answer",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "- **Works**: the copy has the date of the original\n- **Doesn't work**: it has the date of today, or something failed. Say what you saw",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Context",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Task",
+              "value": "Build a feature",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

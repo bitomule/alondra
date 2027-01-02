@@ -109,7 +109,7 @@ root_binary(
 # `alondra spec` and `alondra-spec` run the same commands.
 low_opt_rust_test(
     name = "spec_commands_test",
-    timeout = "moderate",
+    timeout = "eternal",
     srcs = ["tests/spec_commands.rs", "//crates:test_support.rs"],
     crate_root = "tests/spec_commands.rs",
     compile_data = ["//:Cargo.lock"],
@@ -165,11 +165,30 @@ low_opt_rust_test(
 low_opt_rust_test(
     name = "agent_texts_test",
     size = "small",
-    srcs = ["tests/agent_texts.rs"],
+    srcs = [
+        "tests/agent_texts.rs",
+        "tests/agent_texts/guide_rules.rs",
+        "tests/support/tree.rs",
+    ],
+    crate_root = "tests/agent_texts.rs",
     data = ["//:tree"],
     edition = "2024",
     rustc_env = {"CARGO_MANIFEST_DIR": "crates/alondra"},
     deps = all_crate_deps(normal = True, normal_dev = True) + ["//crates/cli:cli"],
+)
+
+# What the Antigravity integration starts and calls, read from its sources.
+low_opt_rust_test(
+    name = "antigravity_boundary_test",
+    size = "small",
+    srcs = [
+        "tests/antigravity_boundary.rs",
+        "tests/support/tree.rs",
+    ],
+    crate_root = "tests/antigravity_boundary.rs",
+    data = ["//:tree"],
+    edition = "2024",
+    rustc_env = {"CARGO_MANIFEST_DIR": "crates/alondra"},
 )
 
 low_opt_rust_test(

@@ -29,7 +29,10 @@ struct CardSummary: View {
             if card.contentRow?.kind == "plan", let plan = card.why {
                 PlanMessage(text: plan, whole: wholePlan)
             } else if why, let why = card.why {
-                Text(MarkdownBlock.line(why)).font(.subheadline).foregroundStyle(Palette.ink).lineLimit(large ? 2 : 4)
+                // A test followed step by step says its why whole: a fit with no room leaves it out instead.
+                let steps = card.kind == .test && card.chosen != nil
+                Text(MarkdownBlock.line(why)).font(.subheadline).foregroundStyle(Palette.ink).lineLimit(steps ? nil : large ? 2 : 4)
+                    .fixedSize(horizontal: false, vertical: steps)
             }
             if let chosen = card.chosen {
                 Text(MarkdownBlock.line(chosen)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)

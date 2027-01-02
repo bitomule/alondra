@@ -65,6 +65,16 @@ public actor FeedSession {
     /// The cards a view brought inside it, by that view's key, kept so a screen opening one draws it
     /// at once; a card a screen holds open is that screen's to keep current.
     private var embedded: [String: Set<String>] = [:]
+    /// The last views whose screens closed, the latest at the end. The poll keeps naming them, so a
+    /// screen that comes back unchanged is shown as it was; one the Mac names as changed is forgotten.
+    private var closed: [String] = []
+    private static let closedLimit = 8
+    /// The most views the Mac takes in one poll.
+    private static let pollLimit = 16
+    /// The views the last poll named, for as long as what this device holds of them is what it named.
+    private var polled: Set<String> = []
+    /// The views being read from this device, which the poll leaves to that read.
+    private var bringing: Set<String> = []
     private enum LoadError: Error, Sendable { case epochMismatch }
     struct LoadKey: Hashable, Sendable {
         let key: String
@@ -133,6 +143,8 @@ public actor FeedSession {
     private var askingAtOnce = false
     /// The last poll was refused for what this app announces, and no poll was answered since.
     private var announcementRefused = false
+    /// The last poll got no answer, so what this device holds may be older than what the Mac has.
+    private var unanswered = false
     private var subscribers: [UUID: AsyncStream<FeedSnapshot>.Continuation] = [:]
     private var eventSubscribers: [UUID: AsyncStream<FeedEvent>.Continuation] = [:]
     private var reconnectionSubscribers: [UUID: AsyncStream<Void>.Continuation] = [:]
@@ -396,7 +408,7 @@ public actor FeedSession {
                     status = document.status
                     feedOwnsCursor = false
                     epochGeneration &+= 1
-                    versions.removeAll(); documents.removeAll(); embedded.removeAll()
+                    forgetViews()
                     resetLoads(preserving: request)
                     if changedEpoch { emit(.reset) }
                 } else {
@@ -407,8 +419,7 @@ public actor FeedSession {
             if case .success = accepted {
                 heardFromMac = true
                 confirmedAt = now()
-                let transientPicker = request.key == "issue_picker" || request.key.hasPrefix("issue_picker?")
-                if transientPicker && !openKeys.contains(request.key) {
+                if Self.isTransientPicker(request.key) && !openKeys.contains(request.key) {
                     documents[request.key] = nil
                     versions[request.key] = nil
                 } else {
@@ -567,15 +578,19 @@ public actor FeedSession {
         let lease = ViewLease(key: key)
         let wasOpen = openKeys.contains(key)
         leases[lease.id] = key
+        if let position = closed.firstIndex(of: key) { comeBack(to: closed.remove(at: position)) }
+        forgetOldestClosed()
         if let saved, documents[key] == nil {
+            bringing.insert(key)
             await bring(key, from: saved)
+            bringing.remove(key)
             guard active, leases[lease.id] != nil else { throw CancellationError() }
         }
         // It may have come inside another view, which is all this device had kept of it.
         if let cached = documents[key] { saved?.keep(cached, at: cached.savedAt ?? confirmedAt ?? now()) }
         saved?.opened(key)
         if let cached = documents[key] {
-            if !wasOpen { restartFeedWhenOpensSettle() }
+            if !wasOpen, !(isFollowed(key) && polled.contains(key)) { restartFeedWhenOpensSettle() }
             return (lease, cached)
         }
         opening += 1
@@ -620,11 +635,7 @@ public actor FeedSession {
         }
         documents[key] = document
         versions[key] = document.version
-        keepEmbedded(document.firstCards.map { card in
-            var card = card
-            card.savedAt = document.savedAt
-            return card
-        }, from: key)
+        keepEmbedded(document.firstCards(savedAt: document.savedAt), from: key)
         behind = true
         openings.readSaved(ViewKey(rawValue: key), since: start)
     }
@@ -645,10 +656,14 @@ public actor FeedSession {
     }
 
     private func keepEmbedded(_ cards: [ViewDocument], from key: String) {
-        let cards = cards.filter { Self.validViewKey($0.key) && $0.key != key && !openKeys.contains($0.key) }
+        let cards = cards.filter { card in
+            guard Self.validViewKey(card.key), card.key != key, !openKeys.contains(card.key) else { return false }
+            guard card.savedAt != nil, let held = documents[card.key] else { return true }
+            return held.savedAt != nil
+        }
         let kept = Set(cards.map(\.key))
         let elsewhere = embedded.filter { $0.key != key }.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-        for gone in (embedded[key] ?? []).subtracting(kept).subtracting(elsewhere) where !openKeys.contains(gone) {
+        for gone in (embedded[key] ?? []).subtracting(kept).subtracting(elsewhere) where !followedKeys.contains(gone) {
             documents[gone] = nil; versions[gone] = nil
         }
         for card in cards {
@@ -660,19 +675,62 @@ public actor FeedSession {
     public func close(_ lease: ViewLease) {
         guard leases.removeValue(forKey: lease.id) != nil else { return }
         guard !openKeys.contains(lease.key) else { return }
+        let isBeingRead = inFlightLoads.keys.contains { $0.key == lease.key }
         cancelLoads(lease.key)
         unreadable.remove(lease.key)
-        versions.removeValue(forKey: lease.key); documents.removeValue(forKey: lease.key)
+        if documents[lease.key] == nil || isBeingRead || Self.isTransientPicker(lease.key) {
+            forget(lease.key)
+        } else {
+            closed.append(lease.key)
+            forgetOldestClosed()
+        }
         keepEmbedded([], from: lease.key)
         publish(reset: false)
-        if openKeys.isEmpty { restartFeed() }
+        if followedKeys.isEmpty { restartFeed() }
+    }
+
+    private static func isTransientPicker(_ key: String) -> Bool {
+        key == "issue_picker" || key.hasPrefix("issue_picker?")
+    }
+
+    /// The Mac answered the last time, and is being asked whether what this device holds of `key` changed.
+    private func isFollowed(_ key: String) -> Bool {
+        feedTask != nil && !unanswered && followedKeys.contains(key)
+    }
+
+    /// With the Mac not answering, what was kept is shown as what this device had saved, and a device
+    /// that saves nothing asks for it.
+    private func comeBack(to key: String) {
+        guard let document = documents[key] else { return }
+        if !isFollowed(key) {
+            guard saved != nil else { return forget(key) }
+            if document.savedAt == nil { documents[key]?.savedAt = confirmedAt ?? now() }
+            behind = true
+        }
+        keepEmbedded(document.firstCards(savedAt: documents[key]?.savedAt), from: key)
+    }
+
+    private func forget(_ key: String) {
+        versions[key] = nil; documents[key] = nil
+        polled.remove(key)
+        closed.removeAll { $0 == key }
+    }
+
+    private func forgetViews() {
+        versions.removeAll(); documents.removeAll(); embedded.removeAll()
+        closed.removeAll(); polled.removeAll()
+    }
+
+    private func forgetOldestClosed() {
+        let room = max(0, min(Self.closedLimit, Self.pollLimit - openKeys.count))
+        for key in closed.dropLast(room) { forget(key) }
     }
 
     public func stop() {
         active = false
         recoveryWanted = nil; recoveryTask?.cancel()
         for key in Set(inFlightLoads.keys.map(\.key)) { cancelLoads(key) }
-        leases.removeAll(); versions.removeAll(); documents.removeAll(); embedded.removeAll()
+        leases.removeAll(); forgetViews()
         loadOwners.removeAll(); loadLifetimes.removeAll()
         cursor = nil; dataEpoch = nil; status = nil
         generation &+= 1; feedTask?.cancel(); feedTask = nil
@@ -691,11 +749,19 @@ public actor FeedSession {
     public func currentSnapshot() -> FeedSnapshot { snapshot }
     func heldDocument(_ key: String) -> ViewDocument? { documents[key] }
 
+    /// What this device holds of `key`, when the Mac would say so if it had changed.
+    public func currentDocument(_ key: String) -> ViewDocument? {
+        guard isFollowed(key), !inFlightLoads.keys.contains(where: { $0.key == key }),
+              let document = documents[key], document.savedAt == nil else { return nil }
+        return document
+    }
+
     private var snapshot: FeedSnapshot {
-        FeedSnapshot(documents: documents, status: status, cursor: cursor, dataEpoch: dataEpoch, reset: reset)
+        FeedSnapshot(documents: documents.filter { !closed.contains($0.key) }, status: status, cursor: cursor, dataEpoch: dataEpoch, reset: reset)
     }
 
     private var openKeys: Set<String> { Set(leases.values) }
+    private var followedKeys: Set<String> { openKeys.union(closed) }
 
     private func publish(reset: Bool) {
         self.reset = reset
@@ -769,8 +835,9 @@ public actor FeedSession {
 
     private func restartFeed() {
         generation &+= 1; feedTask?.cancel(); feedTask = nil
+        polled.removeAll()
         scheduleRecovery()
-        guard active, !resting, !openKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
+        guard active, !resting, !followedKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
         guard case .known = offer else { return learnOffer() }
         probeTask?.cancel(); probeTask = nil
         let currentGeneration = generation
@@ -820,12 +887,12 @@ public actor FeedSession {
     private func runFeed(generation current: UInt64) async {
         defer { if generation == current { feedTask = nil } }
         var failures = 0
-        while !Task.isCancelled, generation == current, !openKeys.isEmpty,
+        while !Task.isCancelled, generation == current, !followedKeys.isEmpty,
               (!subscribers.isEmpty || !eventSubscribers.isEmpty) {
             do {
-                let openVersions = openKeys.sorted().map { OpenViewVersion(key: $0, version: versions[$0] ?? "") }
+                let followedVersions = followedKeys.sorted().map { OpenViewVersion(key: $0, version: versions[$0] ?? "") }
                     .filter { !$0.version.isEmpty }
-                let asked = Set(openVersions.map(\.key))
+                polled = Set(followedVersions.map(\.key))
                 let pollEpoch = epochGeneration
                 // After a failure or a reconnection the Mac answers at once, so the app knows it is back
                 // without waiting out a long poll; then the poll holds again until something changes.
@@ -833,7 +900,7 @@ public actor FeedSession {
                 askingAtOnce = atOnce
                 defer { if generation == current { askingAtOnce = false } }
                 let reply = try await transport.fetchChanges(client: client, lang: lang, wait: atOnce ? 0 : 50,
-                                                             cursor: cursor, views: openVersions, capabilities: capabilities)
+                                                             cursor: cursor, views: followedVersions, capabilities: capabilities)
                 guard !Task.isCancelled, generation == current else { return }
                 guard pollEpoch == epochGeneration else { continue }
                 if updateCapabilities(from: reply.service) { return }
@@ -847,34 +914,40 @@ public actor FeedSession {
                 }
                 announceReconnection()
                 heardFromMac = true
+                unanswered = false
                 let priorStatus = status
                 let priorEpoch = dataEpoch
                 feedOwnsCursor = true
                 cursor = reply.cursor; dataEpoch = reply.dataEpoch; status = reply.status
                 if reply.reset || priorEpoch != reply.dataEpoch {
                     epochGeneration &+= 1
-                    versions.removeAll(); documents.removeAll(); embedded.removeAll()
+                    forgetViews()
                     resetLoads()
                     emit(.reset)
                     publish(reset: true)
                     try await refresh(Array(openKeys).sorted(), generation: current)
                 } else if !reply.stale.isEmpty {
                     let keys = reply.stale.filter { openKeys.contains($0) }.sorted()
+                    for key in reply.stale where closed.contains(key) { forget(key) }
                     // The rest are current even if one of these cannot be read.
-                    if confirm(asked.subtracting(reply.stale)) { publish(reset: false); announceConfirmed(except: keys) }
-                    emit(.stale(keys))
-                    try await refresh(keys, generation: current)
+                    if confirm(polled.subtracting(reply.stale)) { publish(reset: false); announceConfirmed(except: keys) }
+                    if keys.isEmpty {
+                        if priorStatus != reply.status { publish(reset: false) }
+                    } else {
+                        emit(.stale(keys))
+                        try await refresh(keys, generation: current)
+                    }
                 } else if priorStatus != reply.status || priorEpoch != reply.dataEpoch {
                     publish(reset: false)
                 }
-                let missing = openKeys.filter { versions[$0] == nil && !unreadable.contains($0) }.sorted()
+                let missing = openKeys.filter { versions[$0] == nil && !unreadable.contains($0) && !bringing.contains($0) }.sorted()
                 if !missing.isEmpty { try await refresh(missing, generation: current) }
                 guard !Task.isCancelled, generation == current else { return }
                 scheduleRecovery()
                 failures = 0
                 behind = false
                 announcementRefused = false
-                confirm(asked)
+                confirm(polled)
                 announceConfirmed()
             } catch is CancellationError { return }
             catch {
@@ -888,6 +961,7 @@ public actor FeedSession {
                     setCapabilities([])
                     return
                 }
+                unanswered = true
                 guard Self.isTransient(error) else { return }
                 failures += 1
                 do { try await retryDelay(failures) } catch { return }
@@ -1094,7 +1168,7 @@ public actor FeedSession {
         restartRecovery()
         cursor = nil; feedOwnsCursor = false
         unreadable.removeAll()
-        versions.removeAll(); documents.removeAll(); embedded.removeAll()
+        forgetViews()
         resetLoads()
         emit(.reset)
         publish(reset: true)
@@ -1134,4 +1208,14 @@ public actor FeedSession {
 
 private enum ViewLoadContext {
     @TaskLocal static var priority: FeedSession.LoadPriority = .interactive
+}
+
+private extension ViewDocument {
+    func firstCards(savedAt: Date?) -> [ViewDocument] {
+        firstCards.map { card in
+            var card = card
+            card.savedAt = savedAt
+            return card
+        }
+    }
 }

@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-1",
   "client": "mac",
-  "version": "vcd4a8c64d5bb4152",
+  "version": "va819e1ac57843c27",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
@@ -476,7 +476,7 @@
               "resolves_card": false
             },
             {
-              "id": "set_priority:t-1@0",
+              "id": "set_priority:t-1@1",
               "label": "Prioridad",
               "style": "secondary",
               "role": "neutral",

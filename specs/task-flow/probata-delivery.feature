@@ -212,9 +212,8 @@ Feature: A task of a Probata project is validated and delivered
     When Alondra reads it
     Then each has the same kind, state and fingerprint
 
-  @id:the-skill-says-it @agent
+  @id:the-skill-says-it @bazel
   Scenario: The validator's skill says what changes in a Probata project
-    Criteria: it says how a check is named, that "spec_run" runs the tests and "record_validation" writes the judgments, that no group of rules is reviewed, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
     Given "plugin/skills/spec-validation/SKILL.md"
-    When its part for a Probata project is read
+    When the text of its part for a Probata project is searched
     Then it says how a check is named, that "spec_run" runs the tests and "record_validation" writes the judgments, that no group of rules is reviewed, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked

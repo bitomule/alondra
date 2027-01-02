@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t",
   "client": "ios",
-  "version": "v216a002fa032f340",
+  "version": "v223ebe33b56800f8",
   "cursor": "cursor-1",
   "title": "Fix it",
   "status": {
@@ -157,7 +157,7 @@
           "type": "actions",
           "actions": [
             {
-              "id": "msg:a@9~t",
+              "id": "msg:a@0~t",
               "label": "Mensaje",
               "style": "secondary",
               "role": "neutral",

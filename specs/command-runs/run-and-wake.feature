@@ -108,13 +108,10 @@ Feature: Alondra runs a command and wakes the node with its outcome
     Then the command and every process it started are stopped
     And the node is woken with a message that names the command and "cut short by a restart of Alondra; run it again"
 
-  @id:guide-hands-waits-to-alondra @agent
+  @id:guide-hands-waits-to-alondra @bazel
   Scenario: The guides tell a node to hand its builds and suites to Alondra
-    Criteria: they tell it to run builds and test suites with `run_command`, and the pending tests of the specs with `spec_run`, and end its turn
-    Criteria: they tell it never to wait with sleep, until, tail or repeated status checks
-    Criteria: no line of them still tells it to start a long command in the background and wait for its notification
     Given the alondra skill, the spec-validation skill and the repository's AGENTS.md and docs/running-tests.md
-    When a node reads them
-    Then they tell it to run builds and test suites with `run_command`, and the pending tests of the specs with `spec_run`, and end its turn
+    When their text is searched
+    Then they tell a node to run builds and test suites with `run_command`, and the pending tests of the specs with `spec_run`, and end its turn
     And they tell it never to wait with sleep, until, tail or repeated status checks
-    And no line of them still tells it to start a long command in the background and wait for its notification
+    And the lines that tell a node to start a long command in the background and wait for its notification are 0

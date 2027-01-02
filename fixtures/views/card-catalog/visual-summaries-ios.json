@@ -226,7 +226,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Devolver una parte de un pedido",
-      "version": "v99add32b99dee91f",
+      "version": "vad25df63643fc8cb",
       "view": "card"
     }
   },
@@ -627,7 +627,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Specs de «Devolver una parte de un pedido»",
-      "version": "v2fc2ec82d926fd89",
+      "version": "v2e093f02dd8698d9",
       "view": "task_specs"
     }
   },
@@ -800,7 +800,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Avisar cuando un pedido sale del almacén",
-      "version": "vfd39bc779e7114da",
+      "version": "vd8f1b442cc1be7f6",
       "view": "card"
     }
   },
@@ -988,7 +988,7 @@
         "version": "vb1e1786c5f673e82"
       },
       "title": "Devolver una parte de un pedido",
-      "version": "va5941014b17c4ccd",
+      "version": "vdd2bdf944cf12e53",
       "view": "card"
     }
   }

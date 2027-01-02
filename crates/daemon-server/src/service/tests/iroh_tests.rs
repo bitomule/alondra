@@ -61,6 +61,7 @@ struct Fixture {
     phone: Phone,
     other: Phone,
     home: crate::test_support::Directory,
+    times: Arc<crate::start_times::StartTimes>,
     _endpoint: Endpoint,
 }
 
@@ -114,8 +115,9 @@ impl Fixture {
         };
         let endpoint = iroh_endpoint::bind(service.iroh_key().clone(), &config).await.unwrap();
         let mac = EndpointAddr::new(endpoint.id()).with_ip_addr(endpoint.bound_sockets()[0]);
-        tokio::spawn(iroh_endpoint::serve_within(endpoint.clone(), service.clone(), limits));
-        Self { service, domain, mac, phone, other, home, _endpoint: endpoint }
+        let times = Arc::new(crate::start_times::StartTimes::begin());
+        tokio::spawn(iroh_endpoint::serve_within(endpoint.clone(), service.clone(), limits, times.clone()));
+        Self { service, domain, mac, phone, other, home, times, _endpoint: endpoint }
     }
 
     async fn connect(&self, seed: u8) -> (Endpoint, Connection) {
@@ -389,8 +391,10 @@ async fn a_full_mac_turns_a_new_connection_away_and_keeps_the_open_ones() {
     let (client, connection) = f.connect(102).await;
     let signature = f.hello_signature(&f.other.signing, f.other.id, &client);
     let hello = serde_json::to_vec(&json!({"device_id": f.other.id, "signature": signature})).unwrap();
+    time_waits_for_the_machine();
     assert!(send(&connection, &hello).await.is_err(), "no hello answer when the Mac is full");
     assert_eq!(close_code(&connection).await, VarInt::from_u32(close::BUSY));
+    tokio::time::resume();
     let envelope = f.phone.work(&f.service, "op-first", "GET", crate::direct::routes::PATH, None);
     assert_eq!(f.phone.opened(&exchange(&first, &envelope).await["response"])["status"], 200);
 }
@@ -873,6 +877,32 @@ async fn a_request_is_answered_though_nothing_confirms_that_the_hello_s_answer_a
     assert_eq!(f.phone.opened(&answered["response"])["status"], 200);
 }
 
+// spec: direct-connection/hello/the-mac-s-log-says-how-long-each-part-of-a-new-connection-took
+#[tokio::test]
+async fn the_first_answer_of_a_connection_leaves_one_line_with_the_time_of_each_part() {
+    let f = Fixture::new().await;
+    let parts = |line: &str| -> Vec<String> {
+        line.strip_prefix("iroh connection answered its first request: device=phone-1 ").unwrap_or_else(|| panic!("{line}"))
+            .split(' ').skip(1).map(|part| {
+                let (name, millis) = part.split_once('=').unwrap();
+                millis.parse::<u64>().unwrap_or_else(|_| panic!("{line}"));
+                name.to_owned()
+            }).collect()
+    };
+    for (connection, seed) in [(1, 63), (2, 64)] {
+        let (_client, paired) = f.paired(&f.phone, seed).await;
+        for request in ["first", "second"] {
+            let read = f.phone.work(&f.service, &format!("{request}-{connection}"), "GET", crate::direct::routes::PATH, None);
+            assert_eq!(f.phone.opened(&exchange(&paired, &read).await["response"])["status"], 200);
+        }
+        let told = || f.times.logged.lock().unwrap().iter().filter(|line| line.starts_with("iroh connection")).cloned().collect::<Vec<_>>();
+        tokio::time::timeout(PATIENT, async { while told().len() < connection { tokio::task::yield_now().await; } }).await.expect("the connection left no line");
+        let told = told();
+        assert_eq!(told.len(), connection, "{told:?}");
+        assert_eq!(parts(told.last().unwrap()), ["handshake_ms", "hello_ms", "until_request_ms", "answer_ms"]);
+    }
+}
+
 /// The service of a start on `f`'s home, connected to an Alondra relay, and the task that keeps its
 /// endpoint on its iroh relay.
 async fn started(f: &Fixture) -> (Arc<Service>, tokio::task::JoinHandle<()>) {
@@ -884,7 +914,7 @@ async fn started(f: &Fixture) -> (Arc<Service>, tokio::task::JoinHandle<()>) {
     let service = Arc::new(Service::open(&f.home, 0, Arc::new(Auth::open(&f.home).unwrap())).unwrap().unwrap());
     let config = IrohConfig { listen: Some(Ipv4Addr::LOCALHOST.into()), port: 0, portmapper: false, ..IrohConfig::default() };
     let endpoint = iroh_endpoint::bind(service.iroh_key().clone(), &config).await.unwrap();
-    (service.clone(), tokio::spawn(iroh_endpoint::follow_relay(endpoint, service, config)))
+    (service.clone(), tokio::spawn(iroh_endpoint::follow_relay(endpoint, service, config, None)))
 }
 
 async fn uses_relay(service: &Service, relay: Option<&str>) {

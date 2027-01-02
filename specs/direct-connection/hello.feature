@@ -41,3 +41,8 @@ Feature: A connection to the Mac proves which device it is before it is served
     When a paired device connects and says hello
     Then it is served
     And the oldest connection still waiting is closed with code 3
+
+  Scenario: The Mac's log says how long each part of a new connection took
+    Given a paired device that connects, says hello and sends its first request
+    When the Mac answers that request
+    Then the log has 1 line with the milliseconds of the handshake, of the hello, from the hello to the first request and of its answer

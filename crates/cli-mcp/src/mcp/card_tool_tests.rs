@@ -73,7 +73,7 @@ fn each_card_tool_requires_the_words_of_its_card() {
         ("ask", &["why", "blocking"]),
         ("request_action", &["need", "why", "verify", "blocking"]),
         ("request_input", &["need", "why", "kind", "blocking"]),
-        ("request_test", &["need", "where", "what"]),
+        ("request_test", &["need", "why", "where", "steps", "works", "fails"]),
         ("present_result", &["task_id", "targets", "is_final"]),
         ("withdraw", &["interaction_id"]),
         ("answer_clarification", &["id"]),
@@ -272,7 +272,7 @@ fn each_card_tool_builds_the_card_of_its_kind() {
         ("ask", with(json!({"need":"Pick a name","why":"The release needs one","options":options(),"blocking":true})), "ask_question", "decide"),
         ("request_action", with(json!({"need":"Rotate the key","why":"It leaked","verify":"I call the API","blocking":true})), "request_action", "do"),
         ("request_input", with(json!({"need":"Send the API key","why":"The build needs it","kind":"secret","destination":{"file":".env","variable":"API_KEY"},"blocking":true})), "ask_question", "provide"),
-        ("request_test", with(json!({"need":"Try the login","where":"Build 41","what":"Sign in twice"})), "ask_question", "test"),
+        ("request_test", a_test(json!({})), "ask_question", "test"),
         ("publish_information", with(json!({"need":"The build is green","body":"All 400 tests pass"})), "publish_information", "know"),
         ("present_result", json!({"task_id":"t-1","interaction_id":"card-1","need":"Review the parser","targets":[{"kind":"text","text":"done"}],"is_final":true,"content":{"kind":"report","body":"Done"}}), "present_result", "review"),
         ("present_result", json!({"task_id":"t-1","interaction_id":"card-1","need":"Phase 1 is in","targets":[{"kind":"text","text":"done"}],"is_final":false}), "present_result", "know"),
@@ -468,10 +468,12 @@ fn one_question_in_questions_is_the_single_decision_and_a_label_never_carries_th
 #[test]
 fn the_fixed_choices_of_the_card_tools() {
     let ids = |command: &Value| command["options"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
-    let test = built("request_test", with(json!({"need":"Try it","where":"Build 41","what":"Sign in"})));
+    let test = built("request_test", a_test(json!({})));
     assert_eq!(ids(&test), ["works", "fails"]);
     assert_eq!(test["blocking"], false);
-    assert_eq!(test["card"]["content"]["body"], "Where: Build 41\nWhat to look at: Sign in");
+    assert!(test["card"].get("content").is_none());
+    assert_eq!(test["card"]["test"], json!({"where":"Build 41","steps":["Open the login","Sign in twice"],"works":"You are in","fails":"You see an error"}));
+    assert_eq!(test["card"]["why"], "The login changed");
     let input = built("request_input", with(json!({"need":"Send the key","why":"Needed","kind":"file","blocking":true})));
     assert_eq!(ids(&input), ["skip"], "the value comes as the answer written on the card");
     assert!(input["card"].get("secret_destination").is_none());
@@ -556,13 +558,61 @@ fn content_a_node_calls_a_plan_is_a_report_whatever_its_body() {
     assert!(!content_schema()["properties"]["kind"]["enum"].as_array().unwrap().contains(&json!("plan")));
 }
 
+/// The arguments of a whole test, with `changed` put over them; a null takes the part out.
+fn a_test(changed: Value) -> Value {
+    let mut args = with(json!({"need":"Try the login","why":"The login changed","where":"Build 41",
+        "steps":["1. Open the login","Sign in twice"],"works":"You are in","fails":"You see an error","language":"en"}));
+    let fields = args.as_object_mut().unwrap();
+    for (key, value) in changed.as_object().unwrap() {
+        match value {
+            Value::Null => { fields.remove(key); }
+            _ => { fields.insert(key.clone(), value.clone()); }
+        }
+    }
+    args
+}
+
+fn test_refusal(args: &Value) -> String {
+    check_arguments(&tools(Role::Node, "User"), "request_test", args)
+        .and_then(|()| domain_envelope("request_test", args, "epoch", "id").map(drop).map_err(|error| error.to_string()))
+        .expect_err("a refusal")
+}
+
+// spec: card-reading/test-card/a-request-without-one-of-its-parts-goes-back-to-the-agent
+#[test]
+fn a_test_without_one_of_its_parts_is_refused_by_its_name() {
+    assert_eq!(check_arguments(&tools(Role::Node, "User"), "request_test", &a_test(json!({}))), Ok(()));
+    for part in ["why", "where", "steps", "works", "fails"] {
+        let error = test_refusal(&a_test(json!({ part: null })));
+        assert!(error.starts_with("invalid_input") && error.contains(part), "{part}: {error}");
+    }
+}
+
+// spec: card-reading/test-card/a-part-that-does-not-fit-goes-back-to-the-agent-instead-of-being-cut
+#[test]
+fn a_part_of_a_test_that_does_not_fit_is_refused_with_its_limit() {
+    let long = |count: usize| "a".repeat(count);
+    for (changed, field, limit) in [
+        (json!({"where": long(121)}), "where", "120 characters"),
+        (json!({"where": "Build 41\nSettings"}), "where", "one line"),
+        (json!({"steps": vec!["Open"; 11]}), "steps", "10 steps"),
+        (json!({"steps": [long(301)]}), "steps", "300 characters a step"),
+        (json!({"steps": ["Open\nSettings"]}), "steps", "one line a step"),
+        (json!({"works": long(201)}), "works", "200 characters"),
+        (json!({"fails": long(201)}), "fails", "200 characters"),
+        (json!({"why": long(241)}), "why", "240 characters"),
+    ] {
+        let error = test_refusal(&a_test(changed));
+        assert!(error.starts_with(&format!("invalid_input: {field}:")) && error.contains(limit), "{field}: {error}");
+    }
+}
+
 #[test]
 fn arguments_that_cannot_make_a_card_are_refused_before_anything_is_sent() {
     for (name, args, said) in [
         ("request_input", with(json!({"need":"n","why":"w","kind":"photo","blocking":true})), "kind must be file, text or secret"),
         ("request_input", with(json!({"need":"n","why":"w","kind":"secret","blocking":true})), "destination is required for kind secret"),
         ("request_input", with(json!({"need":"n","why":"w","kind":"text","blocking":true,"destination":{"file":".env","variable":"K"}})), "destination goes only with kind secret"),
-        ("request_test", with(json!({"need":"n"})), "where and what are required"),
         ("ask", with(json!({"need":"n","why":"w","options":options(),"blocking":false,"surprise":1})), "surprise"),
         ("ask", json!({"need":"n"}), "interaction_id"),
     ] {

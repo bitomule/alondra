@@ -64,8 +64,8 @@ pub fn refusal(offer: &AllowAlways, lang: Lang) -> Option<String> {
     let part = format!("`{part}`");
     let reason = match why {
         Why::Deletes => tf!(lang, "{part} deletes or overwrites files and always asks.", "{part} borra o sobrescribe ficheros y siempre pregunta."),
-        Why::Git => tf!(lang, "{part} can discard changes or rewrite git history and always asks.",
-            "{part} puede descartar cambios o reescribir la historia de git y siempre pregunta."),
+        Why::Git => tf!(lang, "{part} can lose changes or commits and always asks.",
+            "{part} puede perder cambios o commits y siempre pregunta."),
         Why::Forced => tf!(lang, "{part} skips the command's safety checks and always asks.",
             "{part} se salta las comprobaciones del comando y siempre pregunta."),
         Why::RunsAnything => tf!(lang, "{part} runs whatever it is given and always asks.", "{part} ejecuta lo que se le pase y siempre pregunta."),
@@ -134,7 +134,7 @@ pub(super) fn section(context: &super::RenderContext<'_>) -> Option<super::Secti
         let subject = format!("rule-{}", rule.id);
         let mut row = super::common::row(&subject, "machine", super::Icon::Check, rule_words(&rule.rule, lang), Some(facts.join(" · ")));
         row.link = None;
-        let mut remove = super::common::action(super::action_id::Verb::RemoveRule, &subject, context.domain.revision,
+        let mut remove = super::common::action(super::action_id::Verb::RemoveRule, &subject, super::common::ANY_MOMENT,
             t!(lang, "Remove", "Quitar"), super::Style::Destructive)?;
         remove.stamp = Some(t!(lang, "Removed", "Quitado").into());
         row.actions.push(remove);

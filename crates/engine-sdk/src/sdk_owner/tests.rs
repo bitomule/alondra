@@ -1201,7 +1201,7 @@ fn an_execution_runs_on_its_accounts_folder_and_is_bound_to_that_account() {
     let mut on_work = slice.launch_on("sdk-on-work", "work").expect("a registered account launches");
     slice.settle(&mut on_work);
     let capture: serde_json::Value = slice.hosts.native_capture();
-    assert_eq!(capture["env_value_sha256"]["CLAUDE_CONFIG_DIR"].as_str(), Some(sha256(folder.to_str().unwrap()).as_str()), "its own folder");
+    assert_eq!(capture["env_value_sha256"]["CLAUDE_CONFIG_DIR"].as_str(), Some(sha256(folder.join(".claude").to_str().unwrap()).as_str()), "its own folder");
     assert_eq!(slice.credential("sdk-on-work"), ("work".into(), 1));
     assert_eq!(slice.domain.read().state().tasks[&TaskId::from("sdk-on-work")].account.as_ref().map(AccountId::as_str), Some("work"));
     on_work.stop().unwrap();
@@ -1903,6 +1903,36 @@ async fn a_takeover_that_works_without_the_user_closes_the_host_lost_card_and_th
     let agent = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
     assert!(restarted.owns_sdk_host(&agent), "the execution was taken over again");
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "the outage ended: its card closes, nobody has to try again");
+    restarted.stop_sdk_owners();
+}
+
+// spec: problem-cards/one-card/folded-card-closes-with-a-host
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_runs_the_task_again_closes_the_stopped_session_card_that_came_back() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    strand_host(&slice, driver);
+    let refuse = |refused: bool| std::fs::set_permissions(&slice.backend.state_root, std::fs::Permissions::from_mode(if refused { 0o500 } else { 0o700 })).unwrap();
+    refuse(true);
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    lost_on(&*restarted, &TASK.into(), "its Claude account is not signed in", true);
+    let stopped = open_card(&restarted, HOST_LOST_PREFIX).expect("the card about the stopped session");
+    let raise = Command::RaiseStartProblem { task_id: TASK.into(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Implementer, error: String::new() } };
+    restarted.execute_with(&system(), &envelope(&restarted.state().unwrap(), "refused", raise), None, None, || Ok(())).unwrap();
+    let state = restarted.state().unwrap();
+    assert!(state.folded_into_start_problem(&state.interactions[&stopped.id]), "one card stands for both");
+    answer(&restarted, &state.open_start_problem(&TASK.into()).unwrap().id, START_RETRY);
+    let state = restarted.state().unwrap();
+    assert!(!state.folded_into_start_problem(&state.interactions[&stopped.id]), "the user sees the card about the stopped session again");
+    assert_eq!(open_card(&restarted, HOST_LOST_PREFIX).map(|card| card.id), Some(stopped.id), "it waits while no host runs the task");
+    refuse(false);
+    crate::sdk_owner::retake(&*restarted, TASK.into());
+    restarted.join_retakes();
+    let agent = restarted.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap();
+    assert!(restarted.owns_sdk_host(&agent), "a host runs the task again");
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none(), "it closed by itself, nobody pressed anything on it");
     restarted.stop_sdk_owners();
 }
 

@@ -134,7 +134,7 @@ fn list(mut section: super::Section) -> super::Section {
 
 fn update_section(context: &RenderContext<'_>, models: &ModelsSnapshot) -> super::Section {
     let lang = context.lang;
-    let revision = context.domain.revision;
+    let revision = common::ANY_MOMENT;
     let on = models.automatic;
     let mut switch = plain_row("automatic", t!(lang, "Update automatically", "Actualizar automáticamente").into(),
         Some(t!(lang, "Every 6 hours, from GitHub", "Cada 6 horas, desde GitHub").into()));

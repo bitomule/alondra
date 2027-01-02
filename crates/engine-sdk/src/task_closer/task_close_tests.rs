@@ -680,6 +680,19 @@ async fn a_worktree_the_user_kept_on_the_unsaved_work_card_stays() {
     assert_eq!(world.rig.discard_cards().len(), 1);
 }
 
+// spec: task-close/startup-sweep/a-clean-leftover-worktree-of-a-cancelled-task-is-removed-at-start
+#[tokio::test]
+async fn the_start_removes_the_leftover_of_a_cancelled_task() {
+    let world = World::undelivered();
+    let root = crate::test_support::Directory::new();
+    let dir = world.never_started("tb", &root);
+    world.send(user(), Command::CancelTask { task_id: "tb".into(), reason: None });
+    assert!(dir.exists(), "nothing has released it yet");
+    world.start().await;
+    assert!(!dir.exists());
+    assert_eq!(world.end_of("tb", &dir), Some(Some(WorktreeEnd::Removed)));
+}
+
 /// `t` cancelled and closed, with nothing of it on disk.
 async fn ended() -> World {
     let world = World::undelivered();

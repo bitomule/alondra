@@ -123,13 +123,10 @@ Feature: A decision on the specs the user has still to make is a wait for the us
     When the user decides on the change of the specs
     Then the agent is told and goes on
 
-  @id:rules-never-ask-to-record-the-wait @agent
+  @id:rules-never-ask-to-record-the-wait @bazel
   Scenario: The agents' rules never ask for a card to record a wait
-    Criteria: they say the open card already is the wait
-    Criteria: neither tells an agent to ask the user again about it, nor the orchestrator to raise a problem or open a case about it
-    Criteria: both say a change of the specs is decided only on its card: neither the node nor the orchestrator asks the user about it any other way, before or after the user decides, and Alondra tells the agent the decision
     Given the skill of the orchestrator and the skill of a node
-    When they say what to do about a task whose decision on the specs waits for the user
+    When their text about a task whose decision on the specs waits for the user is searched
     Then they say the open card already is the wait
-    And neither tells an agent to ask the user again about it, nor the orchestrator to raise a problem or open a case about it
+    And the lines that tell an agent to ask the user again about it, or the orchestrator to raise a problem or open a case about it, are 0
     And both say a change of the specs is decided only on its card: neither the node nor the orchestrator asks the user about it any other way, before or after the user decides, and Alondra tells the agent the decision
