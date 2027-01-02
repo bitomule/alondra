@@ -88,9 +88,15 @@ final class DeskLookSnapshotTests: XCTestCase {
                 let window = try await show(content, held: hold)
                 defer { window.isHidden = true }
                 let place = "\(content), \(hold)"
-                let picture = try Picture(await steadyImage(of: window, bounds: window.bounds, quiet: .milliseconds(300)))
-                let waiting = try heading("Waiting for You", in: window), tasks = try heading("Tasks", in: window)
-                let title = try frame(content.title, in: window) { $0.accessibilityLabel == content.title && !$0.accessibilityTraits.contains(.button) }
+                let headings = {
+                    [
+                        try self.heading("Waiting for You", in: window),
+                        try self.heading("Tasks", in: window),
+                        try self.frame(content.title, in: window) { $0.accessibilityLabel == content.title && !$0.accessibilityTraits.contains(.button) },
+                    ]
+                }
+                let picture = try await self.picture(of: window, drawing: headings)
+                let parts = try headings(), waiting = parts[0], tasks = parts[1], title = parts[2]
                 var answers = try content.buttons.map { try button($0, in: window) }
                 if let placeholder = content.replyField { answers.append(try field(placeholder, in: window)) }
 
@@ -141,8 +147,9 @@ final class DeskLookSnapshotTests: XCTestCase {
             XCTAssertTrue(drawn.contains(ScreenReader.words(reply)), "the reply is cut, «\(drawn)»: \(hold)")
 
             if hold != .laptop {
-                let picture = try Picture(await steadyImage(of: window, bounds: window.bounds, quiet: .milliseconds(300)))
-                for part in [try heading("Waiting for You", in: window), try button("Choose the welcome copy", in: window)] {
+                let list = { [try self.heading("Waiting for You", in: window), try self.button("Choose the welcome copy", in: window)] }
+                let picture = try await self.picture(of: window, drawing: list)
+                for part in try list() {
                     XCTAssertTrue(room.contains(part) && part.maxX <= whole.minX, "the list does not stay beside the card, \(part): \(hold)")
                     XCTAssertGreaterThan(picture.sharpestEdge(in: part), Self.drawnEdge, "the list is not drawn: \(hold)")
                 }
@@ -253,6 +260,16 @@ final class DeskLookSnapshotTests: XCTestCase {
         XCTAssertEqual(try openRoom(in: window).maxY, top, accuracy: 1, "the page did not make room for the keyboard")
     }
 
+    /// The window once it stops changing with `parts` drawn: on a busy machine a text can still be
+    /// fading in when two drawings in a row are the same. The caller checks that they are drawn.
+    private func picture(of window: UIWindow, drawing parts: () throws -> [CGRect]) async throws -> Picture {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while true {
+            let picture = try Picture(await steadyImage(of: window, bounds: window.bounds, quiet: .milliseconds(300)))
+            if try parts().allSatisfy({ picture.sharpestEdge(in: $0) > Self.drawnEdge }) || ContinuousClock.now > deadline { return picture }
+        }
+    }
+
     /// The simulator has the screen of an iPhone 17 Pro and draws no glass past its edge, so the desk
     /// is drawn shrunk until it fits there. Only the drawing shrinks: the panes stay where they were laid out.
     private func record(_ window: UIWindow, _ name: String, pixelPrecision: Float = 1, testName: String = #function, line: UInt = #line) async {
@@ -261,8 +278,9 @@ final class DeskLookSnapshotTests: XCTestCase {
         window.layer.sublayerTransform = CATransform3DConcat(
             CATransform3DMakeScale(fit, fit, 1), CATransform3DMakeTranslation(size.width * moved, size.height * moved, 0))
         defer { window.layer.sublayerTransform = CATransform3DIdentity }
-        // A hair under the size, or rounding adds an empty row and column of pixels.
-        let drawn = CGRect(x: 0, y: 0, width: size.width * fit - 0.01, height: size.height * fit - 0.01)
+        // The far edges of the shrunk window fall between two pixels of the screen, and how those are
+        // blended changes from one run to the next: the last two points are left out.
+        let drawn = CGRect(x: 0, y: 0, width: (size.width - 2) * fit - 0.01, height: (size.height - 2) * fit - 0.01)
         let image = await steadyImage(of: window, bounds: drawn, scale: 1 / fit)
         assertAppSnapshot(of: image, as: Snapshotting<UIImage, UIImage>.image(precision: pixelPrecision, perceptualPrecision: 0.98).asRecorded,
                           named: "\(name)-light", testName: testName, line: line)

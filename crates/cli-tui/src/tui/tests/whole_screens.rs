@@ -350,7 +350,7 @@ fn a_delivery_opens_with_its_summary_and_each_folded_scenario_shows_its_title_an
             drawn.assert_order("the card of the delivery", &[first("summary"), first("content"), section(&card, "specs")["title"].as_str().unwrap().to_owned()]);
             let summary = drawn.row_of(if lang == Lang::Es { "Qué cambia para ti" } else { "What changes for you" });
             for other in card["sections"].as_array().unwrap().iter().filter(|section| !["card", "summary", "content"].contains(&section["id"].as_str().unwrap())) {
-                for title in other["title"].as_str() {
+                if let Some(title) = other["title"].as_str() {
                     assert!(summary < drawn.row_of(title), "«{title}» comes after the summary:\n{}", drawn.text());
                 }
             }
