@@ -2,6 +2,13 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "b78a105655e1c7c9868069d6824dbfa1",
+      "verdict": "met",
+      "evidence": [
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars.light.png 5994b3db09d21ae108c3858915b66827"
+      ]
+    },
+    {
       "fingerprint": "97c30394b601df2b7f6b4eedb09a4f95",
       "verdict": "met",
       "evidence": [
