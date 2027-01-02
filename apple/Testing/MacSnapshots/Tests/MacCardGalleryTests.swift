@@ -25,16 +25,9 @@ final class MacCardGalleryTests: XCTestCase {
         let environment = ProcessInfo.processInfo.environment
         guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
         let outputs = try XCTUnwrap(environment["TEST_UNDECLARED_OUTPUTS_DIR"])
-        let root = URL(fileURLWithPath: try XCTUnwrap(environment["TEST_SRCDIR"]))
-            .appendingPathComponent(environment["TEST_WORKSPACE"] ?? "_main")
         let size = CGSize(width: 900, height: 720)
         for code in ["en", "es"] {
-            let url = root.appendingPathComponent("fixtures/views/card-catalog/card-catalog-mac-\(code).json")
-            let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
-            for (index, entry) in entries.enumerated() {
-                let name = try XCTUnwrap(entry["name"] as? String)
-                let data = try JSONSerialization.data(withJSONObject: try XCTUnwrap(entry["view"]))
-                let document = try ContractCodec.decode(ViewDocument.self, from: data)
+            for (index, (name, document)) in try Fixtures.gallery("mac", code).enumerated() {
                 var state = MacPresentationFeature.State()
                 state.detailDocument = document
                 state.selection = .viewKey(document.key)
@@ -61,6 +54,14 @@ final class MacCardGalleryTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // spec: card-reading/gallery/captures-in-three-clients
+    func test_theGalleryHoldsEveryCardOfTheCatalogOnceAndInItsOrder() throws {
+        let catalog = try Fixtures.gallery("tui", "en").map(\.name)
+        XCTAssertFalse(catalog.isEmpty)
+        XCTAssertEqual(Set(catalog).count, catalog.count, "a card is there twice: \(catalog)")
+        for code in ["en", "es"] { XCTAssertEqual(try Fixtures.gallery("mac", code).map(\.name), catalog, code) }
     }
 
     /// A plan, its specs and a result that open with a summary, in Spanish.

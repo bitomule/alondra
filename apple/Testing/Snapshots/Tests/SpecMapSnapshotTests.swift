@@ -88,6 +88,32 @@ final class SpecMapSnapshotTests: XCTestCase {
         assertSpecs { CardDetailView(store: store) }
     }
 
+    // spec: spec-map-apps/captures/captures-judged
+    func test_everyScreenReadsWhatTheDaemonWroteInBothLanguages() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        await draw(try SpecMapMac.diagrams(invented: true))
+        for language in [SnapshotLanguage.english, .spanish] {
+            let spanish = language == .spanish
+            for scene in SpecMapGallery.scenes {
+                let content = try gallery(scene, spanish: spanish), texts = DrawnTexts()
+                let mockups = try scene.mockups(spanish: spanish)
+                let window = try reader.open(height: mockups.isEmpty ? 4000 : ScreenReader.tallestDrawn, language: language) {
+                    Group { if scene.showsList { content } else { NavigationStack { content } } }
+                        .environment(\.storedFiles, SpecMapScreens.files).environment(\.opensDiagramsAsLists, scene.opensDiagramsAsLists).watched(by: texts)
+                }
+                defer { window.isHidden = true }
+                let said = try await reader.read(window)
+                try scene.assertReads(said, spanish: spanish)
+                texts.assertWhole("in \(scene.name): \(said)")
+                for part in mockups {
+                    let frame = try reader.element(part.alt, in: window).accessibilityFrame
+                    XCTAssertGreaterThan(try reader.picture(of: window).vivid(within: frame), 1000, "«\(part.title)» is not drawn")
+                }
+            }
+        }
+    }
+
     /// Writes the pictures of the pull request and checks nothing: `tools/card_gallery.py` joins them into sheets.
     func test_gallery() async throws {
         let environment = ProcessInfo.processInfo.environment

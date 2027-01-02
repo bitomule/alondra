@@ -234,6 +234,15 @@ fn a_state_machine_says_which_events_change() {
     }
 }
 
+/// A plan whose state machine gets an event, changes where another one goes and loses a third.
+pub(super) fn changed_machine() -> DomainState {
+    let mut moved = edge("pay", "placed", "paid", None, "changed");
+    moved["was"] = json!({ "transitions": [{ "from": ["placed"], "to": "refunded", "guard": null }] });
+    let mut views = rules();
+    views.push(order(vec![moved, edge("cancel", "placed", "refunded", None, "new"), edge("refund", "paid", "refunded", None, "removed")]));
+    planned_with(proposal(Some(billing_with(views, json!({ "new": 1, "changed": 1, "removed": 1 })))))
+}
+
 #[test]
 fn a_component_where_only_an_event_changes_never_says_that_it_is_unchanged() {
     let views = vec![rule("billing/refunds", "Refunds", "unchanged"), order(vec![edge("pay", "placed", "paid", None, "new"), edge("pay", "paid", "paid", None, "new")])];

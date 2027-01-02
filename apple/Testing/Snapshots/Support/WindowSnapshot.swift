@@ -151,7 +151,8 @@ private func keepContent(_ placed: [PlacedContent], in host: UIViewController) {
     }
 }
 
-private func navigationControllers(in view: UIView) -> [UINavigationController] {
+@MainActor
+func navigationControllers(in view: UIView) -> [UINavigationController] {
     var found: [UINavigationController] = []
     for bar in navigationBars(in: view) {
         var responder: UIResponder? = bar

@@ -72,6 +72,7 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
         assertSpecs(height: 1500) { SpecSheetView(sheet: SpecSheetFixtures.delivery(spanish: $0, evidenceAvailable: false)) }
     }
 
+    // spec: delivery-card/scenario-state/folded-header-in-every-client
     func test_deliveryFolded() {
         assertSpecs(height: 3000) { SpecSheetView(sheet: SpecSheetFixtures.deliveryFolded(spanish: $0)) }
     }
@@ -171,14 +172,7 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
     func test_deliveryCaptures() throws {
         let size = CGSize(width: 900, height: 1300)
         for spanish in [false, true] {
-            let root = try Self.fixtures()
-            let detail = try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: root.appendingPathComponent("cards/card-pr-captures\(spanish ? "-es" : "")-mac.json")))
-            var state = MacPresentationFeature.State()
-            state.sidebarDocument = try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: root.appendingPathComponent("cards/sidebar-mac\(spanish ? "-es" : "").json")))
-            state.detailDocument = detail
-            state.selection = .viewKey(detail.key)
-            state.selectedViewKey = detail.key
-            let files = try capturesDownloaded(detail, from: root.appendingPathComponent("delivery-captures"))
+            let (state, _, files) = try deliveryWithCaptures(spanish: spanish)
             for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 let store = Store(initialState: state) { MacPresentationFeature() }
                 let view = MacServiceDetail(presentation: store)
@@ -200,10 +194,54 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
         }
     }
 
+    private func deliveryWithCaptures(spanish: Bool) throws -> (state: MacPresentationFeature.State, detail: ViewDocument, files: CardAttachmentFiles) {
+        let root = try Self.fixtures()
+        let detail = try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: root.appendingPathComponent("cards/card-pr-captures\(spanish ? "-es" : "")-mac.json")))
+        var state = MacPresentationFeature.State()
+        state.sidebarDocument = try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: root.appendingPathComponent("cards/sidebar-mac\(spanish ? "-es" : "").json")))
+        state.detailDocument = detail
+        state.selection = .viewKey(detail.key)
+        state.selectedViewKey = detail.key
+        return (state, detail, try capturesDownloaded(detail, from: root.appendingPathComponent("delivery-captures")))
+    }
+
+    // spec: delivery-card/captures/captures-in-every-client
+    func test_eachCaptureIsDrawnWholeWithItsName() async throws {
+        for spanish in [false, true] {
+            let (state, detail, files) = try deliveryWithCaptures(spanish: spanish)
+            let store = Store(initialState: state) { MacPresentationFeature() }, texts = DrawnTexts()
+            let window = readingWindow(CGSize(width: 900, height: 1300), spanish: spanish) {
+                MacServiceDetail(presentation: store).environment(\.cardAttachmentFiles, files).watched(by: texts)
+            }
+            defer { window.close() }
+            let view = try XCTUnwrap(window.contentView), names = captures(of: detail).map(\.name)
+            var tiles: [String: String] = [:]
+            for _ in 0..<40 where tiles.count < names.count {
+                try await Task.sleep(for: .milliseconds(50))
+                let pressed = buttons(in: view).map(\.words)
+                tiles = names.reduce(into: [:]) { tiles, name in tiles[name] = pressed.first { $0.contains(name) } }
+            }
+            let words = said(view)
+            texts.assertWhole("in \(words)", turning: { _ = settle(view, stableTurns: 1, limit: 2) })
+            let drawing = try picture(of: view)
+            for name in names {
+                XCTAssertEqual(words.count { $0 == name }, 1, "«\(name)» is not under its capture: \(words)")
+                let button = try XCTUnwrap(tiles[name], "\(name) is not drawn: \(words)")
+                assertWholeCapture(name, in: drawing, tile: try drawnFrame(button, in: view))
+            }
+        }
+    }
+
     private static func fixtures() throws -> URL {
         let environment = ProcessInfo.processInfo.environment
         return URL(fileURLWithPath: try XCTUnwrap(environment["TEST_SRCDIR"]))
             .appendingPathComponent(environment["TEST_WORKSPACE"] ?? "_main").appendingPathComponent("fixtures/views")
+    }
+
+    private func captures(of document: ViewDocument) -> [Attachment] {
+        document.sections.flatMap(\.items).flatMap { item -> [Attachment] in
+            if case .card(let card) = item { card.attachments } else { [] }
+        }
     }
 
     /// The captures as the app keeps them once downloaded: one file per digest in a folder the test removes.
@@ -211,9 +249,7 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("delivery-captures-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let attachments = document.sections.flatMap(\.items).flatMap { item -> [Attachment] in
-            if case .card(let card) = item { card.attachments } else { [] }
-        }
+        let attachments = captures(of: document)
         XCTAssertEqual(attachments.count, 8)
         for attachment in attachments {
             let digest = try XCTUnwrap(attachment.digest)

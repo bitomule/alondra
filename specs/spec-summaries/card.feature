@@ -60,12 +60,9 @@ Feature: A card about a change to specs reads as its plain summary
     When its card is built in English
     Then it lists "Quiet pull requests", in “Polling”: "fails", and the identifier "github-reads.polling/quiet-prs" is not in its body
 
-  @id:reads-well @capture
-  Scenario: The change card reads well in the terminal, the iPhone and the Mac
-    Evidence: docs/captures/spec-summaries/*.png
-    Criteria: someone who never saw the specs can tell from it what changes, from what to what, and why
-    Criteria: the table and the diagram are drawn, and no text is cut off or overlaps
-    Given the change card of "GitHub reads" with a before and after block, a Mermaid diagram and a technical note, before and after this change
-    When it is captured in the terminal, on the iPhone and on the Mac, in Spanish and English, light and dark
-    Then someone who never saw the specs can tell from it what changes, from what to what, and why
-    And the table and the diagram are drawn, and no text is cut off or overlaps
+  @id:reads-well @bazel
+  Scenario: The change card is drawn with its table and its diagram in the terminal, the iPhone and the Mac
+    Given the change card of "GitHub reads" with a before and after block, a Mermaid diagram and a technical note
+    When it is drawn in the terminal, on the iPhone and on the Mac
+    Then it shows what changes, why, each case with its before and its after, and the technical note, each text outside the diagram whole
+    And the table and the diagram are drawn

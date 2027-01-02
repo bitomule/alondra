@@ -12,12 +12,17 @@ import SwiftUI
 /// The panes are laid out here and not by a system split view, which covers one with the other when
 /// the open phone stands upright. Their sizes come from the reader around them, never from a measure of
 /// the panes themselves: that one changes with what it sizes, and the layout never ends.
-struct DeskView: View {
+public struct DeskView: View {
     let store: StoreOf<AppFeature>
     let room: Room
     @State private var list = CGRect.zero
 
-    var body: some View {
+    public init(store: StoreOf<AppFeature>, room: Room) {
+        self.store = store
+        self.room = room
+    }
+
+    public var body: some View {
         NavigationStack {
             GeometryReader { proxy in
                 let pane = proxy.frame(in: .global)

@@ -3,6 +3,7 @@ import AlondraDesign
 import AlondraFeatures
 import ComposableArchitecture
 import SwiftUI
+import UIKit
 import XCTest
 
 /// Settings › Claude accounts as the daemon serves it to the iPhone.
@@ -79,4 +80,34 @@ final class ClaudeAccountsSnapshotTests: XCTestCase {
         assertScreen([.light], language: .spanish) { ScreenFrame(height: 1000) { detail } }
     }
 
+    // spec: antigravity-apps/apps/iphone-key-screens
+    func test_antigravityKeyScreensReadWhole() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        for screen in ClientScreenTexts.keys {
+            let send = screen.saved.map { CredentialSend(phase: .done($0), removing: false) }
+            let detail = try keyDetail(screen.code == "es" ? "accounts-antigravity-ios-es" : "accounts-antigravity-ios", account: screen.account, send: send)
+            let texts = DrawnTexts()
+            let window = try reader.open(language: screen.code == "es" ? .spanish : .english) { detail.watched(by: texts) }
+            defer { window.isHidden = true }
+            let said = try await reader.read(window)
+            assertReads(said, [screen.field] + screen.reads)
+            texts.assertWhole("in \(said)")
+
+            let buttons = ScreenReader.elements(in: window).filter { $0.accessibilityTraits.contains(.button) }.compactMap(\.accessibilityLabel)
+            XCTAssertEqual(buttons.filter(ClientScreenTexts.keyButtons.contains), screen.buttons, "\(said)")
+
+            let fields = secureFields(in: window)
+            XCTAssertEqual(fields.count, 1, "the secure field of \(screen.account)")
+            let field = try XCTUnwrap(fields.first)
+            XCTAssertEqual(field.text ?? "", "", "a key is never filled in")
+            let hint = try XCTUnwrap(field.attributedPlaceholder)
+            XCTAssertEqual(hint.string, screen.field)
+            XCTAssertLessThanOrEqual(hint.size().width, field.bounds.width, "«\(hint.string)» is cut")
+        }
+    }
+
+    private func secureFields(in view: UIView) -> [UITextField] {
+        [view as? UITextField].compactMap(\.self).filter(\.isSecureTextEntry) + view.subviews.flatMap(secureFields)
+    }
 }

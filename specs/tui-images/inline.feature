@@ -66,10 +66,9 @@ Feature: Images in a card's text are drawn where they are written
     Then no Kitty graphics are sent for that image
     And the image's first visible row reads "↕ desplázate para ver la imagen entera"
 
-  @id:inside-tmux @capture
-  Scenario: Inside tmux in Ghostty the images are drawn too
-    Evidence: docs/captures/tui-inline-images/*.png
-    Criteria: the detail pane shows the screenshots as images, as they are drawn without tmux
-    Given the TUI running in a tmux session shown in a Ghostty window, with no tmux setting changed by hand
-    When the Inbox shows a delivery card with screenshots selected
-    Then the detail pane shows the screenshots as images, as they are drawn without tmux
+  @id:inside-tmux @bazel
+  Scenario: Inside tmux the images are sent through tmux to the terminal
+    Given the TUI running in a tmux session of a terminal with the Kitty protocol
+    When the Inbox shows selected a card whose text holds two stored screenshots
+    Then each of the two is sent as Kitty graphics inside tmux's passthrough sequence, with every escape byte of it doubled
+    And its place and its size in the detail pane are the same as without tmux

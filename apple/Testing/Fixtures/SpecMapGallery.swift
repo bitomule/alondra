@@ -16,6 +16,7 @@ enum SpecMapGallery {
         var opensDiagramsAsLists = false
         var phoneHeight = 1000.0
         var macHeight = 900.0
+        var macSize: CGSize { showsList ? CGSize(width: 520, height: 620) : CGSize(width: 1100, height: macHeight) }
     }
 
     static let scenes = [

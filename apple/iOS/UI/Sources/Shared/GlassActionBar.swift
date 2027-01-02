@@ -29,7 +29,7 @@ struct GlassBarRow<Primary: View, Secondary: View, Accessory: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
+            EvenRow {
                 primary
                 secondary
                 accessory(false)
@@ -37,7 +37,7 @@ struct GlassBarRow<Primary: View, Secondary: View, Accessory: View>: View {
             .lineLimit(1)
             VStack(spacing: 10) {
                 primary
-                HStack(spacing: 10) {
+                EvenRow {
                     secondary
                     accessory(false)
                 }
@@ -49,6 +49,38 @@ struct GlassBarRow<Primary: View, Secondary: View, Accessory: View>: View {
                 accessory(true)
             }
         }
+    }
+}
+
+/// A line of buttons that split its width evenly. Its own width gives each one the room of the widest
+/// label, so the line only fits where no label is cut: a plain stack adds up the labels instead, and
+/// the longest loses its end beside a short one.
+private struct EvenRow: Layout {
+    private static let spacing: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let widths = widths(of: subviews, in: proposal.width)
+        let height = zip(subviews, widths).map { $0.sizeThatFits(.init(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: widths.reduce(0, +) + gaps(subviews), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths(of: subviews, in: bounds.width)) {
+            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: .init(width: width, height: bounds.height))
+            x += width + Self.spacing
+        }
+    }
+
+    private func gaps(_ subviews: Subviews) -> CGFloat { Self.spacing * CGFloat(max(subviews.count - 1, 0)) }
+
+    private func widths(of subviews: Subviews, in width: CGFloat?) -> [CGFloat] {
+        let own = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let stretches = zip(subviews, own).map { $0.sizeThatFits(.infinity).width > $1 }
+        let stretching = zip(own, stretches).filter(\.1).map(\.0)
+        let fixed = own.reduce(0, +) - stretching.reduce(0, +) + gaps(subviews)
+        let share = width.map { max($0 - fixed, 0) / CGFloat(max(stretching.count, 1)) } ?? stretching.max() ?? 0
+        return zip(own, stretches).map { $1 ? share : $0 }
     }
 }
 

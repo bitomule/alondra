@@ -16,21 +16,28 @@ fn summary() -> SpecSummary {
 
 /// Task t-1 whose card i-1 asks to approve a change of its spec, with the author's summary.
 fn change_card() -> DomainState {
+    let title = amended_plan(0).tasks[&"t-1".into()].title.clone();
+    change_card_saying(&title, summary(), Lang::En)
+}
+
+/// `change_card` of the task `title`, with what `summary` says, written in `lang`.
+pub(super) fn change_card_saying(title: &str, summary: SpecSummary, lang: Lang) -> DomainState {
     let mut state = amended_plan(0);
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.title = title.into();
     let draft = task.specs.draft.take().unwrap();
     task.specs.amendments.push(SpecAmendment {
         id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed, files: draft.files, before: draft.check.before.clone(),
-        check: Some(Box::new(draft.check)), card: Some("i-1".into()), words: None, summary: Some(summary()), by_user: None,
+        check: Some(Box::new(draft.check)), card: Some("i-1".into()), words: None, summary: Some(summary), by_user: None,
     });
     state.holds.remove(&"i-1".into());
     let spec_card = SpecCard::Amendment { task: "t-1".into(), id: "a1".into() };
-    let own = CardSpec { system: Some(SystemCard::SpecChange), ..spec_card.card(&state.tasks[&"t-1".into()], Lang::En) };
+    let own = CardSpec { system: Some(SystemCard::SpecChange), ..spec_card.card(&state.tasks[&"t-1".into()], lang) };
     let card = state.interactions.get_mut(&"i-1".into()).unwrap();
     card.author = Author::System;
     card.system_card = Some(SystemCard::SpecChange);
     card.card = own;
-    card.payload = InteractionPayload::Question { options: spec_card.options(Lang::En), answer: None };
+    card.payload = InteractionPayload::Question { options: spec_card.options(lang), answer: None };
     card.body = spec_card.to_body();
     state
 }

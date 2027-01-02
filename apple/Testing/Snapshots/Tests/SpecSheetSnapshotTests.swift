@@ -65,6 +65,7 @@ final class SpecSheetSnapshotTests: XCTestCase {
         assertSpecs { SpecSheetView(sheet: SpecSheetFixtures.delivery(spanish: $0, evidenceAvailable: false)) }
     }
 
+    // spec: delivery-card/scenario-state/folded-header-in-every-client
     func test_deliveryFolded() {
         assertSpecs { SpecSheetView(sheet: SpecSheetFixtures.deliveryFolded(spanish: $0)) }
     }
@@ -158,15 +159,46 @@ final class SpecSheetSnapshotTests: XCTestCase {
         }
     }
 
+    // spec: delivery-card/captures/captures-in-every-client
+    func test_eachCaptureIsDrawnWholeWithItsName() async throws {
+        ScreenStores.pinTime()
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        for (language, name) in [(SnapshotLanguage.english, "card-pr-captures"), (.spanish, "card-pr-captures-es")] {
+            let document = try Fixtures.document(name)
+            let files = try capturesDownloaded(document), texts = DrawnTexts()
+            let window = try reader.open(height: ScreenReader.tallestDrawn, language: language) {
+                NavigationStack { CardDetailView(store: ScreenStores.cardDetail(document)) }.environment(\.cardAttachmentFiles, files).watched(by: texts)
+            }
+            defer { window.isHidden = true }
+            func tile(_ name: String) -> CGRect? {
+                ScreenReader.elements(in: window).first { $0.accessibilityTraits.contains(.button) && $0.accessibilityLabel?.contains(name) == true }?.accessibilityFrame
+            }
+            let names = captures(of: document).map(\.name)
+            for _ in 0..<200 where !names.allSatisfy({ tile($0) != nil }) { try await Task.sleep(for: .milliseconds(50)) }
+            let said = try await reader.read(window)
+            texts.assertWhole("in \(said)")
+            let picture = try reader.picture(of: window)
+            for name in names {
+                XCTAssertEqual(said.count { $0 == name }, 1, "«\(name)» is not under its capture: \(said)")
+                assertWholeCapture(name, in: picture, tile: try XCTUnwrap(tile(name), "\(name) is not drawn: \(said)"))
+            }
+        }
+    }
+
+    private func captures(of document: ViewDocument) -> [Attachment] {
+        document.sections.flatMap(\.items).flatMap { item -> [Attachment] in
+            if case .card(let card) = item { card.attachments } else { [] }
+        }
+    }
+
     /// The captures as the app keeps them once downloaded: one file per digest in a folder the test removes.
     private func capturesDownloaded(_ document: ViewDocument) throws -> CardAttachmentFiles {
         let source = try Fixtures.directory().deletingLastPathComponent().appendingPathComponent("delivery-captures")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("delivery-captures-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let attachments = document.sections.flatMap(\.items).flatMap { item -> [Attachment] in
-            if case .card(let card) = item { card.attachments } else { [] }
-        }
+        let attachments = captures(of: document)
         XCTAssertEqual(attachments.count, 8)
         for attachment in attachments {
             let digest = try XCTUnwrap(attachment.digest)

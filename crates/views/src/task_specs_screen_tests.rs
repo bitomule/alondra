@@ -38,7 +38,7 @@ fn proposed() -> DomainState {
 }
 
 /// The same task once the user approved the plan.
-fn approved() -> DomainState {
+pub(super) fn approved() -> DomainState {
     let mut state = proposed();
     state.holds.remove(&InteractionId::from("i-1"));
     let (files, check) = proposal();

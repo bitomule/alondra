@@ -93,10 +93,21 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     private static let usageRows = #"{"id":"usage","label":"Claude","value":0.5,"text":"Default has no room","detail":"Default is at its weekly limit · new work goes on in Claude's other accounts","level":"warm","parts":[{"label":"Claude 2","value":0.5,"text":"with room","detail":"50% of the week left · resets Friday at 01:00","level":"calm","group":"Claude"},{"label":"Codex","value":0.0,"text":"disabled","level":"calm","unmeasured":true,"neutral":true,"group":"Codex"},{"label":"Antigravity","value":0.0,"text":"not measured","level":"calm","unmeasured":true,"neutral":true,"group":"Antigravity"}]}"#
     private static let usageRowsSpanish = #"{"id":"usage","label":"Claude","value":0.5,"text":"Default sin margen","detail":"Default en su límite semanal · el trabajo nuevo sigue en las demás cuentas de Claude","level":"warm","parts":[{"label":"Claude 2","value":0.5,"text":"con margen","detail":"Le queda el 50 % de la semana · se reinicia el viernes a las 01:00","level":"calm","group":"Claude"},{"label":"Codex","value":0.0,"text":"desactivada","level":"calm","unmeasured":true,"neutral":true,"group":"Codex"},{"label":"Antigravity","value":0.0,"text":"sin medir","level":"calm","unmeasured":true,"neutral":true,"group":"Antigravity"}]}"#
 
-    // spec: account-usage.account-row/mac-bar
+    // spec: account-usage/account-row/mac-bar
     func test_usageRows_drawOnlyMeasuredBars() throws {
         let gauge = try ContractCodec.decode(WireGauge.self, from: Data(Self.usageRows.utf8))
-        assertWindow(size: CGSize(width: 340, height: 190)) { MacGaugeParts(gauge: gauge, parts: gauge.parts ?? []) }
+        let size = CGSize(width: 340, height: 190)
+        assertWindow(size: size) { MacGaugeParts(gauge: gauge, parts: gauge.parts ?? []) }
+
+        let window = readingWindow(size) { MacGaugeParts(gauge: gauge, parts: gauge.parts ?? []) }
+        defer { window.close() }
+        let view = try XCTUnwrap(window.contentView)
+        assertReads(said(view), ["Claude 2", "with room", "Codex", "disabled", "Antigravity", "not measured"])
+        let drawing = try picture(of: view)
+        for (state, isMeasured) in [("with room", true), ("disabled", false), ("not measured", false)] {
+            let filled = try drawing.vivid(within: drawnFrame(state, in: view))
+            if isMeasured { XCTAssertGreaterThan(filled, 20, "the measured bar has no fill") } else { XCTAssertEqual(filled, 0, "the bar of «\(state)» has a fill") }
+        }
     }
 
     func test_usageRows_drawOnlyMeasuredBars_es() throws {
@@ -689,13 +700,24 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 820), variants: [.light]) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_stackCard1_spanish() throws { try assertStackCard("card-stack-1-es-mac") }
-    func test_card_stackCard2_spanish() throws { try assertStackCard("card-stack-2-es-mac") }
-    func test_card_stackCard3_spanish() throws { try assertStackCard("card-stack-3-es-mac") }
+    // spec: delivery-card/stack-cards/stack-cards-in-every-client
+    func test_card_stackCard1_spanish() throws { try assertStackCard(ClientScreenTexts.stack[0]) }
+    // spec: delivery-card/stack-cards/stack-cards-in-every-client
+    func test_card_stackCard2_spanish() throws { try assertStackCard(ClientScreenTexts.stack[1]) }
+    // spec: delivery-card/stack-cards/stack-cards-in-every-client
+    func test_card_stackCard3_spanish() throws { try assertStackCard(ClientScreenTexts.stack[2]) }
 
-    private func assertStackCard(_ detail: String, testName: String = #function, line: UInt = #line) throws {
-        let store = try presentation(detail: detail)
-        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, alignTop: true, variants: [.light], testName: testName, line: line) { MacServiceDetail(presentation: store) }
+    private func assertStackCard(_ card: ClientScreenTexts.StackCard, testName: String = #function, line: UInt = #line) throws {
+        let store = try presentation(detail: "\(card.name)-mac")
+        let size = CGSize(width: 900, height: 700)
+        assertWindow(size: size, spanish: true, alignTop: true, variants: [.light], testName: testName, line: line) { MacServiceDetail(presentation: store) }
+        assertReads(try read(size, spanish: true, whole: true, line: line) { MacServiceDetail(presentation: store) }, card.reads, line: line)
+        let window = readingWindow(size, spanish: true) { MacServiceDetail(presentation: store) }
+        defer { window.close() }
+        let merges = buttons(in: try XCTUnwrap(window.contentView, line: line), line: line)
+            .filter { $0.words != ClientScreenTexts.leave && $0.words.lowercased().contains("merge") }
+        XCTAssertEqual(merges.map(\.words), [card.merge].compactMap(\.self), line: line)
+        XCTAssertTrue(merges.allSatisfy(\.isEnabled), "its merge button cannot be pressed", line: line)
     }
 
     func test_card_deliveryWithItsSpecs() async throws {
@@ -1403,6 +1425,39 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // spec: antigravity-apps/apps/mac-key-screens
+    func test_settings_antigravityKeyScreensReadWhole() throws {
+        for screen in ClientScreenTexts.keys {
+            let spanish = screen.code == "es"
+            let accounts = try document(spanish ? "accounts-antigravity-mac-es" : "accounts-antigravity-mac")
+            let row = try XCTUnwrap(accounts.sections.flatMap(\.items).compactMap { item -> AlondraContract.Row? in
+                if case let .row(row) = item, row.account?.key.account == screen.account { row } else { nil }
+            }.first)
+            let account = try XCTUnwrap(row.account), credential = try XCTUnwrap(account.credential)
+            let send = screen.saved.map { CredentialSend(phase: .done($0), removing: false) }
+            let size = CGSize(width: 560, height: 360)
+            func section() -> some View {
+                Form {
+                    AccountKeySection(account: account, credential: credential, actions: row.actions,
+                                      field: AccountKeyField(draft: .constant(""), send: send, onSave: {}, onRemove: {}))
+                }.formStyle(.grouped)
+            }
+            assertReads(try read(size, spanish: spanish, whole: true) { section() }, [screen.field] + screen.reads)
+
+            let window = readingWindow(size, spanish: spanish) { section() }
+            defer { window.close() }
+            let view = try XCTUnwrap(window.contentView)
+            XCTAssertEqual(buttons(in: view).map(\.words), screen.buttons)
+            let fields = secureFields(in: view)
+            XCTAssertEqual(fields.map(\.stringValue), [""], "one secure field, never filled in")
+            XCTAssertTrue(fields.allSatisfy { view.bounds.contains($0.convert($0.bounds, to: view)) }, "the secure field is out of the window")
+        }
+    }
+
+    private func secureFields(in view: NSView) -> [NSSecureTextField] {
+        [view as? NSSecureTextField].compactMap(\.self) + view.subviews.flatMap(secureFields)
     }
 
     func test_newRequest_codexModelOptions() throws {

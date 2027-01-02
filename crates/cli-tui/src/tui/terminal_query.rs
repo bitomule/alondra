@@ -1,3 +1,4 @@
+// implements: tui-images
 //! What the terminal can draw, asked on the thread that draws, with a deadline and nothing left
 //! behind: `Picker::from_query_stdio` keeps a thread reading the input after its timeout, and that
 //! thread takes the first key the user presses.
@@ -75,7 +76,7 @@ fn readable(input: RawFd, wait: Duration) -> bool {
     }
 }
 
-fn picker_from(answers: &[Response]) -> Picker {
+pub(super) fn picker_from(answers: &[Response]) -> Picker {
     let font = answers.iter().find_map(|answer| match answer {
         Response::CellSize(Some((width, height))) => Some(FontSize::new(*width, *height)),
         _ => None,

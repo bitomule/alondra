@@ -15,7 +15,7 @@ The pictures come from three tests that run only when asked:
     python3 tools/card_gallery.py tui ios mac
 
 The TUI writes HTML pages, which Chrome draws; iPhone and Mac write PNGs. Each sheet goes to
-docs/captures/<gallery>/<client>-<appearance>-<language>.png.
+.scratch/captures/<gallery>/<client>-<appearance>-<language>.png.
 
 The screens of a task's specs are the gallery `spec-map-apps`, from two tests run the same way:
 `--test_filter=SpecMapSnapshotTests/test_gallery` on the same iPhone target, and
@@ -42,7 +42,7 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CAPTURES = ROOT / "docs" / "captures"
+CAPTURES = ROOT / ".scratch" / "captures"
 TESTLOGS = ROOT / ".bazel-links" / "bazel-testlogs"
 IOS = TESTLOGS / "apple/Testing/Snapshots/AlondraScreenSnapshotTests/test.outputs"
 MAC = TESTLOGS / "apple/Testing/MacSnapshots"

@@ -44,17 +44,18 @@ func assertPresented<Content: View>(
 /// a second after its transition is over, with pauses of up to a quarter of a second between steps
 /// that grow on a loaded machine, so the window is drawn until it has not changed for `quiet`.
 @MainActor
-private func steadyImage(
+func steadyImage(
     of window: UIWindow,
     bounds: CGRect,
+    scale: CGFloat = 1,
     quiet: Duration = .milliseconds(1500),
     limit: Duration = .seconds(10)
 ) async -> UIImage {
     let format = UIGraphicsImageRendererFormat()
-    format.scale = 1
+    format.scale = scale
     let renderer = UIGraphicsImageRenderer(bounds: bounds, format: format)
     func draw() -> UIImage {
-        renderer.image { _ in window.drawHierarchy(in: bounds, afterScreenUpdates: true) }
+        renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
     }
     let clock = ContinuousClock()
     let deadline = clock.now.advanced(by: limit)

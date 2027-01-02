@@ -125,6 +125,25 @@ fn delivered(requests: &[(&str, Option<&str>, &[Option<&str>])]) -> (DomainState
 
 const FINISHED: &str = "tasks?section=finished&after=0";
 
+/// Three delivered requests and two cancelled ones, each of one task, that ended on different days.
+pub(super) fn ended_on_different_days() -> (DomainState, LiveSnapshot) {
+    let (mut state, template) = empty();
+    let mut live = LiveSnapshot::default();
+    for (id, title, ended, at) in [
+        ("r-csv", "Export the orders to CSV", TaskState::Done, "2026-11-28T10:00:00Z"),
+        ("r-refund", "Refund part of an order", TaskState::Done, "2026-11-30T07:00:00Z"),
+        ("r-search", "Search the orders by city", TaskState::Done, "2026-11-25T10:00:00Z"),
+        ("r-fax", "Send the invoices by fax", TaskState::Cancelled, "2026-11-20T10:00:00Z"),
+        ("r-print", "Print the order twice", TaskState::Cancelled, "2026-11-29T10:00:00Z"),
+    ] {
+        request(&mut state, &template, id, &[ended]);
+        state.requests.get_mut(&id.into()).unwrap().title = Some(title.into());
+        state.tasks.get_mut(&format!("{id}-0").as_str().into()).unwrap().title = title.into();
+        live.task_since.insert(format!("{id}-0"), at.into());
+    }
+    (state, live)
+}
+
 // spec: task-lists/finished-sections/newest-ended-first
 #[test]
 fn each_group_lists_the_request_that_ended_last_first() {

@@ -27,9 +27,14 @@ final class ScreenReader {
 
     /// What it says of every element of the view, top to bottom, once it stops changing. The screen is
     /// as tall as `height`, so nothing is left out for being below the fold. Whatever is labelled by
-    /// one of `opening` is activated first, as a person does to open a folded part.
-    func read<Content: View>(width: CGFloat = 393, height: CGFloat = 4000, language: SnapshotLanguage = .english, opening: [String] = [], @ViewBuilder _ content: () -> Content) async throws -> [String] {
-        let window = try open(width: width, height: height, language: language, content)
+    /// one of `opening` is activated first, as a person does to open a folded part. With `whole` no
+    /// text on it may end in «…».
+    func read<Content: View>(
+        width: CGFloat = 393, height: CGFloat = 4000, language: SnapshotLanguage = .english, opening: [String] = [], whole: Bool = false,
+        file: StaticString = #filePath, line: UInt = #line, @ViewBuilder _ content: () -> Content
+    ) async throws -> [String] {
+        let texts = whole ? DrawnTexts() : nil
+        let window = try open(width: width, height: height, language: language) { content().watched(by: texts) }
         defer { window.isHidden = true }
         var said = try await read(window)
         for label in opening {
@@ -37,6 +42,7 @@ final class ScreenReader {
             XCTAssertTrue(element.accessibilityActivate(), "«\(label)» cannot be opened")
             said = try await read(window)
         }
+        texts?.assertWhole("in \(said)", file: file, line: line)
         return said
     }
 
@@ -46,9 +52,13 @@ final class ScreenReader {
         let window = try open(width: width, height: height, language: .english, content)
         defer { window.isHidden = true }
         _ = try await read(window)
+        return try words(drawnIn: window.bounds, of: window)
+    }
+
+    func words(drawnIn area: CGRect, of window: UIWindow) throws -> String {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3
-        let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+        let picture = UIGraphicsImageRenderer(bounds: area, format: format).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         let request = VNRecognizeTextRequest()
@@ -57,6 +67,20 @@ final class ScreenReader {
         request.usesCPUOnly = true
         try VNImageRequestHandler(cgImage: try XCTUnwrap(picture.cgImage)).perform([request])
         return Self.words((request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " "))
+    }
+
+    /// The tallest window the simulator draws: three pixels a point, in a texture of 8192.
+    static let tallestDrawn: CGFloat = 2700
+
+    /// The window as it is drawn.
+    func picture(of window: UIWindow, line: UInt = #line) throws -> DrawnPicture {
+        XCTAssertLessThanOrEqual(window.bounds.height, Self.tallestDrawn, "a window this tall is drawn blank", line: line)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        return try DrawnPicture(XCTUnwrap(image.cgImage))
     }
 
     static func words(_ text: String) -> String {
@@ -86,7 +110,7 @@ final class ScreenReader {
         return said
     }
 
-    private static func spoken(_ element: NSObject) -> String {
+    static func spoken(_ element: NSObject) -> String {
         [element.accessibilityLabel, element.accessibilityValue].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -102,7 +126,9 @@ final class ScreenReader {
     static func elements(in object: NSObject) -> [NSObject] {
         if object.isAccessibilityElement { return [object] }
         let children: [NSObject]
-        if let elements = object.accessibilityElements as? [NSObject] {
+        if let list = object as? UICollectionView {
+            children = list.subviews.filter { !$0.isHidden }.sorted { $0.frame.minY < $1.frame.minY }
+        } else if let elements = object.accessibilityElements as? [NSObject] {
             children = elements
         } else if object.accessibilityElementCount() > 0, object.accessibilityElementCount() != NSNotFound {
             children = (0 ..< object.accessibilityElementCount()).compactMap { object.accessibilityElement(at: $0) as? NSObject }

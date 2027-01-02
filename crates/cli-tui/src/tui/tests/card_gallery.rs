@@ -26,6 +26,11 @@ fn entries(path: &std::path::Path) -> Vec<(String, ViewDocument)> {
         .collect()
 }
 
+/// The pages of the gallery in `lang`, in its order: the name of each file and the card it shows.
+fn pages(lang: &str) -> Vec<(String, ViewDocument)> {
+    catalog(lang).into_iter().enumerate().map(|(index, (card, view))| (format!("{index:02}-{card}"), view)).collect()
+}
+
 fn reader(view: ViewDocument) -> App {
     let (tx, _rx) = std::sync::mpsc::sync_channel(64);
     let mut app = App::new(tx);
@@ -43,10 +48,10 @@ fn card_gallery() {
     );
     for (lang, name) in [(crate::i18n::Lang::En, "en"), (crate::i18n::Lang::Es, "es")] {
         crate::i18n::set_for_this_thread(lang);
-        for (index, (card, view)) in catalog(name).into_iter().enumerate() {
+        for (page_name, view) in pages(name) {
             for (theme, colors) in [("dark", DARK), ("light", LIGHT)] {
                 let page = themed_page(&mut reader(view.clone()), colors, HEIGHT);
-                std::fs::write(out.join(format!("{name}-{theme}-{index:02}-{card}.html")), page).unwrap();
+                std::fs::write(out.join(format!("{name}-{theme}-{page_name}.html")), page).unwrap();
             }
         }
     }
@@ -67,6 +72,21 @@ fn summaries_gallery() {
                 app.on_key(KeyEvent::from(KeyCode::Enter));
             }
             std::fs::write(out.join(format!("es-{theme}-{index:02}-{name}.html")), themed_page(&mut app, colors, 48)).unwrap();
+        }
+    }
+}
+
+// spec: card-reading/gallery/captures-in-three-clients
+#[test]
+fn the_terminals_gallery_holds_every_card_of_the_catalog_once_and_in_its_order() {
+    for lang in ["en", "es"] {
+        let listed: Vec<String> = pages(lang).into_iter().map(|(name, _)| name).collect();
+        for client in ["tui", "ios", "mac"] {
+            let path = views_fixtures("card-catalog").join(format!("card-catalog-{client}-{lang}.json"));
+            let cards: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            let names: Vec<&str> = cards.iter().map(|card| card["name"].as_str().unwrap()).collect();
+            assert!(names.len() > 40 && names.iter().collect::<std::collections::BTreeSet<_>>().len() == names.len(), "{client} {lang}: {names:?}");
+            assert_eq!(listed, names.iter().enumerate().map(|(index, name)| format!("{index:02}-{name}")).collect::<Vec<_>>(), "{client} {lang}");
         }
     }
 }

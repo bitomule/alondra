@@ -7,7 +7,10 @@ load("@simpool_env//:env.bzl", "SIMPOOL_TEST_ENV")
 load("//apple:swift.bzl", "APPLE_ONLY", "IOS_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 exports_files(
-    ["Support/AssertAppSnapshot.swift"],
+    [
+        "Support/AssertAppSnapshot.swift",
+        "Support/DiagramMarks.swift",
+    ],
     visibility = [
         "//apple/Mermaid:__pkg__",
         "//apple/Testing/MacSnapshots:__pkg__",
@@ -83,9 +86,11 @@ swift_library(
         "//apple/Data/Feed:AlondraFeed",
         "//apple/Data/LiveActivity:AlondraLiveActivity",
         "//apple:AlondraLiveActivityUI",
+        "//apple:AlondraiOSDesk",
         "//apple/Design:AlondraDesign",
         "//apple/Features:AlondraFeatures",
         "//apple/Data/Transport:AlondraTransport",
+        "//apple/Mermaid:AlondraMermaid",
         "//apple/iOS/UI:AlondraiOSUI",
         "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
         "@swiftpkg_swift_snapshot_testing//:SnapshotTesting",
@@ -94,13 +99,17 @@ swift_library(
 
 DETAIL_SUITES = [
     "CardDetailSnapshotTests",
+    "ClientScreensTests",
     "MachineBadgeSnapshotTests",
     "PRReviewSnapshotTests",
+    "SpecSheetSnapshotTests",
 ]
 
 TRIAGE_SUITE = "TriageSnapshotTests"
 
-# The suites take about 200 seconds in one simulator, so three targets run them side by side, each
+DESK_SUITE = "DeskLookSnapshotTests"
+
+# The suites take about 450 seconds in one simulator, so four targets run them side by side, each
 # on its own simulator slot. The screen one skips what the others run: a new suite always runs.
 # `spec_tests` are the files whose spec marks the target proves: Probata finds a test through the
 # sources of its own rule, and these live in the library.
@@ -137,8 +146,9 @@ TRIAGE_SUITE = "TriageSnapshotTests"
         target_compatible_with = APPLE_ONLY,
     )
     for name, test_filter, spec_tests in [
-        ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), ["CardDetailSnapshotTests.swift"]),
-        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [TRIAGE_SUITE]]), ["DesignSnapshotTests.swift", "HugeContentTests.swift", "LiveActivitySnapshotTests.swift", "SpecMapScreenTests.swift", "TasksSnapshotTests.swift", "TestCardSnapshotTests.swift"]),
+        ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), ["CardDetailSnapshotTests.swift", "ClientScreensTests.swift", "SpecSheetSnapshotTests.swift"]),
+        ("AlondraDeskSnapshotTests", DESK_SUITE, ["DeskLookSnapshotTests.swift"]),
+        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [DESK_SUITE, TRIAGE_SUITE]]), ["CardGalleryTests.swift", "ClaudeAccountsSnapshotTests.swift", "DesignSnapshotTests.swift", "HugeContentTests.swift", "LiveActivitySnapshotTests.swift", "SpecMapScreenTests.swift", "SpecMapSnapshotTests.swift", "TasksSnapshotTests.swift", "TestCardSnapshotTests.swift"]),
         ("AlondraTriageSnapshotTests", TRIAGE_SUITE, ["TriageSnapshotTests.swift"]),
     ]
 ]
@@ -147,6 +157,7 @@ test_suite(
     name = "AlondraSnapshotTests",
     tests = [
         ":AlondraDetailSnapshotTests",
+        ":AlondraDeskSnapshotTests",
         ":AlondraScreenSnapshotTests",
         ":AlondraTriageSnapshotTests",
     ],

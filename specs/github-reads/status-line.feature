@@ -22,13 +22,12 @@ Feature: While GitHub limits reads the terminal shows one quiet line
     When the clock reaches 16:20 and GitHub answers the next read
     Then the header no longer mentions GitHub
 
-  @id:line-reads-well-in-the-terminal @capture
-  Scenario: The line reads well in the terminal
-    Evidence: docs/captures/github-reads/*.png
-    Criteria: the line is one short line, legible, and does not push the queue out of view
-    Given captures of the terminal's home screen, in Spanish and in English, while GitHub limits reads and tasks wait in the queue
-    When a person reads its header
-    Then the line is one short line, legible, and does not push the queue out of view
+  @id:line-reads-well-in-the-terminal @bazel
+  Scenario: The line takes one row of the terminal and leaves the queue in view
+    Given the terminal's home screen at 80 and at 160 columns while GitHub limits reads and tasks wait in the queue
+    When it is drawn in Spanish and in English
+    Then the line takes one row at the top of the screen with its text whole
+    And the first card of the queue is in view
 
   @id:line-on-every-app @bazel
   Scenario: The apps keep the line the daemon wrote and show it without changing its words
@@ -38,10 +37,9 @@ Feature: While GitHub limits reads the terminal shows one quiet line
     Then the first keeps the line exactly as written and the second has no GitHub line
     And the line is independent of the usage limit and session wait notices
 
-  @id:line-reads-well-on-the-iphone @capture
-  Scenario: The line reads well on the iPhone in both languages and appearances
-    Evidence: apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit*.png
-    Criteria: the line is one short line under the header, legible, in the language of the screen, and does not push the card out of view
-    Given captures of the iPhone's Waiting for You screen while GitHub limits reads, with a question waiting, in English and in Spanish, in light and dark
-    When a person reads them
-    Then the line is one short line under the header, legible, in the language of the screen, and does not push the card out of view
+  @id:line-reads-well-on-the-iphone @bazel
+  Scenario: The line takes one row under the header of the iPhone and leaves the card in view
+    Given the iPhone's Waiting for You screen while GitHub limits reads, with a question waiting
+    When it is drawn in English and in Spanish
+    Then the line takes one row under the header, whole and in the language of the screen
+    And the card of the question is in view

@@ -296,7 +296,7 @@ fn scenario_title(n: usize, spanish: bool) -> String {
 }
 
 /// A final delivery without a pull request: its summary, twenty-six scenarios, three not validated and two by judgment, and 530 ignored files.
-fn captured_delivery(spanish: bool) -> DomainState {
+pub(super) fn captured_delivery(spanish: bool) -> DomainState {
     let scenarios = (0..26).map(|n| {
         let id = format!("s{n}");
         let mut scenario = match n {
@@ -864,7 +864,7 @@ fn a_pull_request_with_no_checks_offers_the_buttons_of_one_whose_checks_passed()
 }
 
 /// The stack the captures show: pull request 3 accepted and waiting for 2, which has no checks.
-fn captured_stack() -> (DomainState, LiveSnapshot) {
+pub(super) fn captured_stack() -> (DomainState, LiveSnapshot) {
     let (mut state, mut live) = stack();
     state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
         id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
@@ -963,7 +963,7 @@ fn every_file_changed_outside_the_specs_is_listed() {
     }
 }
 
-fn decided(what: &str, why: &str, departs: bool, pr: Option<&str>) -> alondra_domain_model::OwnDecision {
+pub(super) fn decided(what: &str, why: &str, departs: bool, pr: Option<&str>) -> alondra_domain_model::OwnDecision {
     alondra_domain_model::OwnDecision { what: what.into(), why: why.into(), departs_from_plan: departs, pr: pr.map(Into::into) }
 }
 
@@ -977,7 +977,7 @@ fn saying(list: Option<Vec<alondra_domain_model::OwnDecision>>) -> DomainState {
 }
 
 /// `saying`, with a text as the only target and no pull request anywhere.
-fn text_only_saying(list: Option<Vec<alondra_domain_model::OwnDecision>>) -> DomainState {
+pub(super) fn text_only_saying(list: Option<Vec<alondra_domain_model::OwnDecision>>) -> DomainState {
     let mut state = delivered("Summary", vec![], 0, vec![]);
     let delivery = state.interactions.get_mut(&"i-3".into()).unwrap();
     let InteractionPayload::Delivery { targets, .. } = &mut delivery.payload else { unreachable!() };

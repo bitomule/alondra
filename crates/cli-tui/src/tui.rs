@@ -113,6 +113,12 @@ mod task_lists_tests;
 #[path = "tui/tests/card_gallery.rs"]
 mod card_gallery;
 #[cfg(test)]
+#[path = "tui/tests/whole_text.rs"]
+mod whole_text;
+#[cfg(test)]
+#[path = "tui/tests/whole_screens.rs"]
+mod whole_screens;
+#[cfg(test)]
 mod views_tests;
 
 /// The card an action came from and what it says while it runs.
@@ -3604,6 +3610,10 @@ impl App {
                                 text.push_str(&format!("\n\n{}", view_render::report_body(&body.text, &card.title)));
                             }
                             parts.extend(card.attachments.iter().map(Part::attachment));
+                        }
+                        alondra_view_model::Item::Notice(notice) if section.id == "context" => {
+                            read.push(Part::Text(std::mem::take(&mut text)));
+                            read.push(Part::Blocks(vec![md::Block::toned(&notice.text, view_render::tone_style(notice.tone).fg.unwrap_or_default())]));
                         }
                         alondra_view_model::Item::Notice(notice) if matches!(section.id.as_str(), "specs" | "summary") => text.push_str(&format!("\n\n! {}", notice.text)),
                         item @ (alondra_view_model::Item::SpecSheet(_) | alondra_view_model::Item::DecisionSheet(_)) => {
