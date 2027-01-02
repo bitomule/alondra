@@ -29,7 +29,7 @@ struct ViewsScreenView: View {
     private var lifecycleContent: some View {
         screenContent
         .task { await store.send(.appeared).finish() }
-        .onContentDrawn(store.document != nil) { store.send(.drawn) }
+        .onContentDrawn(store.document) { store.send(.drawn) }
         .onDisappear { store.send(.disappeared) }
     }
 

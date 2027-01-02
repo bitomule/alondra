@@ -99,6 +99,15 @@ struct ConnectionMeasurementTests {
         #expect(Set(object.keys) == ["at", "mac", "operation", "method", "kind", "route", "ms", "network", "radio", "outcome"])
     }
 
+    @Test func theAttemptsToConnectAreNotCountedAsRequests() {
+        let summary = ConnectionMeasurementSummary.groups([
+            sample(ms: 40), sample(ms: 4_000, kind: ConnectionMeasurement.attemptKind, outcome: .failed),
+            sample(ms: 900, kind: ConnectionMeasurement.appOpeningKind),
+        ])
+        #expect(summary.map(\.count) == [1])
+        #expect(summary.map(\.failures) == [0])
+    }
+
     @Test func theSummaryKeepsLiveUpdateWaitsApart() throws {
         let measurements = [40, 50, 60, 70, 500].map { sample(ms: $0) }
             + [sample(ms: 0, outcome: .failed, route: nil)]

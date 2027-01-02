@@ -2,10 +2,13 @@ import AlondraAccount
 import AlondraContract
 import AlondraFeatures
 import AlondraFeed
+import AlondraNetworkReachability
 import AlondraPairing
 import AlondraTestSupport
 import AlondraTransport
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 private struct SigningInBrowser: AuthBrowser {
@@ -113,6 +116,59 @@ private final class Screen {
     }
 }
 
+/// The screen an app that could not start shows, in a window whose phase and network the test moves.
+@MainActor
+private final class UnstartedScreen {
+    @Observable
+    final class Scene {
+        var phase: ScenePhase
+        init(_ phase: ScenePhase) { self.phase = phase }
+    }
+
+    private struct Root: View {
+        let scene: Scene
+        let app: AccountSession
+        let network: AsyncStream<Bool>
+        let hints: AsyncStream<Void>
+
+        var body: some View {
+            RestoreConnectionView(store: app.store, networkChanges: { network }, hints: { hints })
+                .environment(\.scenePhase, scene.phase)
+        }
+    }
+
+    let network: AsyncStream<Bool>.Continuation
+    private let scene: Scene
+    private let window: NSWindow
+
+    init(_ app: AccountSession, in phase: ScenePhase, hints: AsyncStream<Void>) async {
+        _ = NSApplication.shared
+        scene = Scene(phase)
+        let (changes, network) = AsyncStream<Bool>.makeStream()
+        self.network = network
+        window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Root(scene: scene, app: app, network: changes, hints: hints))
+        window.orderFront(nil)
+        await draw()
+    }
+
+    func move(to phases: ScenePhase...) async {
+        for phase in phases {
+            scene.phase = phase
+            await draw()
+        }
+    }
+
+    func close() { window.close() }
+
+    private func draw() async {
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+}
+
 @MainActor
 @Suite(.temporaryFiles)
 struct LaunchTests {
@@ -137,6 +193,45 @@ struct LaunchTests {
             #expect((before...closed).contains(savedAt), "the time is the Mac's last answer, not this opening")
         }
         #expect(await studio.requests == [])
+    }
+
+    enum Chance: CaseIterable, Sendable { case opening, comingBack, unlocking, networkBack }
+
+    // spec: phone-connection/connect/what-could-not-start-is-tried-again-on-the-next-event
+    // spec: phone-connection/measurements/every-attempt-to-connect-leaves-the-time-of-each-part
+    @Test(arguments: Chance.allCases)
+    func whatCouldNotStartWithThePhoneLockedStartsByItselfAtTheNextChance(_ chance: Chance) async throws {
+        let phone = try Phone(studio)
+        phone.pairings.isLocked = true
+        let app = try phone.launch(AccountServers(.account(PairedMac.owner)))
+        app.store.send(.appeared)
+        try await waitUntil { app.store.restoreProblem != nil }
+        try #require(app.store.restoreProblem != nil)
+        let unread = await app.measurements.all()
+        #expect(unread.map(\.outcome) == [.failed])
+        #expect(unread.first?.error == "PairingStoreError.keychain(-25308)")
+        #expect(unread.first?.parts.map { Set($0.keys) } == [.pairings])
+
+        let unlocked = Notification.Name("com.example.unlocked")
+        NetworkReachability.shared.hint(on: unlocked)
+        let screen = await UnstartedScreen(app, in: chance == .opening ? .background : .active,
+                                           hints: chance == .unlocking ? NetworkReachability.shared.retryHints() : AsyncStream { _ in })
+        defer { screen.close() }
+        if chance == .comingBack { await screen.move(to: .inactive, .background) }
+        if chance == .networkBack { screen.network.yield(false) }
+        phone.pairings.isLocked = false
+        #expect(app.services == nil)
+
+        switch chance {
+        case .opening, .comingBack: await screen.move(to: .inactive, .active)
+        case .unlocking: NotificationCenter.default.post(name: unlocked, object: nil)
+        case .networkBack: screen.network.yield(true)
+        }
+
+        try await waitUntil { app.services != nil }
+        try #require(app.services != nil, "the person pressed nothing")
+        await studio.heard { !$0.isEmpty }
+        try await phone.close(app)
     }
 
     /// A phone that sleeps with its connection open leaves the Mac waiting for it, and comes back to
@@ -411,6 +506,27 @@ struct LaunchTests {
         let route = try #require(try phone.pairings.load()?.irohRoute)
         #expect(route.relay == URL(string: "https://iroh.example.com"))
         #expect(route.addresses == [])
+    }
+
+    // spec: phone-connection/measurements/opening-the-app-leaves-the-time-until-the-mac-s-first-screen
+    @Test func openingTheAppLeavesTheTimeOfEachPartUntilItsFirstScreen() async throws {
+        let phone = try Phone(studio)
+        let app = try phone.launch(AccountServers(.account(PairedMac.owner)))
+        app.appOpened()
+        app.store.send(.appeared)
+        try await waitUntil { app.services != nil }
+        let connection = try #require(app.services)
+        let openings = await connection.viewsFeed.openings
+        openings.tapped(.home)
+        let screen = await Screen(.home, of: connection)
+        _ = try await screen.next()
+        openings.drawn(.home)
+        try await phone.close(app)
+
+        let opening = await app.measurements.all().filter { $0.kind == ConnectionMeasurement.appOpeningKind }
+        #expect(opening.map(\.screen) == ["home"])
+        let parts = try #require(opening.first?.parts)
+        for part in [ScreenPart.pairings, .findMac, .dial, .hello, .draw] { #expect(parts[part] != nil, "\(part)") }
     }
 
     // spec: phone-connection/launch/opening-a-screen-asks-the-mac-for-it-once

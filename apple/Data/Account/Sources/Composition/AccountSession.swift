@@ -18,6 +18,7 @@ public final class AccountSession {
     public let auth: AuthSession
     /// Every request this app makes to its Macs, kept to compare connection paths.
     public let measurements: ConnectionMeasurements
+    private let appOpening = AppOpening()
     private let displayName: String
     private let storageDirectory: URL
     private let prepareCamera: @Sendable () async -> Bool
@@ -39,6 +40,7 @@ public final class AccountSession {
         let localNetwork = localNetwork
         let accountTransport = accountTransport
         let savedScreens = savedScreens
+        let appOpening = appOpening
         let stayAwake = stayAwake
         return ApprovedSessionRegistry<Connection>(
             make: { [weak self] approved in
@@ -46,7 +48,7 @@ public final class AccountSession {
                 let connection = try await Connection(approved: approved, auth: auth, storageDirectory: storageDirectory,
                                                       measurements: measurements,
                                                       localNetworkAllowed: { localNetwork.allowed }, irohDialer: irohDialer, accountTransport: accountTransport,
-                                                      savedScreens: savedScreens, opensAtOnce: opensAtOnce, stayAwake: stayAwake)
+                                                      savedScreens: savedScreens, appOpening: appOpening, opensAtOnce: opensAtOnce, stayAwake: stayAwake)
                 if await MainActor.run(body: { self?.isLive == true }) { await connection.goLive() }
                 if await MainActor.run(body: { self?.isResting == true }) { await connection.goIdle(pausingUpdates: true) }
                 return connection
@@ -406,6 +408,10 @@ public final class AccountSession {
     /// The windows of the app share these connections, which last while any of them is in front.
     public var hasWindowInFront: Bool { !windowsInFront.isEmpty }
     public func windowCameToFront(_ window: UUID) { windowsInFront.insert(window) }
+    /// The app opens, or comes back from the background: what the person waits for is measured from here.
+    public func appOpened() {
+        if !hasWindowInFront { appOpening.opened() }
+    }
     public func windowLeftFront(_ window: UUID) { windowsInFront.remove(window) }
 
     /// The app came to the foreground: every paired Mac opens its live connection, not only the
@@ -430,6 +436,7 @@ public final class AccountSession {
     /// returns once every connection is closed.
     public func goIdle(pausingUpdates: Bool) async {
         guard !hasWindowInFront else { return }
+        appOpening.left()
         isLive = false
         isResting = pausingUpdates
         for entry in registry.snapshot.entries where !isLive { await entry.session.goIdle(pausingUpdates: pausingUpdates) }
@@ -499,7 +506,15 @@ public final class AccountSession {
 
     /// A Mac that left without its clean-up finishing leaves nothing behind.
     private func savedPairings() async throws -> ApprovedPairingCollection {
-        let collection = try await pairing.approvedPairings()
+        let started = ContinuousClock.now
+        defer { appOpening.readPairings(since: started) }
+        let collection: ApprovedPairingCollection
+        do { collection = try await pairing.approvedPairings() }
+        catch {
+            let label = (error as? PairingStoreError).map { "PairingStoreError.\($0)" } ?? String(describing: type(of: error))
+            await measurements.record(.pairingsUnread(label, after: .now - started, at: Date(), network: Connection.currentNetwork))
+            throw error
+        }
         if collection.pairings.isEmpty { await forgetSavedScreens(exceptOf: []) }
         return collection
     }
