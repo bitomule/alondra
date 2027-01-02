@@ -1072,6 +1072,7 @@ mod tests {
         ] {
             let lines = clock::VirtualRuntime::new(1_000).unwrap().block_on(async {
                 let fixture = FeedFixture::new();
+                let every_turn = fixture.client.read_work.available();
                 let log = alondra_foundation::log::record_run();
                 let open = vec![("home".to_owned(), "v0123456789abcdef".to_owned())];
                 let first = response_json(handle(&fixture.client, "device-slow", &query_without_cursor(&open), Transport::Loopback).await).await;
@@ -1081,7 +1082,8 @@ mod tests {
                 assert!(tokio::time::timeout(Duration::from_secs(20), &mut asking).await.is_err(), "nothing changed yet");
                 let turns = fixture.client.read_work.clone();
                 let mut releases = Vec::new();
-                while turns.available() > 0 {
+                // As many as there are, not as many as look free: the live sampler takes one meanwhile.
+                for _ in 0..every_turn {
                     let (release, held) = std::sync::mpsc::channel::<()>();
                     let (started, holding) = oneshot::channel();
                     let turns = turns.clone();
