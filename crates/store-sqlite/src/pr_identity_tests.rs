@@ -80,7 +80,7 @@ fn two_copies(store: &mut DomainStore) -> (PrId, PrId) {
     for (authorization, attempt) in [("same-head", MergeAttemptState::Unclaimed), ("in-flight", MergeAttemptState::Claimed)] {
         after.merge_authorizations.insert(authorization.into(), MergeAuthorization {
             id: authorization.into(), task_id: "task-1".into(), pr_id: copy.clone(), presentation_id: "delivery-1".into(), head: HEAD.into(),
-            method: MergeMethod::Squash, user_id: "user-1".into(), valid: true, attempt, claimed_by: None, at_revision: 7, despite_pending_message: false, lapse: None,
+            method: MergeMethod::Squash, user_id: "user-1".into(), state: alondra_domain_model::AcceptanceState::Stands, attempt, claimed_by: None, at_revision: 7, despite_pending_message: false, user_wrote_since: false,
         });
     }
     let delivery = after.interactions.get_mut(&"delivery-1".into()).unwrap();

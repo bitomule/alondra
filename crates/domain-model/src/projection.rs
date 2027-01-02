@@ -358,7 +358,8 @@ impl DomainState {
         let mut open: Vec<(&PrId, &str)> = prs.iter().copied()
             .filter(|(id, head)| self.pull_requests.get(*id).is_some_and(|pr| pr.is_tracked() && pr.state == PrState::Open && pr.head == *head)
                 && self.interactions.get(interaction_id).is_some_and(|presentation|
-                    self.handed_back_for(presentation, &FeedbackTarget::PullRequest { pr_id: (*id).clone(), head: (*head).to_owned() }).is_none()))
+                    self.handed_back_for(presentation, &FeedbackTarget::PullRequest { pr_id: (*id).clone(), head: (*head).to_owned() }).is_none()
+                    && !self.accepted_before(presentation, id)))
             .collect();
         open.sort_by_key(|(id, _)| self.pull_requests.get(*id).map_or(0, |pr| self.stack_of(pr).iter().position(|member| member.id == pr.id).unwrap_or(0)));
         if prs.is_empty() {
@@ -367,6 +368,12 @@ impl DomainState {
         if open.is_empty() { return if self.is_merged_pr_report(interaction) { whole() } else { vec![] }; }
         if prs.len() == 1 { return whole(); }
         open.into_iter().filter_map(|(pr_id, _)| self.card_for_pr(item, pr_id)).map(Cow::Owned).collect()
+    }
+
+    // implements: merge-queue/standing-acceptance
+    /// Whether the merge of `pr` that `delivery` carries was accepted on an earlier one and still stands.
+    fn accepted_before(&self, delivery: &Interaction, pr: &PrId) -> bool {
+        self.accepted_merge(pr).is_some_and(|a| a.stands() && a.presentation_id == delivery.id && a.at_revision < delivery.order)
     }
 
     pub fn card_for_pr(&self, item: &InboxItem, pr_id: &PrId) -> Option<InboxItem> {

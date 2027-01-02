@@ -51,7 +51,7 @@ pub(crate) fn authorize_merge(
     let (presentation, _, _) = domain.presentation(presentation_id)?;
     let despite_pending_message = despite_pending_message && domain.pending_user_message(presentation,
         &FeedbackTarget::PullRequest { pr_id: pr_id.clone(), head: expected_head.to_owned() });
-    domain.merge_authorizations.update_where(|_, a| a.pr_id == *pr_id && a.valid, |_, a| a.valid = false);
+    domain.merge_authorizations.update_where(|_, a| a.pr_id == *pr_id && a.is_compared(), |_, a| a.take_back(None));
     domain.merge_authorizations.insert(
         authorization_id.clone(),
         MergeAuthorization {
@@ -62,12 +62,11 @@ pub(crate) fn authorize_merge(
             head: expected_head.to_owned(),
             method,
             user_id: u.to_owned(),
-            valid: true,
+            state: AcceptanceState::Stands,
             attempt: MergeAttemptState::Unclaimed,
             claimed_by: None,
             at_revision: domain.revision + 1,
-            despite_pending_message,
-            lapse: None,
+            despite_pending_message, user_wrote_since: false,
         },
     );
     if let Some(r) = domain.pull_requests.get_mut(pr_id).unwrap().review.as_mut().filter(|_| consent) {
@@ -323,7 +322,7 @@ pub(crate) fn claim_merge_authorization(domain: &mut DomainState, actor: &Actor,
     if held {
         return fail("pending_user_reply", "The user's reply must be resolved before merging this pull request");
     }
-    if !a.valid {
+    if !a.holds() {
         return fail("acceptance_stale", "Authorization was invalidated");
     };
     let node_claim = matches!(a.attempt, MergeAttemptState::Claimed | MergeAttemptState::Uncertain) && a.claimed_by.is_some();
@@ -403,10 +402,14 @@ pub(crate) fn observe_pr_state(domain: &mut DomainState, actor: &Actor, pr_id: &
     let newly_closed = p.state == PrState::Open && *state == PrState::Closed;
     let number = p.number;
     let staged = domain.tasks.get(&task).is_some_and(Task::gated);
-    let (changed, base_moved) = (p.head != *sha, staged && p.base != *base && !domain.follows_the_merge_below(p, &p.base, base));
+    let retargeted = p.base != *base && !domain.follows_the_merge_below(p, &p.base, base);
+    let (changed, base_moved) = (p.head != *sha, retargeted && staged);
     let announced = branch_refresh_rules::observed(domain, pr_id, sha, *state);
     if (changed && !announced) || base_moved {
         domain.invalidate(&task);
+    }
+    if retargeted {
+        domain.merge_authorizations.update_where(|_, a| a.pr_id == *pr_id && a.is_compared(), |_, a| a.take_back(Some(MergeLapse::NewBase)));
     }
     let p = domain.pull_requests.get_mut(pr_id).unwrap();
     p.head = sha.clone();
@@ -419,6 +422,10 @@ pub(crate) fn observe_pr_state(domain: &mut DomainState, actor: &Actor, pr_id: &
         t.open_pr = None;
     }
     if *state == PrState::Merged {
+        domain.merge_authorizations.update_where(
+            |_, a| a.pr_id == *pr_id && Some(&a.head) == merged_head.as_ref() && a.can_stand_again(),
+            |_, a| a.state = AcceptanceState::Merged,
+        );
         domain.merge_authorizations.update_where(
             |_, a| {
                 a.pr_id == *pr_id

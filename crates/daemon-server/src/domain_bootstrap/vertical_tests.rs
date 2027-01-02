@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 mod clash_notice_tests;
 mod push_alerts_tests;
 mod spec_summaries_tests;
+mod changed_since_tests;
 mod own_decisions_tests;
 mod task_screens_tests;
 

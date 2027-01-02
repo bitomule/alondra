@@ -587,8 +587,8 @@ mod tests {
             }
             let state = domain.state().unwrap();
             assert_eq!(state.tasks.len(), task_count, "the PR question belongs to the existing delivery");
-            assert!(state.merge_authorizations[&AuthorizationId::from("auth-pr-a")].valid, "a question after the merge never takes it back");
-            assert!(state.merge_authorizations[&AuthorizationId::from("auth-pr-b")].valid);
+            assert!(state.merge_authorizations[&AuthorizationId::from("auth-pr-a")].stands(), "a question after the merge never takes it back");
+            assert!(state.merge_authorizations[&AuthorizationId::from("auth-pr-b")].stands());
             assert_eq!(crate::domain_merges::due(&state).iter().map(|item| item.pr.id.0.as_str()).collect::<Vec<_>>(), ["pr-a", "pr-b"]);
         }
     }

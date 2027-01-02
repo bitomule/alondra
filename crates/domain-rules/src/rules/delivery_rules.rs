@@ -125,7 +125,7 @@ pub(crate) fn marked_every_point(domain: &DomainState, task: &Task, checklist: &
 /// message. What only Alondra decided is decided again.
 pub(crate) fn invalidate_keeping_user_merges(domain: &mut DomainState, task: &TaskId, invalidate: impl FnOnce(&mut DomainState)) {
     let kept: Vec<(AuthorizationId, InteractionId)> = domain.merge_authorizations.values()
-        .filter(|a| &a.task_id == task && a.valid && a.user_id != Feedback::ALONDRA)
+        .filter(|a| &a.task_id == task && a.stands() && a.user_id != Feedback::ALONDRA)
         .map(|a| (a.id.clone(), a.presentation_id.clone())).collect();
     let accepted: Vec<(InteractionId, bool)> = kept.iter().filter_map(|(_, presentation)| match &domain.interactions.get(presentation)?.payload {
         InteractionPayload::Delivery { acceptance: Some(a), .. } => Some((presentation.clone(), a.valid)),
@@ -133,7 +133,7 @@ pub(crate) fn invalidate_keeping_user_merges(domain: &mut DomainState, task: &Ta
     }).collect();
     invalidate(domain);
     for (id, _) in &kept {
-        domain.merge_authorizations.get_mut(id).expect("kept from the map").valid = true;
+        domain.merge_authorizations.get_mut(id).expect("kept from the map").state = AcceptanceState::Stands;
     }
     for (presentation, valid) in accepted {
         if let Some(InteractionPayload::Delivery { acceptance: Some(a), .. }) = domain.interactions.get_mut(&presentation).map(|p| &mut p.payload) {
@@ -154,8 +154,8 @@ pub(crate) fn invalidate_feedback(domain: &mut DomainState, task: &TaskId, targe
         }
     }
     domain.merge_authorizations.update_where(
-        |_, authorization| &authorization.task_id == task && &authorization.pr_id == pr_id && authorization.valid,
-        |_, authorization| authorization.valid = false,
+        |_, authorization| &authorization.task_id == task && &authorization.pr_id == pr_id && authorization.stands(),
+        |_, authorization| authorization.state = AcceptanceState::ENDED,
     );
     if let Some(readiness) = domain.stack_readiness.get_mut(task).filter(|readiness| &readiness.pr_id == pr_id) {
         readiness.ready = false;
@@ -243,7 +243,7 @@ pub(crate) fn covered(domain: &DomainState, presentation: &InteractionId) -> boo
             }
             DeliveryTarget::PullRequest { pr_id, head } => {
                 let authorized = domain.merge_authorizations.values().any(|a| {
-                    a.valid
+                    a.holds()
                         && &a.presentation_id == presentation
                         && &a.pr_id == pr_id
                         && &a.head == head
@@ -685,6 +685,8 @@ pub(crate) fn present_result(domain: &mut DomainState, actor: &Actor, attachment
         check_summary(summary)?;
     }
     own_decisions_of_delivery(domain, task_id, card.own_decisions.as_deref())?;
+            let mut card = card.clone();
+            let compared = standing_acceptance::compare_delivery(domain, task_id, targets, &mut card, *is_final)?;
     let task = domain.task(task_id)?;
     if let Some(opened) = task.opened_prs.first() {
         return refuse("pr_being_read", "targets", &opened_pr_unread(opened));
@@ -722,7 +724,6 @@ pub(crate) fn present_result(domain: &mut DomainState, actor: &Actor, attachment
         }
         plan_checklist(plan)?;
     }
-    let mut card = card.clone();
     if *is_final {
         carry_own_decisions(domain, task_id, targets, &mut card);
     }
@@ -790,7 +791,8 @@ pub(crate) fn present_result(domain: &mut DomainState, actor: &Actor, attachment
         for reviewer in reviewers {
             notify(domain, &reviewer, Some(interaction_id.clone()), "The task you review delivered again: review its new final delivery, present your result again and then give your verdict.", effects)?;
         }
-        if *nothing_to_review && domain.tasks.get(task_id).is_none_or(|task| task.specs.edit.is_none()) {
+        standing_acceptance::stand_again(domain, interaction_id, compared);
+                if *nothing_to_review && domain.tasks.get(task_id).is_none_or(|task| task.specs.edit.is_none()) {
             accept(domain, interaction_id, Feedback::ALONDRA)?;
         }
     }
@@ -831,6 +833,13 @@ pub(crate) fn submit_feedback(domain: &mut DomainState, actor: &Actor, attachmen
         invalidate_keeping_user_merges(domain, &task, |state| invalidate_feedback(state, &task, &target));
     } else {
         invalidate_feedback(domain, &task, &target);
+    }
+    if merge_failure.is_none() {
+        let pr = match &target {
+            FeedbackTarget::PullRequest { pr_id, .. } => Some(pr_id),
+            _ => None,
+        };
+        standing_acceptance::take_back_waiting(domain, &task, pr);
     }
     let p = domain.interactions.get_mut(presentation_id).unwrap();
     if let InteractionPayload::Delivery { feedback, .. } = &mut p.payload {

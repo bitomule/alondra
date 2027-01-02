@@ -301,7 +301,7 @@ fn accepted(s: &DomainState) -> bool {
     matches!(&s.interactions[&InteractionId::from("d1")].payload, InteractionPayload::Delivery { acceptance: Some(a), .. } if a.valid)
 }
 fn authorized(s: &DomainState) -> Vec<PrId> {
-    s.merge_authorizations.values().filter(|a| a.valid).map(|a| a.pr_id.clone()).collect()
+    s.merge_authorizations.values().filter(|a| a.stands()).map(|a| a.pr_id.clone()).collect()
 }
 
 // spec: requested-changes/requested-changes/delivery-refused-with-unsent

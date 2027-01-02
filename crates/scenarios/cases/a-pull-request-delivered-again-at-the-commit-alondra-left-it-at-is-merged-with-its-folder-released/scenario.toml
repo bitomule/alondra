@@ -1,6 +1,6 @@
 # spec: merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released
-# spec: delivery-card/merge-not-applied/the-card-that-comes-back-names-the-reason-of-the-last-merge
-name = "Alondra brings an accepted pull request up to date and its checks fail there: the node delivers that same commit again once they pass, the card says why the last merge was not applied, its folder is released, and the user's new merge is made without the node"
+# spec: merge-queue/standing-acceptance/the-reason-of-the-return-does-not-matter-when-nothing-changed
+name = "Alondra brings an accepted pull request up to date and its checks fail there: the node delivers that same commit again, no card is shown, its folder is released while the checks run, and it is merged without the node with the first acceptance"
 max_virtual = "3h"
 
 [world]
@@ -233,7 +233,7 @@ times = 1
 do = "github"
 event = "checks"
 number = 8
-run = "finished"
+run = "running"
 required = ["test"]
 
 [[step]]
@@ -250,11 +250,6 @@ max = "5m"
 [[step]]
 do = "checkpoint"
 name = "delivered-again"
-
-[[step.expect]]
-check = "view_shows"
-screen = "card:result-8-again"
-text = "Your last merge of #8 was not applied: its checks failed (test)"
 
 [[step]]
 do = "turn_end"
@@ -281,9 +276,11 @@ check = "worktree_removed"
 task = "t2"
 
 [[step]]
-do = "press"
-presentation = "result-8-again"
-action = "merge"
+do = "github"
+event = "checks"
+number = 8
+run = "finished"
+required = ["test"]
 
 [[step]]
 do = "rest"

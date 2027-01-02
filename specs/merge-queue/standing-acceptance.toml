@@ -1,0 +1,11 @@
+[machine.Acceptance]
+verify = ["bazel"]
+states = ["stands*", "returned", "merged!", "ended!"]
+transitions = [
+  { event = "hand-back", from = ["stands"], to = "returned", guard = "Alondra sends the pull request back to its node" },
+  { event = "push", from = ["stands"], to = "returned", guard = "its branch gets a commit Alondra did not announce" },
+  { event = "deliver-unchanged", from = ["stands", "returned"], to = "stands", guard = "nothing the user accepted changed" },
+  { event = "deliver-changed", from = ["stands", "returned"], to = "ended", guard = "something changed, or it cannot be compared" },
+  { event = "merge", from = ["stands", "returned"], to = "merged" },
+  { event = "take-back", from = ["stands", "returned"], to = "ended", guard = "the user asks for changes, accepts again or writes while it is returned, or its base changes" },
+]

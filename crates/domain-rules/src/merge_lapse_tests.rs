@@ -1,8 +1,8 @@
 //! A merge the user accepted that is taken away from them before it is made says why.
 use super::*;
-use crate::several_prs_tests::{FIRST_HEAD, PUBLIC, at_work, must, node, pr, register, result, user};
+use crate::several_prs_tests::{FIRST_HEAD, PUBLIC, at_work, must, node, pr, register, result, user, user_writes};
 
-const PUSHED: &str = "2222222222222222222222222222222222222222";
+pub(crate) const PUSHED: &str = "2222222222222222222222222222222222222222";
 
 fn authorize(s: &mut DomainState, id: &str) {
     must(s, user(), Command::AuthorizeMerge {
@@ -11,7 +11,7 @@ fn authorize(s: &mut DomainState, id: &str) {
     });
 }
 
-fn accepted() -> DomainState {
+pub(crate) fn accepted() -> DomainState {
     let mut s = at_work();
     register(&mut s, "bitomule/alondra", 17, FIRST_HEAD);
     must(&mut s, node(), result("final", vec![pr(PUBLIC, FIRST_HEAD)], true));
@@ -21,11 +21,11 @@ fn accepted() -> DomainState {
     s
 }
 
-fn observed(head: &str, base: &str) -> Command {
+pub(crate) fn observed(head: &str, base: &str) -> Command {
     Command::ObservePrState { pr_id: PUBLIC.into(), head: head.into(), base: base.into(), state: PrState::Open, merged_head: None }
 }
 
-fn feedback(instruction: Instruction, merge_failure: Option<MergeFailure>) -> Command {
+pub(crate) fn feedback(instruction: Instruction, merge_failure: Option<MergeFailure>) -> Command {
     Command::SubmitFeedback { attachments: vec![], presentation_id: "final".into(), targets: vec![pr(PUBLIC, FIRST_HEAD)],
         body: "Look again".into(), instruction, merge_failure }
 }
@@ -38,7 +38,7 @@ fn blocking_question() -> Command {
 
 fn go_ahead(s: &DomainState) -> (bool, Option<MergeLapse>) {
     let authorization = &s.merge_authorizations[&"go".into()];
-    (authorization.valid, authorization.lapse.clone())
+    (authorization.stands(), authorization.lapse().cloned())
 }
 
 // spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
@@ -48,7 +48,6 @@ fn a_go_ahead_something_else_takes_away_keeps_why() {
     for (actor, command, why) in [
         (Actor::System, feedback(Instruction::Conflicts, Some(checks_failed)), MergeLapse::HandedBack { reason: "its checks failed".into() }),
         (Actor::System, observed(PUSHED, "main"), MergeLapse::NewCommits),
-        (node(), result("again", vec![pr(PUBLIC, FIRST_HEAD)], true), MergeLapse::DeliveredAgain),
     ] {
         let mut s = accepted();
         assert_eq!(go_ahead(&s), (true, None));
@@ -56,6 +55,10 @@ fn a_go_ahead_something_else_takes_away_keeps_why() {
         assert_eq!(go_ahead(&s), (false, Some(why.clone())));
         assert_eq!(s.lapsed_merge(&PUBLIC.into()), Some(&why));
     }
+    let mut answered = accepted();
+    user_writes(&mut answered, "Also the title");
+    must(&mut answered, node(), result("again", vec![pr(PUBLIC, FIRST_HEAD)], true));
+    assert_eq!(go_ahead(&answered), (false, Some(MergeLapse::DeliveredAgain)));
     let mut shared = at_work();
     register(&mut shared, "bitomule/alondra", 17, FIRST_HEAD);
     register(&mut shared, "bitomule/alondra", 18, PUSHED);

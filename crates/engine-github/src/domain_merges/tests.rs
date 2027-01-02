@@ -1082,6 +1082,10 @@ pub(crate) fn stacked_open(default: &str) -> (Home, Arc<DomainRuntime>, FakeGith
     command(&domain, Actor::Agent { agent_id: "a".into() }, "ready-parent", Command::PublishStackReadiness {
         task_id: "t".into(), presentation_id: "d".into(), pr_id: "pr".into(), head: HEAD.into(), ready: true,
     });
+    command(&domain, Actor::System, "parent-branch", Command::ObservePrAddress { pr_id: "pr".into(),
+        read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 2_000,
+        verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: fake_key(7), locator: alondra_domain_model::ProviderLocator("PR_7".into()),
+            current_repository: "owner/repo".into(), branch: Some("parent-feature".into()) } });
     command(&domain, Actor::System, "agent-down", Command::RegisterAgent { agent_id: "b".into(), name: "B".into(), at: 0 });
     command(&domain, Actor::Orchestrator { generation: 0 }, "task-down", Command::CreateTask { priority: Default::default(),
         task_id: "down".into(), request_id: "r".into(), title: "Downstream".into(), agent_id: Some("b".into()),
@@ -1136,7 +1140,7 @@ async fn a_pull_request_accepted_above_an_open_one_waits_without_going_back_and_
     merger.merge_due(&*domain, &github).await.unwrap();
     assert!(github.merged.lock().unwrap().is_empty(), "nothing merges while the one below is open");
     assert!(feedback_bodies(&domain, "d-down").is_empty(), "and the node is told nothing");
-    assert!(domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].valid, "the user's word stands");
+    assert!(domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].stands(), "the user's word stands");
     command(&domain, Actor::System, "parent-merged", Command::ObservePrState {
         pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()),
     });
@@ -1190,7 +1194,7 @@ async fn a_stack_never_merges_a_changed_head_or_an_unverified_parent() {
         now().merge_due(&*domain, &github).await.unwrap();
         assert!(github.merged.lock().unwrap().is_empty());
         if changed_child {
-            assert!(!domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].valid);
+            assert!(!domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].stands());
         } else {
             assert!(github.retargets.lock().unwrap().is_empty());
         }
@@ -1247,7 +1251,7 @@ async fn a_claimed_stack_cannot_merge_after_readiness_is_revoked() {
     merger.merge_due(&*domain, &github).await.unwrap();
     let state = domain.state().unwrap();
     let authorization = &state.merge_authorizations[&AuthorizationId::from("auth-down")];
-    assert!(authorization.valid);
+    assert!(authorization.stands());
     assert_eq!(authorization.attempt, MergeAttemptState::Claimed);
     github.merges.lock().unwrap().remove(&8);
     let changed = domain.clone();
@@ -1263,7 +1267,7 @@ async fn a_claimed_stack_cannot_merge_after_readiness_is_revoked() {
 }
 
 #[tokio::test]
-async fn a_claimed_stack_is_retargeted_again_if_its_base_changes_before_retry() {
+async fn a_claimed_stack_whose_base_moves_elsewhere_is_not_merged_on_retry() {
     let (_home, domain, github) = stacked("main");
     let head = "2".repeat(40);
     command(&domain, Actor::System, "child-main", Command::ObservePrState {
@@ -1280,10 +1284,8 @@ async fn a_claimed_stack_is_retargeted_again_if_its_base_changes_before_retry() 
     if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&8) { status.base = "stale-feature".into(); }
     github.merges.lock().unwrap().remove(&8);
     merger.merge_due(&*domain, &github).await.unwrap();
-    let state = domain.state().unwrap();
-    let merged = &state.pull_requests[&PrId::from("pr-down")];
-    assert_eq!(merged.state, PrState::Merged);
-    assert_eq!(merged.base, "main", "a claimed retry cannot merge into an obsolete feature branch");
+    assert!(!domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].stands(), "another base ends the acceptance");
+    assert!(github.merged.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

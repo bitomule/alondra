@@ -6,7 +6,7 @@ use crate::git_run::{failure, git_within, run_git};
 use crate::probata_reading::at_commit;
 use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
-use alondra_domain_model::{BranchUpdate, DomainState, TaskId};
+use alondra_domain_model::{BranchUpdate, Compared, Difference, DomainState, TaskId};
 use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
@@ -33,6 +33,11 @@ impl BranchRefresher for GitBranchRefresher {
             Ok(planned) => planned,
             Err(reason) => Planned::Unavailable(reason),
         }
+    }
+
+    // implements: merge-queue/standing-acceptance
+    fn since_accepted(&self, worktree: &Path, base: &str, accepted: &str, head: &str) -> Compared {
+        since_accepted(worktree, base, accepted, head).unwrap_or(Compared::Unreadable)
     }
 
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
@@ -98,6 +103,30 @@ impl BranchRefresher for GitBranchRefresher {
         judgments.dedup();
         Ok(Owed { judgments, ..Owed::default() })
     }
+}
+
+/// A stale copy of the base only adds differences, so a fetch that fails still compares.
+fn since_accepted(root: &Path, base: &str, accepted: &str, head: &str) -> Result<Compared, String> {
+    let tip = fetch_tip(root, base).or_else(|_| sha(root, &format!("refs/remotes/{REMOTE}/{base}")))?;
+    let (accepted, head) = (sha(root, accepted)?, sha(root, head)?);
+    let held = line(&git(root, &["merge-base", &head, &tip])?);
+    let merged = merge(root, None, &accepted, &held)?;
+    let listed = git(root, &["diff", "--no-renames", "--name-only", "-z", &merged.tree, &format!("{head}^{{tree}}")])?;
+    let conflicted: BTreeSet<String> = merged.conflicted.into_iter().collect();
+    let mut files: BTreeSet<String> = listed.split(|byte| *byte == 0).filter(|field| !field.is_empty()).map(|field| String::from_utf8_lossy(field).into_owned()).collect();
+    files.extend(conflicted.iter().cloned());
+    if files.is_empty() {
+        return Ok(Compared::Unchanged);
+    }
+    let derived = Derived::at(root, &tip)?;
+    let marked = derived.attributed(root, &files.iter().cloned().collect::<Vec<_>>())?;
+    files.retain(|path| !derived.ledger(path) && !marked.contains(path));
+    if files.is_empty() {
+        return Ok(Compared::Unchanged);
+    }
+    let specs = files.iter().filter(|path| derived.spec(path)).count() as u32;
+    let conflicts = files.iter().filter(|path| conflicted.contains(*path)).cloned().collect();
+    Ok(Compared::Changed(Difference { files: files.into_iter().collect(), specs, conflicts }))
 }
 
 fn plan(request: &RefreshRequest) -> Result<Planned, String> {
@@ -383,6 +412,7 @@ fn replay(root: &Path, commit: &str, tree: &str, parent: &str) -> Result<String,
 struct Derived {
     base: String,
     ledger: Option<String>,
+    specs: Option<String>,
     joins: bool,
 }
 
@@ -391,12 +421,16 @@ impl Derived {
         let settings = run_git(root, &["show", &format!("{base}:{SETTINGS_PATH}")], &[], LOCAL_LIMIT)?;
         let files = Settings(settings.success.then_some(settings.stdout));
         let joins = specs::engine::read_settings(files.0.as_deref()).is_ok_and(|settings| settings.format == Format::Two);
-        let ledger = match specs::mode(&files) {
+        let specs = match specs::mode(&files) {
             Ok((SpecMode::Off, _)) | Err(_) => None,
-            Ok(_) if specs::read_by_probata(&files) => None,
-            Ok((_, dirs)) => Some(format!("{}/ledger/", dirs.specs.trim_end_matches('/'))),
+            Ok((_, dirs)) => Some(format!("{}/", dirs.specs.trim_end_matches('/'))),
         };
-        Ok(Self { base: base.to_owned(), ledger, joins })
+        let ledger = specs.as_deref().filter(|_| !specs::read_by_probata(&files)).map(|dir| format!("{dir}ledger/"));
+        Ok(Self { base: base.to_owned(), ledger, specs, joins })
+    }
+
+    fn spec(&self, path: &str) -> bool {
+        self.specs.as_deref().is_some_and(|specs| path.starts_with(specs))
     }
 
     fn ledger(&self, path: &str) -> bool {
