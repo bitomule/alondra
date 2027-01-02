@@ -97,10 +97,9 @@ Feature: A change of specs of many files is proposed from the task's worktree
       | propose_amendment |
       | spec_view         |
 
-  @id:guide-says-it @agent
+  @id:guide-says-it @bazel
   Scenario: The guide tells the author when to send sources
-    Criteria: the skill "spec-design" says to write a draft of many files in the scratch folder of the worktree and to send each one with its "source"
-    Criteria: it says that the text is read once, when it is proposed, and that a path without text or source removes the file
     Given the skill "spec-design"
-    When an author reads how to send its specs
-    Then it learns how to send a change of many files without writing their texts in the call
+    When its text is searched
+    Then it says to write a draft of many files in the scratch folder of the worktree and to send each one with its "source"
+    And it says that the text is read once, when it is proposed, and that a path without text or source removes the file

@@ -42,11 +42,9 @@ Feature: Running a component's suites skips the ones already validated
     Then the command of "billing/unit" runs once
     And it prints "billing/unit: recorded" and writes its entry
 
-  @id:guides-run-pending-once @agent
+  @id:guides-run-pending-once @bazel
   Scenario: The guides ask for one run of every suite not validated
-    Criteria: they tell it to call spec_run without a component once, on the commit it hands over
-    Criteria: no line of them tells it to run the component "legacy" or a list of components one by one before handing work over
     Given the alondra skill, the spec-validation skill and the repository's AGENTS.md and docs/running-tests.md
-    When a node reads them
-    Then they tell it to call spec_run without a component once, on the commit it hands over
-    And no line of them tells it to run the component "legacy" or a list of components one by one before handing work over
+    When their text is searched
+    Then they tell a node to call spec_run without a component once, on the commit it hands over
+    And the lines that tell it to run the component "legacy" or a list of components one by one before handing work over are 0
