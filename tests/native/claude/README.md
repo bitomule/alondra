@@ -20,6 +20,19 @@ and that every link survives a turn.
 bazelisk test //tests/native/claude:accounts_test --test_output=all --nocache_test_results
 ```
 
+`//tests/native/claude:account_permissions_test` runs the same native Claude in auto mode on an
+account folder whose `projects` links `~/.claude/projects`, and has the model double ask it to read
+a saved output with `sed -n '2,$p'`. It checks that Claude asks the user when `CLAUDE_CONFIG_DIR`
+is the folder, also with the session's folder among its working directories, and leaves the command
+to its classifier when `CLAUDE_CONFIG_DIR` is the folder's `.claude` link, as Alondra starts a node.
+It also checks, against a double of `security`, that `CLAUDE_SECURESTORAGE_CONFIG_DIR` keeps the
+account's Keychain entry. Run it when Claude Code changes how it checks paths or keeps sign-ins.
+`ACCOUNT_PERMISSIONS_NATIVE=<path>` runs it by hand with another release's executable.
+
+```sh
+bazelisk test //tests/native/claude:account_permissions_test --test_output=all
+```
+
 The targets are `manual`, local and macOS arm64 only. It is outside ordinary test,
 hook and release runs. Its separate lazy repository downloads the official
 platform npm archive using the existing lock's exact SHA-512 integrity; it leaves

@@ -131,6 +131,7 @@ class ManualTests(unittest.TestCase):
                 "//agent-host:codex_native_test",
                 "//bazel/incremental/tests:test_fixture",
                 "//crates/views:views_budget_test",
+                "//tests/native/claude:account_permissions_test",
                 "//tests/native/claude:accounts_test",
                 "//tests/native/claude:mcp_sign_in_test",
                 "//tests/native/claude:text_roundtrip_test",
