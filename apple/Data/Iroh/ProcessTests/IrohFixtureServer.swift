@@ -13,6 +13,7 @@ final class IrohFixtureServer: Sendable {
     }
 
     private let process: Process
+    private let exited = DispatchSemaphore(value: 0)
     private let input: FileHandle
     private let lines: AsyncThrowingStream<Event, any Error>
 
@@ -46,6 +47,7 @@ final class IrohFixtureServer: Sendable {
             }
             continuation.onTermination = { _ in reading.cancel() }
         }
+        process.terminationHandler = { [exited] _ in exited.signal() }
         try process.run()
     }
 
@@ -58,9 +60,10 @@ final class IrohFixtureServer: Sendable {
         try input.write(contentsOf: Data((command + "\n").utf8))
     }
 
+    /// `Process.waitUntilExit()` can wait forever for a process that has already ended.
     func stop() {
         try? input.close()
-        process.waitUntilExit()
+        exited.wait()
     }
 
     enum FixtureError: Error { case missingRunfile, exited }
