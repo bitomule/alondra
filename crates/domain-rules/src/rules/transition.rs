@@ -381,6 +381,37 @@ pub(crate) fn withdraw_deliveries_behind_their_targets(domain: &mut DomainState,
     Ok(())
 }
 
+/// A validator that delivered can record nothing more, so once its pull request's commit owes
+/// validations, accepted or not, the work goes back to an implementer with what is owed.
+pub(crate) fn return_work_owed_without_a_round(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    let owing: Vec<(TaskId, FeedbackTarget, MergeFailure)> = domain.open_tasks().filter_map(|task| {
+        let (pr, reading) = domain.owed_without_a_round(task)?;
+        let owed: Vec<String> = reading.owed.iter().map(|item| item.subject.clone()).collect();
+        let reason = format!("at {} {}", pr.head, expired_entries(&owed).trim_end_matches('.'));
+        Some((task.id.clone(), FeedbackTarget::PullRequest { pr_id: pr.id.clone(), head: pr.head.clone() }, MergeFailure { number: pr.number, reason }))
+    }).collect();
+    for (task_id, target, failure) in owing {
+        return_to_implementer(domain, &task_id);
+        let Some(delivery) = domain.tasks[&task_id].final_presentation.clone() else {
+            let input = domain.next_input(&task_id);
+            domain.decide(lifecycles, &task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Implementer)), answers: None })?;
+            continue;
+        };
+        let notice = format!("Pull request #{} cannot be merged yet: {}. An implementer takes it over.", failure.number, failure.reason);
+        domain.invalidate(&task_id);
+        let at_revision = domain.revision + 1;
+        if let Some(InteractionPayload::Delivery { feedback, .. }) = domain.interactions.get_mut(&delivery).map(|card| &mut card.payload) {
+            feedback.push(Feedback { target, reply_window_start: None, attachments: vec![], user_id: Feedback::ALONDRA.into(), body: notice.clone(), at_revision,
+                instruction: Instruction::Conflicts, merge_failure: Some(failure) });
+        }
+        domain.retire(&delivery);
+        if !domain.hand_back(&task_id, &delivery, notice.clone(), lifecycles)? {
+            notify(domain, &task_id, None, &notice, effects)?;
+        }
+    }
+    Ok(())
+}
+
 /// A node that opens a pull request while it closes a task the user accepted, with nothing merged,
 /// leaves work nobody reviewed: the acceptance never covered it, and nothing would ever merge or
 /// close it. The task is in progress again until its node presents that pull request.
@@ -553,6 +584,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     hand_back_replaced_deliveries(&mut next, &mut lifecycles)?;
     withdraw_deliveries_asked_after(&mut next, &mut effects, &mut lifecycles)?;
     withdraw_deliveries_behind_their_targets(&mut next, &mut effects, &mut lifecycles)?;
+    return_work_owed_without_a_round(&mut next, &mut effects, &mut lifecycles)?;
     go_on_with_prs_opened_after_acceptance(&mut next, domain, &mut effects, &mut lifecycles)?;
     if let Command::SubmitFeedback { presentation_id, body, instruction, .. } = &envelope.command
         && approved_plan_build(&next, presentation_id).is_none()

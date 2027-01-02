@@ -1818,12 +1818,32 @@ async fn a_failed_test_goes_back_at_once_although_another_was_left_without_a_res
 
 // spec: merge-queue/expired-suites/expired-judgment-goes-back
 #[tokio::test]
-async fn what_someone_has_to_judge_goes_back_to_the_node_after_the_tests_ran() {
+async fn what_someone_has_to_judge_goes_back_to_the_node_at_once_without_running_the_tests_first() {
     for named in ["billing/refund-in-part [agent]", "billing/refund-screen [capture]"] {
-        let (world, told) = back_to_the_node(passed(), owes_judgment(named)).await;
-        assert_eq!(world.suites.requests().len(), 1, "the test ran before the judgment went back");
-        assert!(told.contains(named) && told.contains(UPDATED) && told.contains("there is nothing to commit") && !told.contains(UNIT), "{told}");
+        let world = world(None, Duration::ZERO);
+        world.first(&[BILLING]);
+        world.accept_first();
+        world.update_to("t", UPDATED);
+        world.git.owes("t", UPDATED, Owed { tests: vec![UNIT.into()], ..owes_judgment(named) });
+        let mut merger = now();
+
+        rounds(&world, &mut merger, 3).await;
+
+        assert!(world.suites.requests().is_empty(), "whoever takes the work runs the tests: nobody waits for them first");
+        assert!(world.merged().is_empty());
+        let told = feedback(&world.domain);
+        assert!(told.len() == 1 && told[0].contains(named) && told[0].contains(UPDATED), "{told:?}");
+        assert!(told[0].contains("Call spec_run") && told[0].contains("there is nothing to commit") && !told[0].contains(UNIT), "{told:?}");
     }
+}
+
+// spec: merge-queue/expired-suites/judgment-found-after-the-tests-goes-back
+#[tokio::test]
+async fn a_judgment_found_only_after_the_tests_ran_goes_back_to_the_node() {
+    let named = "billing/refund-in-part [agent]";
+    let (world, told) = back_to_the_node(passed(), owes_judgment(named)).await;
+    assert_eq!(world.suites.requests().len(), 1);
+    assert!(told.contains(named) && told.contains(UPDATED) && told.contains("there is nothing to commit") && !told.contains(UNIT), "{told}");
 }
 
 // spec: merge-queue/expired-suites/results-reach-origin-later
