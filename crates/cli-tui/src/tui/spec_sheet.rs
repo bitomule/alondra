@@ -65,7 +65,7 @@ impl Start {
             (Self::Works, Phase::Then, 0) => tr!("what they get", "lo que consigue"),
             (Self::Rejected, Phase::Given, 0) => tr!("the situation in which it cannot be done", "la situación en la que no se puede"),
             (Self::Rejected, Phase::When, 0) => tr!("what someone tries", "lo que alguien intenta"),
-            (Self::Rejected, Phase::Then, 0) => tr!("it is refused with the message «…»", "se rechaza con el mensaje «…»"),
+            (Self::Rejected, Phase::Then, 0) => tr!("it is refused with the message “…”", "se rechaza con el mensaje «…»"),
             (Self::Rejected, Phase::Then, 1) => tr!("everything stays as it was", "todo queda como estaba"),
             (Self::Varied, Phase::Given, 0) => tr!("what changes in each case goes in the table", "lo que cambia en cada caso va en la tabla"),
             (Self::Seen, Phase::Then, 0) => tr!("what is seen", "lo que se ve"),

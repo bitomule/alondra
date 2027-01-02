@@ -74,7 +74,7 @@ fn issue(sheet: &Sheet, problem: &Problem, said: String) -> Option<Issue> {
             let mut fixes = vec![];
             if let Some(id) = nearest(&rests[index], sheet.decisions.iter().map(|(id, _)| id.as_str())) {
                 let title = sheet.decision_title(id).unwrap_or_else(|| id.to_owned());
-                fixes.push((trf!("Use «{title}»", "Usar «{title}»"), Fix::UseDecision(index, id.to_owned())));
+                fixes.push((trf!("Use “{title}”", "Usar «{title}»"), Fix::UseDecision(index, id.to_owned())));
             }
             fixes.push(fix(tr!("Choose another decision", "Elegir otra decisión"), Fix::ChooseDecision(index)));
             fixes.push(fix(tr!("Take it out", "Quitarla"), Fix::DropDecision(index)));
@@ -102,7 +102,7 @@ fn issue(sheet: &Sheet, problem: &Problem, said: String) -> Option<Issue> {
             let mut fixes = vec![];
             if let Some(state) = nearest(name, machine.states.iter().map(|state| state.name.as_str())) {
                 let shown = super::spec_sheet::spaced(state);
-                fixes.push((trf!("Use «{shown}»", "Usar «{shown}»"), Fix::UseState(index, state.to_owned())));
+                fixes.push((trf!("Use “{shown}”", "Usar «{shown}»"), Fix::UseState(index, state.to_owned())));
             }
             fixes.push(fix(tr!("Choose another state", "Elegir otro estado"), Fix::PickTo(index)));
             Some(Issue { at: Some(Key::Event(index, 2)), field: 12, said: said.clone(), fixes })
