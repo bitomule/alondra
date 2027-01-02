@@ -28,7 +28,6 @@ opt_test_of(
     low_opt_rust_test,
     name = "memory_budget_test",
     size = "large",
-    timeout = "eternal",
     args = ["--test-threads=1", "--skip", "command_time::", "--skip", "spec_maps::", "--skip", "spec_reading::"],
     srcs = SRCS,
     crate_name = "alondra_memory_budget",

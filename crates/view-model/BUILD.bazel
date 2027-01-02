@@ -24,7 +24,6 @@ port_crate(
 low_opt_rust_test(
     name = "view_model_test",
     size = "small",
-    timeout = "moderate",
     srcs = glob(["src/**/*.rs"]),
     crate_name = "alondra_view_model",
     crate_root = "src/lib.rs",

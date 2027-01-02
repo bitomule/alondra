@@ -18,7 +18,6 @@ foundation_crate(
 low_opt_rust_test(
     name = "spec_engine_test",
     size = "small",
-    timeout = "moderate",
     srcs = glob(["tests/**/*.rs"]),
     compile_data = glob(["fixtures/**"]),
     crate_root = "tests/all.rs",

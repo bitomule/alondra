@@ -11,7 +11,6 @@ load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementa
 incremental_rust_test(
     name = "machine_model_test",
     size = "medium",
-    timeout = "long",
     srcs = glob(["src/**/*.rs"]),
     compile_data = ["//:docs/architecture/state-machines.md"],
     crate_name = "alondra_machine_model",
