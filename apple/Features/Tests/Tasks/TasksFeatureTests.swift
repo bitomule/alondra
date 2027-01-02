@@ -166,19 +166,83 @@ final class TasksFeatureTests: XCTestCase {
         XCTAssertTrue(store.state.loadingMore.isEmpty)
     }
 
+    // spec: app-resend/reads/unfolded-ended-work-stays-in-place-while-the-list-changes
     @MainActor
-    func testAChangedFirstPageDropsThePagesLoadedAfterIt() async throws {
-        let first = try Samples.document("tasks-populated")
-        let page = try Samples.document("tasks-populated")
-        let store = await loaded(first, load: { _, _ in .document(page) })
+    func testUnfoldedRowsStayInPlaceWhileTheListChangesAndAreNotSentAgain() async throws {
+        let mac = EndedWork(count: 45)
+        let store = await loaded(try mac.list(version: "1"), load: { key, known in try mac.answer(key, known: known) })
+        await store.send(.foldToggled("finished"))
+        await store.receive(\.moreLoaded)
         await store.send(.showMore("finished"))
         await store.receive(\.moreLoaded)
-        XCTAssertEqual(store.state.pages["finished"]?.rows.count, 2)
+        let unfolded = store.state.board?.finished.requests.map(\.id)
+        XCTAssertEqual(unfolded?.count, 40)
+        XCTAssertEqual(mac.partsSent, 2)
 
-        let newer = try Samples.document("tasks-populated") { $0["version"] = "vtasks-newer" }
-        await store.send(.screen(.loaded(newer)))
+        for version in ["2", "3"] {
+            await store.send(.screen(.loaded(try mac.list(version: version))))
+            XCTAssertEqual(store.state.board?.finished.requests.map(\.id), unfolded, "the rows stay while the Mac is asked")
+            XCTAssertTrue(store.state.loadingMore.isEmpty)
+            await store.receive(\.moreLoaded)
+            XCTAssertEqual(store.state.board?.finished.requests.map(\.id), unfolded)
+        }
+        await store.finish()
 
-        XCTAssertTrue(store.state.pages.isEmpty, "the rows after the first twenty are asked for again, not guessed")
+        XCTAssertEqual(mac.partsSent, 2, "the Mac says they are the same instead of sending them")
+    }
+
+    @MainActor
+    func testWorkThatEndsMeanwhileMovesTheUnfoldedRowsAllAtOnce() async throws {
+        let mac = EndedWork(count: 45)
+        let store = await loaded(try mac.list(version: "1"), load: { key, known in try mac.answer(key, known: known) })
+        await store.send(.foldToggled("finished"))
+        await store.receive(\.moreLoaded)
+        await store.send(.showMore("finished"))
+        await store.receive(\.moreLoaded)
+        let before = try XCTUnwrap(store.state.board?.finished.requests.map(\.id))
+
+        mac.end("r-new")
+        await store.send(.screen(.loaded(try mac.list(version: "2"))))
+        XCTAssertEqual(store.state.board?.finished.requests.map(\.id), before)
+        await store.receive(\.moreLoaded)
+
+        XCTAssertEqual(store.state.board?.finished.requests.map(\.id), ["r-new"] + before.dropLast())
+        await store.finish()
+    }
+
+    @MainActor
+    func testRowsThatCannotBeCheckedStayAndAreCheckedWithTheNextChange() async throws {
+        let mac = EndedWork(count: 45)
+        let store = await loaded(try mac.list(version: "1"), load: { key, known in try mac.answer(key, known: known) })
+        await store.send(.foldToggled("finished"))
+        await store.receive(\.moreLoaded)
+        let before = try XCTUnwrap(store.state.board?.finished.requests.map(\.id))
+
+        mac.end("r-new")
+        mac.fail(true)
+        await store.send(.screen(.loaded(try mac.list(version: "2"))))
+        await store.receive(\.moreFailed)
+        XCTAssertEqual(store.state.board?.finished.requests.map(\.id), before)
+        mac.fail(false)
+        await store.send(.screen(.loaded(try mac.list(version: "3"))))
+        await store.receive(\.moreLoaded)
+
+        XCTAssertEqual(store.state.board?.finished.requests.first?.id, "r-new")
+        await store.finish()
+    }
+
+    @MainActor
+    func testAGroupThatEmptiesLeavesNoRowsBehind() async throws {
+        let mac = EndedWork(count: 3)
+        let store = await loaded(try mac.list(version: "1"), load: { key, known in try mac.answer(key, known: known) })
+        await store.send(.foldToggled("finished"))
+        await store.receive(\.moreLoaded)
+        XCTAssertEqual(store.state.board?.finished.requests.count, 3)
+
+        await store.send(.screen(.loaded(try EndedWork(count: 0).list(version: "2"))))
+
+        XCTAssertEqual(store.state.board?.finished.requests.count, 0)
+        await store.finish()
     }
 
     @MainActor

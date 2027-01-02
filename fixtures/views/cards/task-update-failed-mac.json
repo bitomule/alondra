@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t",
   "client": "mac",
-  "version": "v5e4c59cb3cf4023c",
+  "version": "vc617103fe7983cb8",
   "cursor": "cursor-1",
   "title": "Fix it",
   "status": {
@@ -161,7 +161,7 @@
           "type": "actions",
           "actions": [
             {
-              "id": "msg:a@9~t",
+              "id": "msg:a@0~t",
               "label": "Message",
               "style": "secondary",
               "role": "neutral",

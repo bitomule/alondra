@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:hf-weekly-2026-09-30",
   "client": "ios",
-  "version": "va30f7ba4bc67a2e8",
+  "version": "v9345777a897743eb",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -93,7 +93,7 @@
           "why": "Two checks passed; one is still running, and the branch is up to date with main.",
           "meta": "example/repo · feature/compact-schedule-editor → main · 2 of 3 passed, 1 running",
           "reply": {
-            "id": "changes:github.com/example/repo#12@6~abcdef12",
+            "id": "changes:github.com/example/repo#12@1~abcdef12",
             "label": "Request changes",
             "style": "secondary",
             "role": "neutral",

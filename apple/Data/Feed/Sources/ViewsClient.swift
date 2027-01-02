@@ -10,6 +10,8 @@ public typealias ActionOutcome = ActionResponse
 public struct ViewsClient: Sendable {
     public var load: @Sendable (ViewKey, String?) async throws -> ViewLoad
     public var open: @Sendable (Set<ViewKey>) async -> Void
+    /// What this device holds of a view the Mac would have said had changed; nil when it has to be read.
+    public var current: @Sendable (ViewKey) async -> ViewDocument? = { _ in nil }
     /// Replaces the keys owned by one independently presented screen. The feed remains open
     /// for the union of screen owners and the app-level owner above.
     public var openScreen: @Sendable (String, Set<ViewKey>) async -> Void
@@ -53,6 +55,7 @@ public struct ViewsClient: Sendable {
                 catch { throw ViewsClientError.shown(error) }
             },
             open: { keys in await openSet.replace(with: keys) },
+            current: { key in await session.currentDocument(key.rawValue) },
             openScreen: { owner, keys in await openSet.replace(owner: owner, with: keys) },
             closeScreen: { owner in await openSet.remove(owner: owner) },
             feed: { await session.events() },
@@ -124,6 +127,7 @@ private enum ViewsClientKey: DependencyKey {
     static let liveValue = ViewsClient(
         load: { _, _ in throw ViewsClientError.notInstalled },
         open: { _ in },
+        current: { _ in nil },
         openScreen: { _, _ in },
         closeScreen: { _ in },
         feed: { AsyncStream { $0.finish() } },

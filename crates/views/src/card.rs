@@ -802,7 +802,7 @@ fn uncheckable_why(item: &InboxItem, context: &RenderContext<'_>) -> Option<Stri
 /// on GitHub.
 fn detach_action(pr: &PullRequest, context: &RenderContext<'_>) -> Option<Action> {
     let lang = context.lang;
-    let id = action_id(Verb::DetachPr, &pr.id.0, context.domain.revision, None)?;
+    let id = action_id(Verb::DetachPr, &pr.id.0, context.domain.tasks.get(&pr.task_id).map_or(0, |task| task.revision), None)?;
     let mut action = button(id.to_string(), t!(lang, "Remove from Alondra", "Quitar de Alondra"), Role::Advance);
     action.stamp = Some(t!(lang, "Removed", "Quitado").into());
     Some(action)
@@ -2621,7 +2621,6 @@ fn delivery_actions(
     if pr.identity.is_unresolvable() {
         return (detach_action(pr, context).into_iter().collect(), vec![]);
     }
-    let revision = context.domain.revision;
     let open: Vec<(&PullRequest, &str)> = pr_targets(interaction, domain).into_iter()
         .filter(|(target, _)| target.state == PrState::Open && (own_pr(item).is_none() || target.id == pr.id))
         .collect();
@@ -2642,7 +2641,7 @@ fn delivery_actions(
     }
     let head: String = pr.head.chars().take(8).collect();
     visible.extend(request_changes(
-        Verb::Changes, &pr.id.0, revision, Some(head), false, find("submit_feedback"), context,
+        Verb::Changes, &pr.id.0, interaction.revision, Some(head), false, find("submit_feedback"), context,
     ));
     if let Some(action) = visible.last_mut().filter(|action| action.id.starts_with("changes:")) {
         action.comments = Some(CommentSpec { kind: super::CommentKind::DiffLines });
@@ -2758,7 +2757,7 @@ fn reply_action(item: &InboxItem, interaction: Option<&Interaction>, context: &R
         (action_id(Verb::Reply, &interaction.id.0, interaction.revision, None)?, t!(lang, "Reply…", "Responder…").into())
     } else {
         (
-            action_id(Verb::Msg, "view", context.domain.revision, None)?,
+            action_id(Verb::Msg, "view", super::common::ANY_MOMENT, None)?,
             t!(lang, "Reply…", "Responder…").into(),
         )
     };

@@ -391,7 +391,7 @@ public struct MacServiceDetail: View {
                                            onLink: openLink,
                                            onMore: { key in
                                                if section.collapsed && section.items.isEmpty {
-                                                   presentation.send(.sectionMore(section.id, key: key))
+                                                   presentation.send(.sectionMore(section.id))
                                                } else {
                                                    presentation.send(.select(.viewKey(key)))
                                                }

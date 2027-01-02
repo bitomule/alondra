@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v797de1f2169c6fa0",
+  "version": "vee87dda00a363dd1",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -137,7 +137,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_weight:default@6",
+              "id": "account_weight:default@0",
               "label": "Peso",
               "style": "secondary",
               "role": "neutral",
@@ -209,7 +209,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_down:default@6",
+              "id": "account_down:default@0",
               "label": "Bajar",
               "style": "secondary",
               "role": "neutral",
@@ -222,7 +222,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_disable:default@6",
+              "id": "account_disable:default@0",
               "label": "Desactivar",
               "style": "secondary",
               "role": "neutral",
@@ -236,7 +236,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_rename:default@6",
+              "id": "account_rename:default@0",
               "label": "Renombrar",
               "style": "secondary",
               "role": "neutral",
@@ -252,7 +252,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_models:default@6",
+              "id": "account_models:default@0",
               "label": "Actualizar modelos",
               "style": "secondary",
               "role": "neutral",
@@ -319,7 +319,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_weight:work@6",
+              "id": "account_weight:work@0",
               "label": "Peso",
               "style": "secondary",
               "role": "neutral",
@@ -399,7 +399,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_up:work@6",
+              "id": "account_up:work@0",
               "label": "Subir",
               "style": "secondary",
               "role": "neutral",
@@ -412,7 +412,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_down:work@6",
+              "id": "account_down:work@0",
               "label": "Bajar",
               "style": "secondary",
               "role": "neutral",
@@ -425,7 +425,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_disable:work@6",
+              "id": "account_disable:work@0",
               "label": "Desactivar",
               "style": "secondary",
               "role": "neutral",
@@ -439,7 +439,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_rename:work@6",
+              "id": "account_rename:work@0",
               "label": "Renombrar",
               "style": "secondary",
               "role": "neutral",
@@ -455,7 +455,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_models:work@6",
+              "id": "account_models:work@0",
               "label": "Actualizar modelos",
               "style": "secondary",
               "role": "neutral",
@@ -468,7 +468,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_remove:work@6",
+              "id": "account_remove:work@0",
               "label": "Quitar",
               "style": "destructive",
               "role": "risk",
@@ -518,7 +518,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_weight:personal@6",
+              "id": "account_weight:personal@0",
               "label": "Peso",
               "style": "secondary",
               "role": "neutral",
@@ -590,7 +590,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_up:personal@6",
+              "id": "account_up:personal@0",
               "label": "Subir",
               "style": "secondary",
               "role": "neutral",
@@ -603,7 +603,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_down:personal@6",
+              "id": "account_down:personal@0",
               "label": "Bajar",
               "style": "secondary",
               "role": "neutral",
@@ -616,7 +616,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_disable:personal@6",
+              "id": "account_disable:personal@0",
               "label": "Desactivar",
               "style": "secondary",
               "role": "neutral",
@@ -630,7 +630,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_rename:personal@6",
+              "id": "account_rename:personal@0",
               "label": "Renombrar",
               "style": "secondary",
               "role": "neutral",
@@ -646,7 +646,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_models:personal@6",
+              "id": "account_models:personal@0",
               "label": "Actualizar modelos",
               "style": "secondary",
               "role": "neutral",
@@ -659,7 +659,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_remove:personal@6",
+              "id": "account_remove:personal@0",
               "label": "Quitar",
               "style": "destructive",
               "role": "risk",
@@ -714,7 +714,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_weight:old@6",
+              "id": "account_weight:old@0",
               "label": "Peso",
               "style": "secondary",
               "role": "neutral",
@@ -786,7 +786,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_up:old@6",
+              "id": "account_up:old@0",
               "label": "Subir",
               "style": "secondary",
               "role": "neutral",
@@ -799,7 +799,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_enable:old@6",
+              "id": "account_enable:old@0",
               "label": "Activar",
               "style": "secondary",
               "role": "neutral",
@@ -812,7 +812,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_rename:old@6",
+              "id": "account_rename:old@0",
               "label": "Renombrar",
               "style": "secondary",
               "role": "neutral",
@@ -828,7 +828,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_models:old@6",
+              "id": "account_models:old@0",
               "label": "Actualizar modelos",
               "style": "secondary",
               "role": "neutral",
@@ -841,7 +841,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_remove:old@6",
+              "id": "account_remove:old@0",
               "label": "Quitar",
               "style": "destructive",
               "role": "risk",
@@ -865,7 +865,7 @@
       "style": "list",
       "actions": [
         {
-          "id": "account_check:accounts@6",
+          "id": "account_check:accounts@0",
           "label": "Comprobar cuentas",
           "style": "secondary",
           "role": "neutral",
@@ -894,7 +894,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_add:claude@6",
+              "id": "account_add:claude@0",
               "label": "Añadir",
               "style": "primary",
               "role": "advance",
@@ -922,7 +922,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "provider_connect:codex@6",
+              "id": "provider_connect:codex@0",
               "label": "Conectar",
               "style": "primary",
               "role": "advance",
@@ -948,7 +948,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "provider_connect:antigravity@6",
+              "id": "provider_connect:antigravity@0",
               "label": "Conectar",
               "style": "primary",
               "role": "advance",
@@ -982,7 +982,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_policy:policy@6",
+              "id": "account_policy:policy@0",
               "label": "Cambiar",
               "style": "secondary",
               "role": "neutral",
@@ -1023,7 +1023,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_moves:moves@6",
+              "id": "account_moves:moves@0",
               "label": "Activar",
               "style": "secondary",
               "role": "neutral",

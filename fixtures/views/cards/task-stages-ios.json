@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "ios",
-  "version": "v2e95e868ce9b1c13",
+  "version": "va18ae88ec6a804b4",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -497,7 +497,7 @@
           "type": "actions",
           "actions": [
             {
-              "id": "task_msg:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "task_msg:t-651c38484cd2f34e74d5107ba05f7f15@0",
               "label": "Message",
               "style": "secondary",
               "role": "neutral",
@@ -513,7 +513,7 @@
               "resolves_card": false
             },
             {
-              "id": "set_priority:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "set_priority:t-651c38484cd2f34e74d5107ba05f7f15@1",
               "label": "Priority",
               "style": "secondary",
               "role": "neutral",
@@ -555,7 +555,7 @@
               "resolves_card": false
             },
             {
-              "id": "cancel:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "id": "cancel:t-651c38484cd2f34e74d5107ba05f7f15@1",
               "label": "Cancel Task",
               "style": "destructive",
               "role": "risk",
