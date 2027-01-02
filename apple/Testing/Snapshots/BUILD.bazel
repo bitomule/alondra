@@ -148,7 +148,7 @@ DESK_SUITE = "DeskLookSnapshotTests"
     for name, test_filter, spec_tests in [
         ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), ["CardDetailSnapshotTests.swift", "ClientScreensTests.swift", "SpecSheetSnapshotTests.swift"]),
         ("AlondraDeskSnapshotTests", DESK_SUITE, ["DeskLookSnapshotTests.swift"]),
-        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [DESK_SUITE, TRIAGE_SUITE]]), ["CardGalleryTests.swift", "ClaudeAccountsSnapshotTests.swift", "DesignSnapshotTests.swift", "HugeContentTests.swift", "LiveActivitySnapshotTests.swift", "SpecMapScreenTests.swift", "SpecMapSnapshotTests.swift", "TasksSnapshotTests.swift"]),
+        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [DESK_SUITE, TRIAGE_SUITE]]), ["CardGalleryTests.swift", "ClaudeAccountsSnapshotTests.swift", "DesignSnapshotTests.swift", "HugeContentTests.swift", "LiveActivitySnapshotTests.swift", "SpecMapScreenTests.swift", "SpecMapSnapshotTests.swift", "TasksSnapshotTests.swift", "TestCardSnapshotTests.swift"]),
         ("AlondraTriageSnapshotTests", TRIAGE_SUITE, ["TriageSnapshotTests.swift"]),
     ]
 ]

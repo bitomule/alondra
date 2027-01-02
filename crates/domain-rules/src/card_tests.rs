@@ -1778,3 +1778,18 @@ fn the_orchestrator_asks_the_user_nothing_about_a_task_for_its_node() {
     let about_the_request = || Scope::Orchestrator { request_id: Some("r".into()) };
     ok(&mut s, orchestrator(), question(about_the_request()));
 }
+
+// spec: card-reading/test-card/a-part-that-does-not-fit-goes-back-to-the-agent-instead-of-being-cut
+#[test]
+fn a_test_card_keeps_only_parts_that_fit() {
+    let parts = || alondra_domain_model::TestParts {
+        place: "Build 41".into(), steps: vec!["Open the app".into()], works: "It opens".into(), fails: "It does not".into(),
+    };
+    let card = |test| CardSpec { test: Some(Box::new(test)), ..CardSpec::new(CardKind::Test, "Try the export").needing("Try the export").why("The export changed") };
+    let mut s = fixture();
+    let cut = alondra_domain_model::TestParts { works: "a".repeat(201), ..parts() };
+    assert_eq!(refused(&mut s, agent(), ask("long", "t", false, card(cut))).1.as_deref(), Some("card.test.works"));
+    let none = alondra_domain_model::TestParts { steps: vec![], ..parts() };
+    assert_eq!(refused(&mut s, agent(), ask("none", "t", false, card(none))).1.as_deref(), Some("card.test.steps"));
+    ok(&mut s, agent(), ask("whole", "t", false, card(parts())));
+}

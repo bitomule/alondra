@@ -7,6 +7,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 
+use alondra_domain_model::TestParts;
 use alondra_domain_model::specs::MAX_SPEC_FILES;
 use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict};
 use anyhow::{Context as _, Result};
@@ -389,9 +390,15 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
     if node {
         add(
             "request_test",
-            format!("Ask {user} to try something out and say whether it works (a Test card): the answers are fixed, Works or Doesn't work, with any text {user} writes on the card. Say where to look in where (build, version, screen) and what to look at in what."),
-            json!({"need":need_schema(),"where":{"type":"string","description":"Where to test it: build, version, screen"},"what":{"type":"string","description":"What to look at"},"blocking":blocking,"blocks":blocks_schema(),"replaces":replaces_schema(),"files":files_schema(),"attachments":attachments}),
-            &["need", "where", "what"],
+            format!("Ask {user} to try something and say whether it works (a Test card); {user} answers Works or Doesn't work, with any text. It is followed step by step, so send its parts apart: Alondra writes the headings and numbers the steps. A part that does not fit is refused, never cut."),
+            json!({"need":need_schema(),
+                "why":{"type":"string","maxLength":alondra_domain_model::CardSpec::WHY_MAX,"description":"Why, and what the answer decides"},
+                "where":{"type":"string","maxLength":TestParts::PLACE_MAX,"description":"Build, device, screen. One line"},
+                "steps":{"type":"array","maxItems":TestParts::STEPS_MAX,"items":{"type":"string","maxLength":TestParts::STEP_MAX},"description":"One step per line of text, without numbers"},
+                "works":{"type":"string","maxLength":TestParts::ANSWER_MAX,"description":"What they see when it works"},
+                "fails":{"type":"string","maxLength":TestParts::ANSWER_MAX,"description":"What they see when it does not"},
+                "blocking":blocking,"blocks":blocks_schema(),"replaces":replaces_schema(),"files":files_schema(),"attachments":attachments}),
+            &["need", "why", "where", "steps", "works", "fails"],
         );
     }
     if !node {
@@ -1879,14 +1886,15 @@ fn attach_card(name: &str, command: &mut serde_json::Map<String, Value>) -> Resu
             command.insert("options".into(), json!([choice("skip", "I can't provide it")]));
         }
         "request_test" => {
-            let (place, what) = (take_text(command, "where"), take_text(command, "what"));
-            if place.trim().is_empty() || what.trim().is_empty() {
-                anyhow::bail!("invalid_input: where and what are required: say where to test it (build, version, screen) and what to look at");
+            let parts = test_parts(command, steps.as_ref())?;
+            if why.trim().is_empty() || why.chars().count() > alondra_domain_model::CardSpec::WHY_MAX {
+                anyhow::bail!("invalid_input: why: say why the test is needed and what the answer decides, in at most {} characters", alondra_domain_model::CardSpec::WHY_MAX);
             }
-            if why.is_empty() {
-                why = alondra_domain_model::clip(&format!("{place}: {what}"), alondra_domain_model::CardSpec::WHY_MAX);
+            if let Some((part, fix)) = parts.problem() {
+                anyhow::bail!("invalid_input: {part}: {fix}");
             }
-            content = content.or_else(|| Some(json!({"kind":"steps","body":format!("Where: {place}\nWhat to look at: {what}")})));
+            command.insert("body".into(), json!(test_record(&why, &parts)));
+            card.insert("test".into(), serde_json::to_value(parts)?);
             command.insert("options".into(), json!([choice("works", "Works"), choice("fails", "Doesn't work")]));
             command.entry("blocking").or_insert(json!(false));
         }
@@ -1930,6 +1938,25 @@ fn attach_card(name: &str, command: &mut serde_json::Map<String, Value>) -> Resu
     }
     command.insert("card".into(), Value::Object(card));
     Ok(())
+}
+
+/// The parts of a test as the node sent them; what is missing stays empty and is refused by name.
+fn test_parts(command: &mut serde_json::Map<String, Value>, steps: Option<&Value>) -> Result<TestParts> {
+    let steps = match steps.filter(|steps| !steps.is_null()) {
+        Some(steps) => serde_json::from_value(steps.clone()).map_err(|_| anyhow::anyhow!("invalid_input: steps: send a list with one string each step"))?,
+        None => Vec::new(),
+    };
+    let mut part = |key| take_text(command, key).trim().to_owned();
+    let (place, works, fails) = (part("where"), part("works"), part("fails"));
+    let mut parts = TestParts { place, steps, works, fails };
+    parts.steps = parts.bare_steps().map(str::to_owned).collect();
+    Ok(parts)
+}
+
+/// The test as the task's record keeps it, for whoever reads it without the card.
+fn test_record(why: &str, parts: &TestParts) -> String {
+    let steps: Vec<String> = parts.bare_steps().enumerate().map(|(at, step)| format!("{}. {step}", at + 1)).collect();
+    format!("{why}\n\nWhere: {}\n\n{}\n\nWorks: {}\nDoesn't work: {}", parts.place, steps.join("\n"), parts.works, parts.fails)
 }
 
 /// A suggestion is a question for the orchestrator with its fixed answers: what the node saw is

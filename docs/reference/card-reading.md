@@ -53,6 +53,16 @@ list of the plan's first `> [!IMPORTANT]` callout), what will be done, and, fold
 after the last point of the checklist. Alondra reads the structure of the plan, never its words.
 No card counts what it leaves out: every name is listed.
 
+## A test card
+<!-- section: card-reading.test-overview explains: card-reading.test-card, decision:card-reading/a-test-card-is-read-step-by-step -->
+
+A card that asks to try something is followed with the phone in the other hand. The agent sends why
+the test is needed, where, the steps as a list, and what each answer means, and Alondra writes the
+card from them: the closed one says the why and how many steps there are; the opened one reads
+where, the numbered steps and what to answer, under headings in the user's language. Both are
+answered with Works or Doesn't work. A part that is missing or too long goes back to the agent,
+never cut. A test sent before the parts existed is shown as it was sent.
+
 ## The gallery
 <!-- section: card-reading.gallery-overview explains: card-reading.gallery -->
 

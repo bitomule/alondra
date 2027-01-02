@@ -159,6 +159,17 @@ pub fn validate_card(card: &CardSpec, options: &[QuestionOption], source: Source
     if card.why.chars().count() > CardSpec::WHY_MAX {
         return refuse("invalid_input", "card.why", &format!("At most {} characters: long text goes in card.content.body, never in why", CardSpec::WHY_MAX));
     }
+    if let Some(test) = &card.test {
+        if card.kind != CardKind::Test {
+            return refuse("invalid_input", "card.test", "Only a test card carries the parts of a test: use request_test");
+        }
+        if card.why.trim().is_empty() {
+            return refuse("invalid_input", "card.why", &format!("Say why the test is needed, in at most {} characters", CardSpec::WHY_MAX));
+        }
+        if let Some((part, fix)) = test.problem() {
+            return refuse("invalid_input", &format!("card.test.{part}"), &fix);
+        }
+    }
     if card.kind.needs_why() && source != Source::Hold && card.why.trim().is_empty() {
         return refuse("invalid_input", "card.why", &format!("A {kind} card says why: add one or two sentences, and whom it holds back"));
     }

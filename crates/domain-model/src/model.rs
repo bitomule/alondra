@@ -1279,6 +1279,9 @@ pub struct CardSpec {
     /// it did not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_decisions: Option<Vec<crate::OwnDecision>>,
+    /// The parts of a Test card. Cards stored before they were sent apart have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<Box<crate::TestParts>>,
 }
 /// A place that holds one open card at a time: a new card in it replaces the open one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1384,6 +1387,7 @@ impl CardSpec {
             language: None,
             summary: None,
             own_decisions: None,
+            test: None,
         }
     }
     pub fn needing(mut self, need: impl Into<String>) -> Self {

@@ -181,6 +181,10 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         card.subtitle = card.why.clone();
         card.chosen = None;
     }
+    // On the iPhone only the closed card draws the count; the others draw it here too.
+    if context.client != Client::Ios && interaction_of(item, domain).is_some_and(|interaction| interaction.card.test.is_some()) {
+        card.chosen = None;
+    }
     let title = card.title.clone();
     let under = card.context.iter().filter(|_| context.client == Client::Tui).map(|line| line.text.clone());
     let once = is_plan(found, domain) || matches!(found.payload, InteractionPayload::Delivery { is_final: true, .. });
@@ -197,7 +201,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     let mut technical = None;
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
-        None => match plan_sections(item, context) {
+        None => match test_sections(item, context).or_else(|| plan_sections(item, context)) {
             Some(parts) => sections.extend(parts),
             None => {
                 let mut content = content_items(item, context);
@@ -579,6 +583,40 @@ fn chosen_line(interaction: &Interaction, lang: Lang) -> Option<String> {
     Some(match count {
         1 => t!(lang, "1 thing I chose without asking you", "1 cosa que elegí sin preguntarte").to_owned(),
         n => tf!(lang, "{n} things I chose without asking you", "{n} cosas que elegí sin preguntarte"),
+    })
+}
+
+/// The parts of a test card as sections, in the order they are followed, under headings of the
+/// reader's language; `None` for any other card.
+// implements: card-reading
+fn test_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<super::Section>> {
+    let lang = context.lang;
+    let interaction = interaction_of(item, context.domain)?;
+    let test = interaction.card.test.as_deref()?;
+    let part = |id: &str, title: &str, text: String| super::common::section(id, Some(title.into()), vec![markdown(text)]);
+    let steps: Vec<String> = test.bare_steps().enumerate().map(|(at, step)| format!("{}. {step}", at + 1)).collect();
+    let mut answers = vec![];
+    if let InteractionPayload::Question { options, .. } = &interaction.payload {
+        for option in options {
+            let case = match option.id.as_str() {
+                "works" => &test.works,
+                "fails" => &test.fails,
+                _ => continue,
+            };
+            answers.push(format!("- **{}**: {case}", fixed_option_text(interaction, option, lang).0));
+        }
+    }
+    Some(vec![
+        part("test_where", t!(lang, "Where", "Dónde"), test.place.clone()),
+        part("test_steps", t!(lang, "Steps", "Pasos"), steps.join("\n")),
+        part("test_answers", t!(lang, "What to answer", "Qué responder"), answers.join("\n")),
+    ])
+}
+
+fn step_count(interaction: &Interaction, lang: Lang) -> Option<String> {
+    Some(match interaction.card.test.as_deref()?.steps.len() {
+        1 => t!(lang, "1 step", "1 paso").to_owned(),
+        n => tf!(lang, "{n} steps", "{n} pasos"),
     })
 }
 
@@ -977,7 +1015,8 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         need: Some(need.clone()),
         title_is_separate: spec.title.is_some() && ordered.is_none(),
         why: why.clone(),
-        chosen: plan.and_then(|interaction| chosen_line(interaction, lang)),
+        chosen: plan.and_then(|interaction| chosen_line(interaction, lang))
+            .or_else(|| interaction.and_then(|interaction| step_count(interaction, lang))),
         opened_why,
         meta: match ordered {
             Some(interaction) => subject_line(item, interaction, context),
@@ -2747,6 +2786,11 @@ fn reply_action(item: &InboxItem, interaction: Option<&Interaction>, context: &R
         (
             action_id(Verb::Reply, &interaction.id.0, interaction.revision, None)?,
             t!(lang, "Write what to send instead…", "Escribe qué enviarle en su lugar…").into(),
+        )
+    } else if interaction.card.test.is_some() {
+        (
+            action_id(Verb::Reply, &interaction.id.0, interaction.revision, None)?,
+            t!(lang, "Say what you saw…", "Cuenta qué viste…").into(),
         )
     } else if matches!(interaction.scope, Scope::Task { .. }) {
         (
