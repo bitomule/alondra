@@ -20,7 +20,7 @@ Feature: A merge the user accepted that stops standing keeps the reason
       | Alondra hands pull request 7 back to its node because "its checks failed"                             | "handed back", with the text "its checks failed" |
       | someone pushes a commit to its branch that Alondra did not announce                                   | "new commits"                                    |
       | its base moves from "main" to "release" and its task goes in stages                                   | "new base"                                       |
-      | its node presents a new final result after the user wrote to the task                                 | "delivered again"                                |
+      | its node presents a new final result in which something changed since the user accepted it            | "delivered again"                                |
       | pull request 8 of the same delivery is not decided yet and its node asks the user a blocking question | "back to work"                                   |
       | the user accepts it again                                                                             | none                                             |
 
