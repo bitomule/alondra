@@ -158,6 +158,7 @@ fn what_the_user_or_the_base_changes_meanwhile_ends_the_acceptance() {
             Some((actor, command)) => must(&mut s, actor, command),
             None => user_writes(&mut s, "Also the title"),
         }
+        assert!(matches!(go(&s).state, AcceptanceState::Ended { changed: false, .. }), "{shown}: {:?}", go(&s).state);
         deliver(&mut s, "again", FIRST_HEAD);
         assert!(!go(&s).stands(), "{shown}");
         assert!(!ReadIndex::build(&s).cards().is_empty(), "{shown}: a delivery card waits");
