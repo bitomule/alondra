@@ -1,8 +1,9 @@
+// implements: turn-permit
 //! The owner of the SDK hosts in a runtime that runs none: nothing starts there.
 use alondra_core::accounts::{AccountId, Provider};
 use alondra_domain_model::{AgentId, DomainError, DomainState, TaskId};
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::hosts::{Launch, Launched, Reopening, SdkHosts};
+use alondra_engine_ports::hosts::{Carrier, Claim, ExecutionHold, Launch, Launched, Reopening, SdkHosts};
 use alondra_engine_ports::launch::Failed;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -37,7 +38,12 @@ impl SdkHosts for NoHosts {
     }
     fn requeue(&self, _: &dyn Runtime, _: &TaskId) {}
     fn halt(&self, _: &dyn Runtime, _: TaskId, _: AgentId) {}
-    fn take_if_unowned(&self, _: &dyn Runtime, _: &TaskId) {}
+    fn take_if_unowned(&self, _: &dyn Runtime, _: &TaskId) -> Claim {
+        Claim::Taken(Carrier::Takeover)
+    }
+    fn execution_hold(&self, _: &dyn Runtime, _: &TaskId) -> Option<ExecutionHold> {
+        None
+    }
     fn close_hosts_of_ended_nodes(&self, _: &dyn Runtime, _: &DomainState) {}
     fn retake_waiting_for_space(&self, _: &dyn Runtime) {}
     fn original_directory(&self, _: &dyn Runtime, _: &TaskId) -> Result<Option<String>, Failed> {

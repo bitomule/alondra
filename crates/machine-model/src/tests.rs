@@ -12,6 +12,7 @@ mod kept_slot_tests;
 mod merged_delivery_tests;
 mod task_slot_tests;
 mod task_waits_tests;
+mod turn_permit_tests;
 
 /// A rule the code does not apply yet. While its row is listed, the model applies it itself; the
 /// PR that makes the code apply it removes the row and drives the real code from the model.

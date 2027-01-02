@@ -557,9 +557,9 @@ pub(crate) fn answer_question(domain: &mut DomainState, actor: &Actor, attachmen
         return refuse("plan_refused_needs_outcome", "interaction_id",
             "A refused launch plan is settled with one outcome: fix the plan with update_launch_plan or set_launch_plan (this card closes and the task starts), or answer cancel with the reason in inputs.text");
     }
-    let (options, answer) = match &i.payload {
-        InteractionPayload::Question { options, answer }
-        | InteractionPayload::ActionRequest { options, answer } => (options, answer),
+    let options = match &i.payload {
+        InteractionPayload::Question { options, .. }
+        | InteractionPayload::ActionRequest { options, .. } => options,
         _ => {
             return fail(
                 "invalid_action_for_kind",
@@ -567,16 +567,8 @@ pub(crate) fn answer_question(domain: &mut DomainState, actor: &Actor, attachmen
             );
         }
     };
-    if answer.is_some() {
-        return refuse("question_already_answered", "interaction_id", &domain.already_answered(&i));
-    };
-    if i.withdrawn {
-        return fail("withdrawn", "Its author withdrew this question");
-    }
-    if let Scope::Task { task_id } = &i.scope
-        && !domain.tasks.get(task_id).is_some_and(DomainState::winding_down)
-    {
-        domain.active(task_id)?;
+    if let Some(refusal) = domain.answer_refusal(&i) {
+        return Err(refusal);
     }
     validate_answer(options, option_id, inputs, attachments)?;
     secret_answer_guard(&i.card, option_id, inputs, attachments)?;

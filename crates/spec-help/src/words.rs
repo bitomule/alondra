@@ -6,7 +6,7 @@ use alondra_language::Lang;
 
 /// The Probata whose sentences this file holds. Another version may say something else: read its
 /// sentences again before changing it.
-pub const SENTENCES_OF: &str = "0.12.1";
+pub const SENTENCES_OF: &str = "0.14.0";
 
 /// A problem Probata reports. One without a Spanish text says its code, never the English sentence.
 pub fn problem(code: &str, message: &str, lang: Lang) -> String {
@@ -381,12 +381,12 @@ const PROBLEMS: &[(&str, &str)] = &[
     ("methods `%1` and `%2` run `%3` with the same settings: each pass runs the same tests twice; verify the rules with one of them",
         "los métodos `%1` y `%2` ejecutan `%3` con los mismos ajustes: cada pasada repite las mismas pruebas; comprueba las reglas con uno solo"),
     // Limits.
-    ("component `%1` has %2 rules (at most %3) and %4 files that say `implements:` it (at most %5), and a change to any part of it reopens all its tests; %6",
-        "el componente `%1` tiene %2 reglas (como mucho %3) y %4 ficheros que dicen `implements:` de él (como mucho %5), y un cambio en cualquier parte obliga a repetir todas sus pruebas: divídelo en componentes más pequeños"),
-    ("component `%1` has %2 rules (at most %3), and a change to any part of it reopens all its tests; %4",
-        "el componente `%1` tiene %2 reglas (como mucho %3), y un cambio en cualquier parte obliga a repetir todas sus pruebas: divídelo en componentes más pequeños"),
-    ("component `%1` has %2 files that say `implements:` it (at most %3), and a change to any part of it reopens all its tests; %4",
-        "el componente `%1` tiene %2 ficheros que dicen `implements:` de él (como mucho %3), y un cambio en cualquier parte obliga a repetir todas sus pruebas: divídelo en componentes más pequeños"),
+    ("component `%1` has %2 rules (at most %3) and %4 files that say `implements:` it (at most %5), and each merge that changes it on both sides needs a complete run; %6",
+        "el componente `%1` tiene %2 reglas (como mucho %3) y %4 ficheros que dicen `implements:` de él (como mucho %5), y cada fusión que lo cambia en los dos lados necesita una ejecución completa: divídelo en componentes más pequeños"),
+    ("component `%1` has %2 rules (at most %3), and each merge that changes it on both sides needs a complete run; %4",
+        "el componente `%1` tiene %2 reglas (como mucho %3), y cada fusión que lo cambia en los dos lados necesita una ejecución completa: divídelo en componentes más pequeños"),
+    ("component `%1` has %2 files that say `implements:` it (at most %3), and each merge that changes it on both sides needs a complete run; %4",
+        "el componente `%1` tiene %2 ficheros que dicen `implements:` de él (como mucho %3), y cada fusión que lo cambia en los dos lados necesita una ejecución completa: divídelo en componentes más pequeños"),
     ("component `%1` has %2 files that say `implements:` it or one of its rules, and at most %3 are allowed: split it into components that each own part of the code",
         "el componente `%1` tiene %2 ficheros que dicen `implements:` de él o de una de sus reglas, y se admiten como mucho %3: divídelo en componentes que lleven cada uno una parte del código"),
     ("`%1` is an input of %2 components (%3), and at most %4 are allowed: each component should own the files it reads; a file every component needs is a tool of a runner, declared in `probata.toml`",

@@ -37,10 +37,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-outage-t1-50",
+          "id": "claude-outage-t1-65",
           "kind": "problem",
           "link": {
-            "key": "card:claude-outage-t1-50",
+            "key": "card:claude-outage-t1-65",
             "kind": "view"
           },
           "meta": "Add the CSV export",
@@ -52,7 +52,7 @@
           "subtitle": "Claude dice: «API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
           "timestamps": [
             {
-              "at": "2026-11-15T09:03:13.000+00:00",
+              "at": "2026-11-15T09:03:43.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -74,7 +74,7 @@
               "attachments": false,
               "description": "Una de las tareas que esperan lo intenta ahora; cuando Claude le responda, siguen las demás",
               "enabled": true,
-              "id": "ans:claude-outage-t1-50@<revision>",
+              "id": "ans:claude-outage-t1-65@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -114,10 +114,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-outage-t1-50",
+          "id": "claude-outage-t1-65",
           "kind": "problem",
           "link": {
-            "key": "card:claude-outage-t1-50",
+            "key": "card:claude-outage-t1-65",
             "kind": "view"
           },
           "meta": "Add the CSV export",
@@ -129,7 +129,7 @@
           "subtitle": "Claude dice: «API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
           "timestamps": [
             {
-              "at": "2026-11-15T09:03:13.000+00:00",
+              "at": "2026-11-15T09:03:43.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -168,12 +168,12 @@
       {
         "id": "tasks",
         "label": "Tareas",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
         "label": "trabajando",
-        "value": 0
+        "value": 1
       },
       {
         "id": "needs_you",
@@ -245,7 +245,7 @@
       "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "1 pregunta · 0 tareas trabajando",
+    "summary": "1 pregunta · 1 tarea trabajando",
     "summary_parts": [
       {
         "count": 1,
@@ -254,7 +254,7 @@
         "other": "{count} preguntas"
       },
       {
-        "count": 0,
+        "count": 1,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

@@ -43,9 +43,8 @@ fn a_map_keeps_what_the_change_opens_again_and_says_when_it_could_not_be_read() 
     let judgment = |reference: &str, title: &str, asked| ReopenedJudgment { reference: reference.into(), title: title.into(), asked };
     let by = |method: &str, by_person| ReopenedCheck::Method { method: method.into(), by_person, on: None };
     let opened = Some(ProbataImpact::Reopens {
-        tests: vec!["tests/parts_test.rs".into(), "tests/refund_test.rs".into()],
+        tests: vec![],
         judgments: vec![
-            judgment("billing/parts", "Refunds in parts", ReopenedCheck::Composition),
             judgment("billing/parts/part", "Part of an order", by("agent", false)),
             judgment("billing/parts/sheet", "The refund sheet", by("capture", true)),
         ],

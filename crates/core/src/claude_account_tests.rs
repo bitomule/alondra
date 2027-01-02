@@ -125,3 +125,11 @@ fn a_folder_is_resolved_as_claude_code_names_it_whether_or_not_it_is_there() {
     assert_eq!(resolved(&root.join("link")).as_os_str(), real.as_os_str(), "with no slash at its end");
     assert_eq!(resolved(&root.join("link/gone/t1")).as_os_str(), real.join("gone/t1").as_os_str());
 }
+
+#[test]
+fn the_settings_of_an_account_say_when_its_session_last_worked() {
+    assert_eq!(session_worked_at(br#"{"numStartups":4,"oauthAccount":{"emailAddress":"ana@example.com","profileFetchedAt":1798729685123}}"#), Some(1_798_729_685_123));
+    for silent in ["{}", r#"{"oauthAccount":null}"#, r#"{"oauthAccount":{"emailAddress":"ana@example.com"}}"#, "not json", ""] {
+        assert_eq!(session_worked_at(silent.as_bytes()), None, "{silent}");
+    }
+}

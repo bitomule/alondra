@@ -7,7 +7,7 @@ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
 load("//signing:profiles.bzl", "development_entitlements", "distribution_profile_label", "profile_label")
 load("@alondra_signing//:signing.bzl", "AVAILABLE_PROFILES", "IOS_BUNDLE_ID", "IOS_PROFILE", "LIVE_ACTIVITY_BUNDLE_ID", "LIVE_ACTIVITY_PROFILE", "NOTIFICATION_SERVICE_BUNDLE_ID", "NOTIFICATION_SERVICE_PROFILE", "TEAM_ID")
 load("//apple:entitlements.bzl", "entitlements_follow_signing_test", "signed_entitlements")
-load("//apple:swift.bzl", "IOS_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
+load("//apple:swift.bzl", "APPLE_ONLY", "IOS_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 exports_files(
     ["entitlements_follow_signing_test.py"],
@@ -198,6 +198,7 @@ swift_test(
         "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
         "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",
     ],
+    target_compatible_with = APPLE_ONLY,
 )
 
 swift_test(
@@ -217,6 +218,7 @@ swift_test(
         "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
         "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",
     ],
+    target_compatible_with = APPLE_ONLY,
 )
 
 config_setting(
@@ -257,12 +259,14 @@ build_test(
     name = "mac_app_build_test",
     size = "small",
     targets = [":AlondraMac"],
+    target_compatible_with = APPLE_ONLY,
 )
 
 build_test(
     name = "ios_app_build_test",
     size = "small",
     targets = [":AlondraiOS"],
+    target_compatible_with = APPLE_ONLY,
 )
 
 swift_library(

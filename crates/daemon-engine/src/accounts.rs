@@ -48,7 +48,7 @@ pub struct Claude {
 }
 
 impl Claude {
-    fn of(domain: &dyn Runtime) -> Option<Self> {
+    pub(crate) fn of(domain: &dyn Runtime) -> Option<Self> {
         let (backend, _) = domain.sdk()?;
         let backend = backend.for_provider(Provider::Claude, domain.home()).ok()?;
         let path = backend.native_environment.get("PATH").cloned().unwrap_or_default();
@@ -58,7 +58,7 @@ impl Claude {
     }
 
     /// The profile the default account runs with: the one the daemon was set up with.
-    fn default_profile(&self) -> Option<PathBuf> {
+    pub(crate) fn default_profile(&self) -> Option<PathBuf> {
         claude_account::configured_profile(&|key: &str| self.environment.get(key).cloned())
     }
 
@@ -643,7 +643,9 @@ pub fn check_current(domain: &dyn Runtime, home: &Path) -> alondra_engine_ports:
             statuses.sort_by_key(|status| order.iter().position(|key| key.provider == status.provider && key.account == status.id));
             let user_home = Claude::user_home(domain);
             for status in &mut statuses { status.profile = alondra_core::accounts::shown_profile(home, &user_home, &AccountKey::new(status.provider, status.id.clone())); }
+            let ended_waits = crate::sign_in_records::ended_waits(domain, home, &fence.state, &statuses);
             commands.push(Command::RecordAccounts { accounts: statuses, reserve: Share::of(config.distribution.reserve) });
+            commands.extend(ended_waits);
             commands.push(Command::RecordAccountConfiguration { order, version: version(&config) });
             for report in reports {
                 if !report.signed_in { continue; }

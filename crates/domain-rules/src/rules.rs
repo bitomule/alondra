@@ -120,6 +120,7 @@ pub(crate) fn apply(
         Command::AcknowledgeRequestTasks => acknowledge_request_tasks(domain, actor, effects, created)?,
         Command::RecordAccounts { accounts, reserve } => record_accounts_command(domain, actor, accounts, reserve, lifecycles)?,
         Command::RecordAccountPolicyRefused { provider, account } => record_account_policy_refused(domain, actor, provider, account)?,
+        Command::RecordSessionWorked { account, cards } => record_session_worked(domain, actor, account, cards, lifecycles)?,
         Command::RecordDistribution { policy, move_when_exhausted } => record_distribution(domain, actor, policy, move_when_exhausted)?,
         Command::ChangeAccounts { provider, change } => change_accounts_command(domain, actor, provider, change)?,
         Command::SetAccountOrder { order, expected_config_version } => set_account_order(domain, actor, order, expected_config_version)?,

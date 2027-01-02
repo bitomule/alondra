@@ -665,7 +665,11 @@ impl AgentHost for InProcessHosts {
 
     fn end_holders(&self, state_dir: &Path) -> io::Result<Retained> {
         private_directory(state_dir)?;
-        let host = self.0.host(state_dir).ok_or(io::ErrorKind::NotFound)?;
+        let Some(host) = self.0.host(state_dir) else {
+            // A folder that held a host keeps its lock, which nobody holds now: nothing to end.
+            let held_one = self.0.folders().contains_key(state_dir);
+            return if held_one { self.claim(state_dir) } else { Err(io::ErrorKind::NotFound.into()) };
+        };
         self.0.ask(&host, Stop::Request);
         host.wait();
         match self.claim(state_dir)? {

@@ -129,7 +129,6 @@ pub enum SpecCmd {
 #[derive(Clone, Copy)]
 pub enum RecordKind {
     Adequate,
-    Composition,
     Judged,
     Reference,
 }
@@ -762,10 +761,6 @@ fn record(root: &Path, project: &Project, judgment: &LedgerJudgment, out: &mut d
         RecordKind::Adequate => Kind::Adequate,
         RecordKind::Judged => Kind::Judged,
         RecordKind::Reference => Kind::Reference,
-        RecordKind::Composition => {
-            writeln!(out, "{}", tr!("not_available_for_engine: `composition` judges a parent rule of a Probata project; Alondra's own spec engine has none", "not_available_for_engine: `composition` juzga una regla madre de un proyecto Probata; el motor de specs propio de Alondra no las tiene"))?;
-            return Ok(false);
-        }
     };
     let verdict = match verdict {
         RecordVerdict::Met => Verdict::Met,

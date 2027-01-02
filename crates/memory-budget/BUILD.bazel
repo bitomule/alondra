@@ -63,7 +63,7 @@ opt_test_of(
     crate_root = "src/lib.rs",
     edition = "2024",
     # The project's runner is a shell script.
-    env = {"HOME": ".", "TEST_EXECS": "/usr/bin/git /bin/sh /bin/cat /usr/bin/dirname"},
+    env = {"HOME": ".", "TEST_EXECS": "/usr/bin/git /bin/sh"},
     version = VERSION,
     deps = DEPS,
 )

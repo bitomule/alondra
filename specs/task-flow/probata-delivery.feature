@@ -8,9 +8,10 @@ Feature: A task of a Probata project is validated and delivered
   fingerprint Alondra reads of the commit, a verdict of the validator is taken only with the worktree
   at that commit, and the delivery goes out only when nothing is left. What changes is what is listed
   and where the results live. A test or a judgment is named by its rule and what proves it,
-  "billing/refund-what-is-left [unit]", and a composition by its parent rule alone,
-  "billing/refunds". Probata lists tests to pass, judgments of an agent and the composition of a
-  parent rule, and never adequacy; what a person judges is the subject of
+  "billing/refund-what-is-left [unit]". Since Probata 0.14 a rule with a test is proved by one green
+  run of every test of the project at the content of the commit, named "complete": Probata lists that
+  run, the tests that failed in it, and judgments of an agent; never adequacy, and no group of rules
+  is reviewed, so a composition recorded before counts for nothing. What a person judges is the subject of
   "task-flow/person-judgment". A round lists what the commit does not hold valid in the ledger, and a
   valid result counts whoever recorded it: this task, another task, or a clone outside any round.
   Which branch a check belongs to is never asked. Probata's ledger is in git outside the branch, so
@@ -34,11 +35,12 @@ Feature: A task of a Probata project is validated and delivered
     Then a round opens at "c1"
     And it lists exactly "billing/refund-what-is-left [agent]" as "judged", at the fingerprint Alondra read of "c1"
 
-  @id:the-composition-of-a-parent-is-listed @bazel
-  Scenario: The composition of a parent rule is one more judgment
-    Given "billing" also has the rule "Refunds" with the scenarios "Refund in full" and "Refund in part", both passed, and its composition has no record
+  @id:the-complete-run-holds-the-round-back @bazel
+  Scenario: The complete run holds the round back, not each test it proves
+    Given the complete run of the tests has no green line at the content of "c1", so "billing/refund-what-is-left [unit]" waits for it
     When the agent calls "ready_for_validation"
-    Then the round lists "billing/refunds" as "composition"
+    Then it is refused with "suites_not_passed" naming "complete" and the tool "spec_run"
+    And "billing/refund-what-is-left [unit]" is not named
 
   @id:tests-pass-first @bazel
   Scenario: A test without a pass holds the round back
@@ -210,9 +212,8 @@ Feature: A task of a Probata project is validated and delivered
     When Alondra reads it
     Then each has the same kind, state and fingerprint
 
-  @id:the-skill-says-it @agent
+  @id:the-skill-says-it @bazel
   Scenario: The validator's skill says what changes in a Probata project
-    Criteria: it says how a check is named, that "spec_run" runs the tests and "record_validation" writes the judgments and compositions, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
     Given "plugin/skills/spec-validation/SKILL.md"
-    When its part for a Probata project is read
-    Then it says how a check is named, that "spec_run" runs the tests and "record_validation" writes the judgments and compositions, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
+    When the text of its part for a Probata project is searched
+    Then it says how a check is named, that "spec_run" runs the tests and "record_validation" writes the judgments, that no group of rules is reviewed, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked

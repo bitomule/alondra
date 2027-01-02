@@ -46,11 +46,9 @@ Feature: Work reaches a validator only with its suites passed on its commit
     When its agent calls "ready_for_validation"
     Then it is refused with "suites_not_passed" naming "billing/unit"
 
-  @id:rules-say-it @agent
+  @id:rules-say-it @bazel
   Scenario: The implementer's rules say to pass the suites first
-    Criteria: it says to call "spec_run" without a component, which runs every suite not validated and a command several suites share only once, on the commit it hands over, and to commit the entries before "ready_for_validation"
-    Criteria: it says that when a scenario clashes with a rule of the repository, or fails in two rounds, the implementer asks for a change of specs with "request_spec_change" or asks the user, instead of trying another way
     Given the rules a node reads in "plugin/skills/alondra/SKILL.md"
-    When the part for an implementer is read
+    When the text of the part for an implementer is searched
     Then it says to call "spec_run" without a component, which runs every suite not validated and a command several suites share only once, on the commit it hands over, and to commit the entries before "ready_for_validation"
     And it says that when a scenario clashes with a rule of the repository, or fails in two rounds, the implementer asks for a change of specs with "request_spec_change" or asks the user, instead of trying another way

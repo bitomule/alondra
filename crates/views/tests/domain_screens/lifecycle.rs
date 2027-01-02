@@ -138,6 +138,36 @@ fn the_screens_show_one_sign_in_card_and_name_the_wait_of_the_other_task() {
     assert!(other.contains("Te necesita") && other.contains("Espera a que inicies sesión en Claude"), "{other}");
 }
 
+// 2026-12-31: six tasks of one account stopped on different credentials of it, and a Spanish app
+// showed six cards in English.
+// spec: usage-hold/signed-out-account-keeps-its-work/every-task-of-a-signed-out-account-waits-behind-one-card-whichever-sign-in-each-card-names
+#[test]
+fn tasks_that_stopped_on_different_sign_ins_show_one_card_in_the_language_of_the_app() {
+    use alondra_core::accounts::AccountState::SignedIn;
+    use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot, text::Lang};
+    let mut s = world();
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
+    accounts_seen(&mut s, &[("default", SignedIn), ("work", SignedIn)]);
+    s.accounts.iter_mut().find(|account| account.id.is_default()).unwrap().name = "Personal".into();
+    for (task, node) in [("t", "a"), ("u", "b"), ("v", "c")] { sdk_turn_on(&mut s, task, node, "turn-1", None); }
+    let mut pushes = notices(&fail_turn(&mut s, "t", "turn-1", "authentication_failed", Some(401)));
+    s.accounts.iter_mut().find(|account| account.id.is_default()).unwrap().sign_ins = 2;
+    for task in ["u", "v"] { pushes += notices(&fail_turn(&mut s, task, "turn-1", "authentication_failed", Some(401))); }
+    assert_eq!(pushes, 1);
+    let listed = listed_holds(&s);
+    assert_eq!(listed.len(), 1, "one card for the account: {listed:?}");
+    let index = ReadIndex::build(&s);
+    let live = LiveSnapshot::default();
+    let home = |lang| serde_json::to_string(&build("home", RenderContext { domain: &s, index: &index, live: &live, client: Client::Ios, lang,
+        transport: Transport::Loopback, cursor: "test", rendered_at: "" }).unwrap()).unwrap();
+    let es = home(Lang::Es);
+    assert!(es.contains("Inicia sesión en la cuenta de Claude Personal en el Mac"), "{es}");
+    assert!(es.contains("La sesión de Personal caducó y esperan 3 tareas."), "{es}");
+    assert!(!es.contains("Sign in to"), "{es}");
+    let en = home(Lang::En);
+    assert!(en.contains("Sign in to the Claude account Personal on the Mac"), "{en}");
+}
+
 #[test]
 fn a_turn_that_stays_open_after_claude_accepted_its_interrupt_can_be_forced_to_stop_once() {
     use alondra_core::text::Lang;

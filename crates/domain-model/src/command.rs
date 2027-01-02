@@ -1286,6 +1286,12 @@ pub enum Command {
         provider: alondra_core::accounts::Provider,
         account: alondra_core::accounts::AccountId,
     },
+    /// The program of `account`'s provider recorded in the account's folder that its session worked
+    /// after the sign-ins `cards` ask for expired: the tasks those cards hold go on.
+    RecordSessionWorked {
+        account: alondra_core::accounts::AccountKey,
+        cards: Vec<InteractionId>,
+    },
     /// The daemon's schedule: one task held by `hold` goes on, to probe whether Claude works again;
     /// for a limit, one of `account`'s when it names one.
     ProbeClaudeAccess {

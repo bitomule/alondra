@@ -1,6 +1,6 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
-load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
+load("//apple:swift.bzl", "APPLE_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 swift_library(
     name = "AlondraAttachments",
@@ -24,6 +24,7 @@ swift_test(
         ":AlondraAttachments",
         "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
     ],
+    target_compatible_with = APPLE_ONLY,
 )
 
 filegroup(

@@ -156,7 +156,7 @@ private final class MacServiceWindowContext {
         let viewsFeed = await services.viewsFeed
         let viewActionSender = await services.viewActionSender
         guard !Task.isCancelled else { return }
-        storedFiles = StoredFiles { try await viewsFeed.fetchAttachment($0) }
+        storedFiles = StoredFiles(fetch: { try await viewsFeed.fetchAttachment($0) }, isGone: FeedError.attachmentIsGone)
         attachmentFiles = CardAttachmentFiles(directory: CardAttachmentFiles.defaultDirectory, download: { attachment, file, progress in
             try await viewsFeed.downloadAttachment(attachment, to: file, progress: progress)
         }, isGone: FeedError.attachmentIsGone)

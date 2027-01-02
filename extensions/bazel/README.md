@@ -10,17 +10,28 @@ A test wrapper can opt in to discovering data files with the Bazel tag
 `probata-data-tests`. The host asks the evidence operation to assess the
 observed summaries before crediting checks.
 
+## Every test of the workspace
+
+In the complete run (`probata validate`) the extension runs every test target of the workspace, cited by a rule or not, in one `bazel test`: the ones
+`bazel query 'tests(//...)'` gives, without those tagged `manual`. One that fails makes the run red. Bazel answers from its own cache for the targets whose
+inputs did not change, and Probata keeps nothing for each target. `tests` chooses others with a query expression:
+
+```toml
+[runner.bazel]
+tests = "//... except //e2e/..."
+```
+
+A target a rule cites always runs, whatever `tests` says. A target Bazel skips because it does not support this platform is not a failure when no rule cites it;
+when one does, that rule has no proof here and the run is red. The complete run needs Bazel 7 or later (`--skip_incompatible_explicit_targets`).
+
+With `inputs` in `[runner.bazel]` its tests are a run apart and only the targets the rules cite run.
+
 ## Discover test targets
 
 A project with ordinary test rules needs no mapping table. Given a mark
 of a rule it runs, the runner uses Bazel's own graph to find the test
 targets that list the marked file in `srcs`, or name it as their
 `entry_point` (`js_test`).
-
-```toml
-[runner.bazel]
-selectors = ["**/BUILD.bazel", "MODULE.bazel*"]
-```
 
 Discovery issues one `bazel query` per resolution for all `*_test` rules and
 filegroups under `//...`. It follows nested filegroups across packages and
@@ -37,7 +48,6 @@ files while ordinary shell tests still use their own `srcs`.
 ```toml
 [runner.bazel]
 data = ["//:extensions_test"]
-selectors = ["**/BUILD.bazel", "MODULE.bazel*", "tools/extensions_test.sh"]
 ```
 
 A source match takes priority over all wrappers. If no source matches,
@@ -79,27 +89,14 @@ so they cannot supply the required per-target summaries.
 
 - `command: ["bazelisk"]` sets the program and startup arguments for both
   queries and tests. `test: ["--config=testing"]` supplies test flags only.
-  Declare BUILD files and other files that choose which tests run in
-  `selectors`. Changes to these files reopen its checks. Use
-  `inputs` for helpers and fixtures that only affect execution. Discovery
-  runs during verification. The host uses fingerprints
-  to decide whether verification is necessary before it queries Bazel.
-- Each test target has a fingerprint: its rule, its sources and the fingerprints
-  of everything it depends on, from one `bazel query deps(...)`, plus the test
-  flags, `MODULE.bazel`, its lock file, `.bazelrc` and `.bazelversion`. A pass
-  is recorded per target in `.probata/runs/bazel-targets.json`. A later run
-  executes only the targets whose fingerprint changed, so after a rebase that
-  changes one package only its targets and their dependents repeat. A target
-  that several checks share runs once. Failed, flaky or refused
-  runs record nothing. The evidence lists every fingerprint and the reused targets.
-- One `bazel test` runs the sorted union of all targets needed by the batch.
+  Discovery runs when the tests run, never with `--list`.
+- One `bazel test` runs the sorted union of all targets.
   Bazel handles caching and parallel execution.
 - The extension reads the Build Event Protocol JSON report for that invocation.
   Every target required by a check needs a `PASSED` summary. Cached successes
   count. Missing, skipped and flaky results do not count as passes.
-- Exit 3 with a reported test failure allows unrelated checks to pass if all
-  their targets passed. If two checks depend on the failing target, neither
-  receives a pass. A broken or incomplete report, a mismatched exit code or
+- Exit 3 with a reported test failure names the checks and the uncited targets that
+  failed, and the run is red. If two checks depend on the failing target, both fail. A broken or incomplete report, a mismatched exit code or
   an infrastructure failure rejects the run.
 - A target result proves that its suite passed. It cannot establish that an
   individual assertion ran or that a test correctly covers its rule. A reviewer

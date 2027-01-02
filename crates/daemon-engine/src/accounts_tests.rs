@@ -17,6 +17,8 @@ mod antigravity_usage_tests;
 mod model_catalog_tests;
 #[path = "accounts_tests/program_updates_tests.rs"]
 mod program_updates_tests;
+#[path = "accounts_tests/sign_in_records_tests.rs"]
+mod sign_in_records_tests;
 #[path = "accounts_tests/usage_hold_tests.rs"]
 mod usage_hold_tests;
 
