@@ -175,7 +175,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -233,11 +233,11 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v56ea7936651949be"
+        "version": "va97259335a5ce016"
       },
       "summary": "Codex 0.180.0 available",
       "title": "Programs",
-      "version": "veac65d1335025812",
+      "version": "v01e71826716e7336",
       "view": "programs"
     }
   },
@@ -393,7 +393,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -447,10 +447,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Programs",
-      "version": "v5b4934f476a085b8",
+      "version": "v28dba5f4a084b752",
       "view": "programs"
     }
   },
@@ -753,7 +753,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -807,11 +807,11 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "summary": "Updated automatically",
       "title": "Models and prices",
-      "version": "ve8745b1dbff84464",
+      "version": "va9147cf2a7a55904",
       "view": "model_prices"
     }
   },
@@ -1478,7 +1478,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -1532,10 +1532,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Read the update",
-      "version": "v749c5a2bfa31a9e1",
+      "version": "ve89037298b3908ff",
       "view": "card"
     }
   },
@@ -3480,7 +3480,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -3534,10 +3534,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Alondra reads GitHub more often when many pull requests are open",
-      "version": "v94b663b16d9946cb",
+      "version": "v0f06e4785b9fda32",
       "view": "card"
     }
   },
@@ -3858,7 +3858,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -3912,10 +3912,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Partial refunds",
-      "version": "vec8573b1075b9dfe",
+      "version": "vdfb5fa7e6bbc8ffe",
       "view": "task"
     }
   },
@@ -4100,7 +4100,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -4154,10 +4154,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Specs of “Partial refunds”",
-      "version": "v24fe72265a31ae71",
+      "version": "v7081c942ffb97356",
       "view": "task_specs"
     }
   },
@@ -5402,7 +5402,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -5456,10 +5456,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Specs of “Partial refunds”",
-      "version": "v2bc2f19611ac6599",
+      "version": "v9e52f845a259e7c6",
       "view": "task_specs"
     }
   },
@@ -7368,7 +7368,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7422,10 +7422,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Your edit of the specs of “Partial refunds”",
-      "version": "vd1e1c527fd0edd01",
+      "version": "v577662560ddfbc43",
       "view": "task_specs"
     }
   },
@@ -7625,7 +7625,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7679,10 +7679,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Body 0",
-      "version": "v5f006a9851570f44",
+      "version": "v150eeaa9cb3521d6",
       "view": "card"
     }
   },
@@ -7989,7 +7989,7 @@
         }
       ],
       "status": {
-        "badge": 5,
+        "badge": 6,
         "counts": [
           {
             "id": "inbox",
@@ -8043,9 +8043,9 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v57fe10f851b10798"
+        "version": "vb39d5db67244f9d8"
       },
-      "version": "vc5a83b7cc7643822",
+      "version": "va6a9fd58bbce69b8",
       "view": "home"
     }
   },
@@ -8759,7 +8759,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -8817,11 +8817,11 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v092e8c08e30f8520"
+        "version": "vbbe2bbdebd29c849"
       },
       "summary": "Codex 0.180.0 disponible",
       "title": "Programas",
-      "version": "v2a90c78b5469c0e8",
+      "version": "v0eb597ede1e0d965",
       "view": "programs"
     }
   },
@@ -8977,7 +8977,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -9031,10 +9031,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Programas",
-      "version": "v7a1e64613c32d580",
+      "version": "v3c0df619feee8cd7",
       "view": "programs"
     }
   },
@@ -9337,7 +9337,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -9391,11 +9391,11 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "summary": "Se actualizan solos",
       "title": "Modelos y precios",
-      "version": "v1653f7d33265b0dc",
+      "version": "v403b30ec73a1d321",
       "view": "model_prices"
     }
   },
@@ -10062,7 +10062,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -10116,10 +10116,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Read the update",
-      "version": "v2f3c56cae9cd5958",
+      "version": "vd25b699041dd8f1c",
       "view": "card"
     }
   },
@@ -12064,7 +12064,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -12118,10 +12118,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Alondra lee GitHub más a menudo cuando hay muchas pull requests abiertas",
-      "version": "v426817bfb27e407d",
+      "version": "v642b59930c0c6483",
       "view": "card"
     }
   },
@@ -12442,7 +12442,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -12496,10 +12496,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Partial refunds",
-      "version": "vd7e2e0ed8b4e26a5",
+      "version": "vbb1101f3b320ed1c",
       "view": "task"
     }
   },
@@ -12684,7 +12684,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -12738,10 +12738,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Specs de «Partial refunds»",
-      "version": "v69318e5b5dc646ec",
+      "version": "v0d360407a8e8621e",
       "view": "task_specs"
     }
   },
@@ -13986,7 +13986,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -14040,10 +14040,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Specs de «Partial refunds»",
-      "version": "v392790228b53b160",
+      "version": "v4c9a685d9c4d5bbd",
       "view": "task_specs"
     }
   },
@@ -15952,7 +15952,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -16006,10 +16006,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Tu edición de las specs de «Partial refunds»",
-      "version": "v6205abba25ad3eea",
+      "version": "vd09bb1e205cf3d4d",
       "view": "task_specs"
     }
   },
@@ -16209,7 +16209,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -16263,10 +16263,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Body 0",
-      "version": "v9ab210cdde268c77",
+      "version": "v4bb63d465c0e30da",
       "view": "card"
     }
   },
@@ -16573,7 +16573,7 @@
         }
       ],
       "status": {
-        "badge": 5,
+        "badge": 6,
         "counts": [
           {
             "id": "inbox",
@@ -16627,9 +16627,9 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v490a1d0f519eae0e"
+        "version": "v6cf7106815bbd3f2"
       },
-      "version": "v4e8b29756c97c203",
+      "version": "v95f9103e7e478ab8",
       "view": "home"
     }
   },

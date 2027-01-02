@@ -105,7 +105,9 @@ DETAIL_SUITES = [
 
 TRIAGE_SUITE = "TriageSnapshotTests"
 
-# The suites take about 200 seconds in one simulator, so three targets run them side by side, each
+DESK_SUITE = "DeskLookSnapshotTests"
+
+# The suites take about 450 seconds in one simulator, so four targets run them side by side, each
 # on its own simulator slot. The screen one skips what the others run: a new suite always runs.
 # `spec_tests` are the files whose spec marks the target proves: Probata finds a test through the
 # sources of its own rule, and these live in the library.
@@ -142,7 +144,8 @@ TRIAGE_SUITE = "TriageSnapshotTests"
     )
     for name, test_filter, spec_tests in [
         ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), ["CardDetailSnapshotTests.swift"]),
-        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [TRIAGE_SUITE]]), ["CardGalleryTests.swift", "ClaudeAccountsSnapshotTests.swift", "ClientScreensTests.swift", "DesignSnapshotTests.swift", "DeskLookSnapshotTests.swift", "HugeContentTests.swift", "LiveActivitySnapshotTests.swift", "SpecMapScreenTests.swift", "SpecMapSnapshotTests.swift", "SpecSheetSnapshotTests.swift", "TasksSnapshotTests.swift"]),
+        ("AlondraDeskSnapshotTests", DESK_SUITE, ["DeskLookSnapshotTests.swift"]),
+        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [DESK_SUITE, TRIAGE_SUITE]]), ["CardGalleryTests.swift", "ClaudeAccountsSnapshotTests.swift", "ClientScreensTests.swift", "DesignSnapshotTests.swift", "HugeContentTests.swift", "LiveActivitySnapshotTests.swift", "SpecMapScreenTests.swift", "SpecMapSnapshotTests.swift", "SpecSheetSnapshotTests.swift", "TasksSnapshotTests.swift"]),
         ("AlondraTriageSnapshotTests", TRIAGE_SUITE, ["TriageSnapshotTests.swift"]),
     ]
 ]
@@ -151,6 +154,7 @@ test_suite(
     name = "AlondraSnapshotTests",
     tests = [
         ":AlondraDetailSnapshotTests",
+        ":AlondraDeskSnapshotTests",
         ":AlondraScreenSnapshotTests",
         ":AlondraTriageSnapshotTests",
     ],

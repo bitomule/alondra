@@ -175,7 +175,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -233,11 +233,11 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v56ea7936651949be"
+        "version": "va97259335a5ce016"
       },
       "summary": "Codex 0.180.0 available",
       "title": "Programs",
-      "version": "v3c51c470a4469e12",
+      "version": "v161bd9de08d092d2",
       "view": "programs"
     }
   },
@@ -393,7 +393,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -447,10 +447,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Programs",
-      "version": "v08e4d5b823052467",
+      "version": "vaa65de0bc28f1d7e",
       "view": "programs"
     }
   },
@@ -858,7 +858,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -912,11 +912,11 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "summary": "Updated automatically",
       "title": "Models and prices",
-      "version": "vb6376c35667164ca",
+      "version": "v38e418ce0d20b37a",
       "view": "model_prices"
     }
   },
@@ -1608,7 +1608,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -1662,10 +1662,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Read the update",
-      "version": "vd8ebe12e4dad0a34",
+      "version": "vb2f8a620213d170d",
       "view": "card"
     }
   },
@@ -3630,7 +3630,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -3684,10 +3684,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v373eae28b1bd0fe8"
+        "version": "v1436268c54d02ddb"
       },
       "title": "Alondra reads GitHub more often when many pull requests are open",
-      "version": "v5218505477c206fc",
+      "version": "v85f30727df8c7438",
       "view": "card"
     }
   },
@@ -4015,7 +4015,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -4069,10 +4069,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Partial refunds",
-      "version": "v53b3df0529d27b36",
+      "version": "v8362b9653d57f296",
       "view": "task"
     }
   },
@@ -4257,7 +4257,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -4311,10 +4311,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Specs of “Partial refunds”",
-      "version": "v848e5671216c1255",
+      "version": "vfdd65030d9d6847b",
       "view": "task_specs"
     }
   },
@@ -5559,7 +5559,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -5613,10 +5613,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Specs of “Partial refunds”",
-      "version": "v061b1cd704349830",
+      "version": "vcd96a734187a468c",
       "view": "task_specs"
     }
   },
@@ -7525,7 +7525,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7579,10 +7579,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Your edit of the specs of “Partial refunds”",
-      "version": "vb5cf50aa7b0688fc",
+      "version": "v97e57bdfda417374",
       "view": "task_specs"
     }
   },
@@ -7802,7 +7802,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -7856,10 +7856,10 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v1d5402141e610c2b"
+        "version": "v0bb42d01f0136808"
       },
       "title": "Body 0",
-      "version": "vd264cb7664a2822b",
+      "version": "v3b8201db290969a6",
       "view": "card"
     }
   },
@@ -7963,7 +7963,7 @@
             }
           ],
           "status": {
-            "badge": 5,
+            "badge": 6,
             "counts": [
               {
                 "id": "inbox",
@@ -8017,10 +8017,10 @@
                 "other": "{count} tasks working"
               }
             ],
-            "version": "v57fe10f851b10798"
+            "version": "vb39d5db67244f9d8"
           },
           "title": "Body 0",
-          "version": "vc0ecb70b2d56edf2",
+          "version": "v3ce02fb13fe424ac",
           "view": "card"
         },
         {
@@ -8081,7 +8081,7 @@
             }
           ],
           "status": {
-            "badge": 5,
+            "badge": 6,
             "counts": [
               {
                 "id": "inbox",
@@ -8135,10 +8135,10 @@
                 "other": "{count} tasks working"
               }
             ],
-            "version": "v57fe10f851b10798"
+            "version": "vb39d5db67244f9d8"
           },
           "title": "Internal",
-          "version": "v3f2f974830e20638",
+          "version": "vc49edf758cdfaf13",
           "view": "card"
         },
         {
@@ -8286,7 +8286,7 @@
             }
           ],
           "status": {
-            "badge": 5,
+            "badge": 6,
             "counts": [
               {
                 "id": "inbox",
@@ -8340,10 +8340,10 @@
                 "other": "{count} tasks working"
               }
             ],
-            "version": "v57fe10f851b10798"
+            "version": "vb39d5db67244f9d8"
           },
           "title": "Add the parser",
-          "version": "v8fc8af9ff3f23b3d",
+          "version": "v92633300e6419ab2",
           "view": "card"
         }
       ],
@@ -8566,7 +8566,7 @@
         }
       ],
       "status": {
-        "badge": 5,
+        "badge": 6,
         "counts": [
           {
             "id": "inbox",
@@ -8620,9 +8620,9 @@
             "other": "{count} tasks working"
           }
         ],
-        "version": "v71db310a7b1bc062"
+        "version": "v6896dfb572edf6ee"
       },
-      "version": "v709acf6dc80dfe40",
+      "version": "v5b5d4bed46a200cd",
       "view": "sidebar"
     }
   },
@@ -9330,7 +9330,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -9388,11 +9388,11 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v092e8c08e30f8520"
+        "version": "vbbe2bbdebd29c849"
       },
       "summary": "Codex 0.180.0 disponible",
       "title": "Programas",
-      "version": "vebcde3ae2bc18926",
+      "version": "v25935da7a7cbfdf0",
       "view": "programs"
     }
   },
@@ -9548,7 +9548,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -9602,10 +9602,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Programas",
-      "version": "v253a3748e0ca8671",
+      "version": "v4ac0150944e478c1",
       "view": "programs"
     }
   },
@@ -10013,7 +10013,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -10067,11 +10067,11 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "summary": "Se actualizan solos",
       "title": "Modelos y precios",
-      "version": "v8fbc617ea36b1ab6",
+      "version": "v1c6a23c0e4e952d2",
       "view": "model_prices"
     }
   },
@@ -10763,7 +10763,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -10817,10 +10817,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Read the update",
-      "version": "vb3926f276c502807",
+      "version": "vbcaa0a7e2262b078",
       "view": "card"
     }
   },
@@ -12785,7 +12785,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -12839,10 +12839,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vdeb0f87f1ac7ca66"
+        "version": "v1e50bcebda191222"
       },
       "title": "Alondra lee GitHub más a menudo cuando hay muchas pull requests abiertas",
-      "version": "v95474c91ac414106",
+      "version": "v06f646bdaf029ed1",
       "view": "card"
     }
   },
@@ -13170,7 +13170,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -13224,10 +13224,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Partial refunds",
-      "version": "v4d06ca11d4f4c392",
+      "version": "v8f878e45c687c600",
       "view": "task"
     }
   },
@@ -13412,7 +13412,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -13466,10 +13466,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Specs de «Partial refunds»",
-      "version": "va6dee011a4441d20",
+      "version": "v8083a9a8dc2f37d9",
       "view": "task_specs"
     }
   },
@@ -14714,7 +14714,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -14768,10 +14768,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Specs de «Partial refunds»",
-      "version": "v412dbab67a523bdd",
+      "version": "vcf63a2f3c3c13e1a",
       "view": "task_specs"
     }
   },
@@ -16680,7 +16680,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -16734,10 +16734,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Tu edición de las specs de «Partial refunds»",
-      "version": "vd49a635bc7f9429d",
+      "version": "vbe7310c2d2ffe7ff",
       "view": "task_specs"
     }
   },
@@ -16957,7 +16957,7 @@
         }
       ],
       "status": {
-        "badge": 3,
+        "badge": 4,
         "counts": [
           {
             "id": "inbox",
@@ -17011,10 +17011,10 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "v3af9f12242c047a4"
+        "version": "vc0827ae8e6d12efa"
       },
       "title": "Body 0",
-      "version": "v84e758837b975150",
+      "version": "v4a286cb4fe08e4f3",
       "view": "card"
     }
   },
@@ -17118,7 +17118,7 @@
             }
           ],
           "status": {
-            "badge": 5,
+            "badge": 6,
             "counts": [
               {
                 "id": "inbox",
@@ -17172,10 +17172,10 @@
                 "other": "{count} tareas trabajando"
               }
             ],
-            "version": "v490a1d0f519eae0e"
+            "version": "v6cf7106815bbd3f2"
           },
           "title": "Body 0",
-          "version": "vf7aabbf163b5679a",
+          "version": "v7e4a6f934be60d80",
           "view": "card"
         },
         {
@@ -17236,7 +17236,7 @@
             }
           ],
           "status": {
-            "badge": 5,
+            "badge": 6,
             "counts": [
               {
                 "id": "inbox",
@@ -17290,10 +17290,10 @@
                 "other": "{count} tareas trabajando"
               }
             ],
-            "version": "v490a1d0f519eae0e"
+            "version": "v6cf7106815bbd3f2"
           },
           "title": "Internal",
-          "version": "v8375c553590bde4f",
+          "version": "v8c07652bb000ab9d",
           "view": "card"
         },
         {
@@ -17441,7 +17441,7 @@
             }
           ],
           "status": {
-            "badge": 5,
+            "badge": 6,
             "counts": [
               {
                 "id": "inbox",
@@ -17495,10 +17495,10 @@
                 "other": "{count} tareas trabajando"
               }
             ],
-            "version": "v490a1d0f519eae0e"
+            "version": "v6cf7106815bbd3f2"
           },
           "title": "Add the parser",
-          "version": "v88f45a1cf66cf217",
+          "version": "ve8fa64279e08c24b",
           "view": "card"
         }
       ],
@@ -17721,7 +17721,7 @@
         }
       ],
       "status": {
-        "badge": 5,
+        "badge": 6,
         "counts": [
           {
             "id": "inbox",
@@ -17775,9 +17775,9 @@
             "other": "{count} tareas trabajando"
           }
         ],
-        "version": "vb85f5a3f32febfc2"
+        "version": "v2474caa1b08550f4"
       },
-      "version": "v5087d98eb9de7045",
+      "version": "v628c48edfadfe99a",
       "view": "sidebar"
     }
   },

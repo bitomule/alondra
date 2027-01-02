@@ -7,7 +7,7 @@ Feature: How Alondra looks in each way of holding the iPhone Duo
     Then with no crease the list is on the left, with what waits above the tasks, and what is open is on the right
     And like a book the list is on one side of the crease and what is open on the other
     And like a laptop the text of the card is above the crease, and its answers and the list are below it
-    And the texts, buttons and titles drawn on the crease are 0, and each half shows some of them
+    And, leaving out the bar whose place the system chooses, the texts, buttons and titles drawn on the crease are 0, and each half shows some of them
 
   Scenario: The reply sits right over the keyboard
     Given a card with a half-written reply

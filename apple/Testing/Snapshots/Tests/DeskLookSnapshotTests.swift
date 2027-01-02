@@ -172,9 +172,10 @@ final class DeskLookSnapshotTests: XCTestCase {
         }
     }
 
-    /// The largest step between two neighbouring pixels: the background moves by a few levels, and
+    /// The largest step between two neighbouring pixels: the background and the
+    /// shadows move by up to a dozen levels, the faintest line of the design by 18, and
     /// the edge of a letter, a button or a border by many more.
-    private static let backgroundEdge = 12, drawnEdge = 60
+    private static let backgroundEdge = 16, drawnEdge = 60
 
     // MARK: The desk on screen
 
