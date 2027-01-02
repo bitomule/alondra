@@ -119,6 +119,7 @@ TRIAGE_SUITE = "TriageSnapshotTests"
             "//fixtures/views:all",
             "//fixtures/views:cards",
             "//fixtures/views:delivery_captures",
+            "//fixtures/views:design_choices",
             "//fixtures/views:metrics",
             "//fixtures/views:newer_daemon",
         ] + ["Tests/" + file for file in spec_tests],

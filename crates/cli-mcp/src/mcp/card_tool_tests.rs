@@ -1038,6 +1038,23 @@ fn a_result_and_a_document_carry_their_relative_images_and_the_node_hears_which_
     assert_eq!(notice, None);
 }
 
+// spec: design-choices/an-image-written-in-the-text-of-a-question-is-shown
+#[test]
+fn a_question_carries_the_images_of_its_text_and_the_node_hears_which_stayed_out() {
+    use sha2::Digest as _;
+    let dir = crate::test_support::Directory::new();
+    let (cwd, home) = (dir.join("worktree"), dir.join("home"));
+    std::fs::create_dir_all(cwd.join("designs")).unwrap();
+    std::fs::create_dir_all(home.join("files")).unwrap();
+    std::fs::write(cwd.join("designs/compact.png"), b"png").unwrap();
+    let digest: String = sha2::Sha256::digest(b"png").iter().map(|b| format!("{b:02x}")).collect();
+    let question = json!({"need":"Choose a design","content":{"kind":"options","body":"![Compact](designs/compact.png) ![Gone](designs/gone.png)"}});
+    let (carried, notice) = with_relative_images("ask", &question, &cwd, &home);
+    assert_eq!(carried["content"]["body"], format!("![Compact](/files?path=files/images/{digest}.png) ![Gone](designs/gone.png)"));
+    assert_eq!(std::fs::read(home.join(format!("files/images/{digest}.png"))).unwrap(), b"png");
+    assert!(notice.unwrap().contains("designs/gone.png (there is no such file in your working folder)"));
+}
+
 #[test]
 fn a_markdown_attachment_carries_the_images_its_table_cites() {
     use sha2::Digest as _;

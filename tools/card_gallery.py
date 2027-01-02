@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # implements: card-reading
 # implements: spec-summaries/captures
+# implements: design-choices/a-question-with-several-designs-reads-well-in-every-app
 """Joins the card gallery's pictures into its sheets: one per client, appearance and language.
 
 The pictures come from three tests that run only when asked:
@@ -29,6 +30,13 @@ Spanish only: `--test_arg=summaries_gallery` in place of `--test_arg=card_galler
 `--test_filter=MacCardGalleryTests/test_summariesGallery` on the Mac one.
 
     python3 tools/card_gallery.py --gallery visual-summaries tui ios mac
+
+A question with three designs of a screen is the gallery `design-choices`, in Spanish only:
+`--test_arg=designs_gallery` on the TUI target, `--test_filter=SpecSheetSnapshotTests/test_designsGallery`
+on the iPhone one and `--test_filter=MacSpecSheetSnapshotTests/test_designsGallery` on
+`//apple/Testing/MacSnapshots:AlondraMacSpecSheetSnapshotTests`.
+
+    python3 tools/card_gallery.py --gallery design-choices tui ios mac
 """
 
 import argparse
@@ -50,12 +58,13 @@ PICTURES = {
     "card-gallery": {"tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs", "ios": IOS / "card-gallery/ios", "mac": MAC / "AlondraMacSnapshotTests/test.outputs/card-gallery/mac"},
     "spec-map-apps": {"ios": IOS / "spec-map-apps/ios", "mac": MAC / "AlondraMacSpecMapTests/test.outputs/spec-map-apps/mac"},
     "visual-summaries": {"tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs/visual-summaries", "ios": IOS / "visual-summaries/ios", "mac": MAC / "AlondraMacSnapshotTests/test.outputs/visual-summaries/mac"},
+    "design-choices": {"tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs/design-choices", "ios": IOS / "design-choices/ios", "mac": MAC / "AlondraMacSpecSheetSnapshotTests/test.outputs/design-choices/mac"},
 }
-LANGUAGES = {"card-gallery": ("en", "es"), "spec-map-apps": ("en", "es"), "visual-summaries": ("es",)}
+LANGUAGES = {"card-gallery": ("en", "es"), "spec-map-apps": ("en", "es"), "visual-summaries": ("es",), "design-choices": ("es",)}
 WIDTH = {"card-gallery": {"tui": 830, "ios": 393, "mac": 900}, "spec-map-apps": {"ios": 590, "mac": 1100},
-         "visual-summaries": {"tui": 1110, "ios": 590, "mac": 1100}}
+         "visual-summaries": {"tui": 1110, "ios": 590, "mac": 1100}, "design-choices": {"tui": 1110, "ios": 590, "mac": 1100}}
 COLUMNS = {"card-gallery": {"tui": 4, "ios": 7, "mac": 4}, "spec-map-apps": {"ios": 6, "mac": 3},
-           "visual-summaries": {"tui": 2, "ios": 4, "mac": 2}}
+           "visual-summaries": {"tui": 2, "ios": 4, "mac": 2}, "design-choices": {"tui": 1, "ios": 2, "mac": 1}}
 NAME = re.compile(r"(?:card\.)?(en|es)-(light|dark)-(\d+)-(.+)\.(?:html|png)$")
 BACKGROUND = {"light": (246, 246, 246), "dark": (24, 24, 27)}
 INK = {"light": (40, 40, 40), "dark": (225, 225, 225)}

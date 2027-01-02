@@ -895,12 +895,13 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
     }
 }
 
-/// A document or result reaches the user with the images it cites from the node's worktree
+// implements: design-choices/an-image-written-in-the-text-of-a-question-is-shown
+/// A question, document or result reaches the user with the images it cites from the node's worktree
 /// copied into Alondra's files folder; the node hears about any it left out.
 fn with_relative_images(name: &str, args: &Value, cwd: &std::path::Path, home: &std::path::Path) -> (Value, Option<String>) {
     let mut args = args.clone();
     let mut skipped = vec![];
-    if name == "present_result" {
+    if matches!(name, "present_result" | "ask") {
         for pointer in ["/content/body", "/body"] {
             if let Some(body) = args.pointer_mut(pointer).filter(|b| b.is_string()) {
                 let (carried, left) = crate::doc_images::carry(body.as_str().unwrap_or_default(), cwd, home);
@@ -913,7 +914,7 @@ fn with_relative_images(name: &str, args: &Value, cwd: &std::path::Path, home: &
             }
         }
         skipped.extend(carry_attachment_images(&mut args, cwd, home));
-    } else if matches!(name, "publish_information" | "ask" | "request_action" | "raise_problem") {
+    } else if matches!(name, "publish_information" | "request_action" | "raise_problem") {
         skipped.extend(carry_attachment_images(&mut args, cwd, home));
     } else if let (Some(reference), Some(digest)) = (args["content_reference"].as_str(), args["content_digest"].as_str())
         && let Some((path, digest, left)) = crate::doc_images::carry_document(reference, digest, cwd, home)

@@ -641,7 +641,7 @@ struct IrohCarrierTests {
     @Test(arguments: [false, true])
     func aNetworkChangeReplacesTheAttemptInProgress(startedByANotification: Bool) async throws {
         let f = try await Fixture()
-        f.dialer.takes(.milliseconds(200))
+        f.dialer.stickFor(1)
         let session = f.session, read = try f.read()
         let notification = startedByANotification ? Task { try await session.perform(read) } : nil
         if notification == nil { await f.carrier.start() }

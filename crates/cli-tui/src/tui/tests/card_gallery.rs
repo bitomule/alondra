@@ -71,6 +71,19 @@ fn summaries_gallery() {
     }
 }
 
+/// The question with three designs of a screen, in Spanish, with its images drawn in the reader.
+#[test]
+#[ignore = "writes the gallery's pages: python3 tools/card_gallery.py --gallery design-choices tui"]
+fn designs_gallery() {
+    let out = std::path::PathBuf::from(std::env::var("TEST_UNDECLARED_OUTPUTS_DIR").expect("run through Bazel")).join("design-choices");
+    std::fs::create_dir_all(&out).unwrap();
+    for (index, (name, view)) in entries(&views_fixtures("card-catalog").join("design-choices-tui.json")).into_iter().enumerate() {
+        for (theme, page) in super::shots::pages_with_images(view, crate::i18n::Lang::Es, "design-choices", 120, &out) {
+            std::fs::write(out.join(format!("es-{theme}-{index:02}-{name}.html")), page).unwrap();
+        }
+    }
+}
+
 const TALL: u16 = 200;
 
 fn screen(app: &mut App, width: u16, height: u16) -> Vec<String> {

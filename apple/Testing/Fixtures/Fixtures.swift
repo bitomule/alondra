@@ -27,7 +27,16 @@ enum Fixtures {
 
     /// A plan, its specs, a plan without specs and a result, each opening with its summary, as the daemon serves them to `client`.
     static func summaries(_ client: String) throws -> [(name: String, document: ViewDocument)] {
-        let url = try directory().deletingLastPathComponent().appendingPathComponent("card-catalog/visual-summaries-\(client).json")
+        try catalog("visual-summaries-\(client)")
+    }
+
+    /// The question with three designs of a screen, as the daemon serves it to `client`.
+    static func designs(_ client: String) throws -> ViewDocument {
+        try XCTUnwrap(catalog("design-choices-\(client)").first).document
+    }
+
+    private static func catalog(_ name: String) throws -> [(name: String, document: ViewDocument)] {
+        let url = try directory().deletingLastPathComponent().appendingPathComponent("card-catalog/\(name).json")
         let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
         return try entries.map { entry in
             let view = try JSONSerialization.data(withJSONObject: XCTUnwrap(entry["view"]))
