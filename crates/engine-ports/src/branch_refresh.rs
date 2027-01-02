@@ -177,8 +177,18 @@ impl Owed {
 /// task's worktree are counted here too, as the worktree stays for both.
 #[derive(Default)]
 pub struct Claims {
+    told: std::sync::Mutex<std::collections::BTreeMap<alondra_domain_model::PrId, (Analyzed, bool)>>,
     updating: std::sync::Mutex<std::collections::BTreeSet<alondra_domain_model::PrId>>,
     jobs: std::sync::Arc<Jobs>,
+}
+
+/// The commits and the method a reading of the conflicts of a pull request was made from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Analyzed {
+    pub head: String,
+    pub base_tip: String,
+    pub method: BranchUpdate,
+    pub merged_below: Vec<String>,
 }
 
 type Jobs = std::sync::Mutex<std::collections::BTreeMap<alondra_domain_model::PrId, usize>>;
@@ -187,6 +197,16 @@ impl Claims {
     pub fn claim(&self, pr: &alondra_domain_model::PrId) -> Option<Claim<'_>> {
         let free = self.updating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
         free.then(|| Claim { claims: self, pr: pr.clone() })
+    }
+
+    /// Whether the conflicts of `pr` are only in derived files, as last told from these commits.
+    pub fn told(&self, pr: &alondra_domain_model::PrId, of: &Analyzed) -> Option<bool> {
+        let told = self.told.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        told.get(pr).filter(|(known, _)| known == of).map(|(_, derived)| *derived)
+    }
+
+    pub fn remember(&self, pr: &alondra_domain_model::PrId, of: Analyzed, derived: bool) {
+        self.told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone(), (of, derived));
     }
 
     /// Counts a job that runs for `pr` in its task's worktree until what it returns is dropped.

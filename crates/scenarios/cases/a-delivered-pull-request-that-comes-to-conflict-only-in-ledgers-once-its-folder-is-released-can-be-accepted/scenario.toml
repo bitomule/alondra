@@ -200,7 +200,7 @@ text = "# Recorded on main\ninputs = [\"sha256:56936ef54205772625f1e345a7b0684e0
 
 [[step]]
 do = "advance"
-by = "5m"
+by = "2m"
 
 [[step]]
 do = "checkpoint"

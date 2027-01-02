@@ -336,6 +336,50 @@ async fn a_released_folder_kept_outside_its_repository_is_judged_from_the_reposi
     assert_eq!(asked.iter().map(|request| (request.worktree.clone(), request.released)).collect::<Vec<_>>(), [(repository, true)]);
 }
 
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted
+#[tokio::test]
+async fn a_conflict_is_planned_again_only_when_the_head_or_the_base_moves() {
+    let (_home, domain, github) = presented("told-again", false);
+    let git = Arc::new(ScriptedRefresher::default());
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
+    domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    report(&github, HEAD, MergeState::Conflicting);
+    github.verdicts.lock().unwrap().insert(7, Ok(conflicts()));
+    let code = || Planned::NotDerived { conflicted: vec!["crates/billing/src/lib.rs".into()] };
+    let moved = "c".repeat(40);
+    let told = async |head: &str, tip: &str, plan: Planned| {
+        git.has_at("main", tip);
+        git.plans(plan);
+        let pr = PullRequest { head: head.into(), ..domain.state().unwrap().pull_requests[&PrId::from("pr")].clone() };
+        let verdict = crate::domain_verdicts::read(&*domain, &github, &pr).await.unwrap();
+        (verdict, git.planned_requests().len())
+    };
+
+    assert_eq!(told(HEAD, "base", builds_pushed()).await, (MergeVerdict::mergeable(), 1));
+    assert_eq!(told(HEAD, "base", code()).await, (MergeVerdict::mergeable(), 1), "nothing moved");
+    assert_eq!(told(HEAD, &moved, code()).await, (conflicts(), 2), "the base moved");
+    assert_eq!(told(HEAD, &moved, builds_pushed()).await, (conflicts(), 2), "nothing moved");
+    assert_eq!(told(&moved, &moved, builds_pushed()).await.1, 3, "the head moved");
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted
+#[tokio::test]
+async fn a_conflict_that_could_not_be_told_is_planned_again() {
+    let (_home, domain, github) = presented("not-told", false);
+    let git = Arc::new(ScriptedRefresher::default());
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
+    domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    git.has_at("main", "base");
+    git.plans(Planned::OwnWork("the worktree has uncommitted changes".into()));
+    git.plans(builds_pushed());
+    report(&github, HEAD, MergeState::Conflicting);
+    github.verdicts.lock().unwrap().insert(7, Ok(conflicts()));
+    let pr = domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
+
+    assert_eq!(crate::domain_verdicts::read(&*domain, &github, &pr).await.unwrap(), conflicts());
+    assert_eq!(crate::domain_verdicts::read(&*domain, &github, &pr).await.unwrap(), MergeVerdict::mergeable());
+}
+
 // spec: branch-update/delivered-pr/unknown-default-branch-keeps-the-conflict
 #[tokio::test]
 async fn a_conflict_stays_when_the_default_branch_cannot_be_read() {
@@ -357,7 +401,7 @@ impl BranchRefresher for MovesTheBase {
     }
 
     fn publish(&self, _: &RefreshRequest, _: &Refresh) -> Result<(), String> { unimplemented!() }
-    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { unimplemented!() }
+    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { Ok(None) }
     fn follow(&self, _: &std::path::Path, _: &str, _: &str) -> Result<(), ProbataUnread> { unimplemented!() }
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> { unimplemented!() }
 }
@@ -777,7 +821,7 @@ impl BranchRefresher for Restacking {
         Ok(())
     }
 
-    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { unimplemented!() }
+    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { Ok(None) }
 
     fn follow(&self, _: &std::path::Path, _: &str, _: &str) -> Result<(), ProbataUnread> { Ok(()) }
 
