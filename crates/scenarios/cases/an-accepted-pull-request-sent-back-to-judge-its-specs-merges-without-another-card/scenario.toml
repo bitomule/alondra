@@ -39,7 +39,7 @@ text = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    When p
 
 [[step.base]]
 path = "specs/orders/checkout.feature"
-text = "@spec:orders.checkout\nFeature: Checkout\n  An order is paid and sent.\n\n  @unit\n  Scenario: Paid and sent\n    When an order is checked out\n    Then it is paid and sent\n"
+text = "@spec:orders.checkout\nFeature: Checkout\n  An order is paid and sent.\n\n  @agent\n  Scenario: Paid and sent\n    Criteria: a checked out order is both paid and sent\n    When an order is checked out\n    Then it is paid and sent\n"
 
 [[step.base]]
 path = "specs/orders/checkout.toml"
@@ -51,23 +51,19 @@ text = "Feature: Shipping\n\n  @unit\n  Scenario: Charge by weight\n    When an 
 
 [[step.base]]
 path = "tools/runner.py"
-text = "#!/usr/bin/python3\nimport json, os, sys\nrequest = json.loads(sys.stdin.readline())\nids = [check[\"id\"] for check in request[\"checks\"]]\nreads = {\"billing/refund-what-is-left[unit]\": [\"src/refund.rs\"], \"shipping/charge-by-weight[unit]\": [\"src/shipping.rs\"], \"orders/checkout/paid-and-sent[unit]\": []}\nif request[\"request\"] != \"run\":\n    print(json.dumps({\"protocol\": \"probata.methods/1\", \"tasks\": [{\"id\": i, \"satisfies\": [i], \"inputs\": reads[i], \"payload\": {}} for i in ids]}))\n    sys.exit()\nwith open(\"../ran.log\", \"a\") as log:\n    log.writelines(os.path.basename(os.getcwd()) + \" \" + i + \"\\n\" for i in sorted(ids))\nprint(json.dumps({\"protocol\": \"probata.methods/1\", \"results\": [{\"id\": i, \"passed\": True, \"detail\": \"passed\"} for i in ids]}))\n"
+text = "#!/usr/bin/python3\nimport json, os, sys\nrequest = json.loads(sys.stdin.readline())\nids = [check[\"id\"] for check in request[\"checks\"]]\nreads = {\"billing/refund-what-is-left[unit]\": [\"src/refund.rs\"], \"shipping/charge-by-weight[unit]\": [\"src/shipping.rs\"]}\nif request[\"request\"] != \"run\":\n    print(json.dumps({\"protocol\": \"probata.methods/1\", \"tasks\": [{\"id\": i, \"satisfies\": [i], \"inputs\": reads[i], \"payload\": {}} for i in ids]}))\n    sys.exit()\nwith open(\"../ran.log\", \"a\") as log:\n    log.writelines(os.path.basename(os.getcwd()) + \" \" + i + \"\\n\" for i in sorted(ids))\nprint(json.dumps({\"protocol\": \"probata.methods/1\", \"results\": [{\"id\": i, \"passed\": True, \"detail\": \"passed\"} for i in ids]}))\n"
 
 [[step.base]]
 path = "src/refund.rs"
-text = "// implements: billing\nfn refund() {}\n"
+text = "// implements: billing\n// implements: orders/checkout/paid-and-sent\nfn refund() {}\n"
 
 [[step.base]]
 path = "src/shipping.rs"
-text = "// implements: shipping\nfn charge() {}\n"
+text = "// implements: shipping\n// implements: orders/checkout/paid-and-sent\nfn charge() {}\n"
 
 [[step.base]]
 path = "tests/refund_test.rs"
 text = "// spec: billing/refund-what-is-left\nfn checks() {}\n"
-
-[[step.base]]
-path = "tests/checkout_test.rs"
-text = "// spec: orders/checkout/paid-and-sent\nfn checks() {}\n"
 
 [[step.base]]
 path = "tests/shipping_test.rs"
@@ -80,7 +76,7 @@ message = "Refund part of an order"
 
 [[step.files]]
 path = "src/refund.rs"
-text = "// implements: billing\nfn refund(part: u32) {}\n"
+text = "// implements: billing\n// implements: orders/checkout/paid-and-sent\nfn refund(part: u32) {}\n"
 
 [[step]]
 do = "github"
@@ -111,8 +107,8 @@ task = "t1"
 [[step]]
 do = "record_validation"
 task = "t1"
-subject = "orders/checkout"
-check = "composition"
+subject = "orders/checkout/paid-and-sent [agent]"
+check = "judged"
 verdict = "met"
 
 [[step]]
@@ -153,7 +149,7 @@ message = "Charge heavy parcels"
 
 [[step.files]]
 path = "src/shipping.rs"
-text = "// implements: shipping\nfn charge(grams: u32) {}\n"
+text = "// implements: shipping\n// implements: orders/checkout/paid-and-sent\nfn charge(grams: u32) {}\n"
 
 [[step]]
 do = "github"
@@ -184,8 +180,8 @@ task = "t2"
 [[step]]
 do = "record_validation"
 task = "t2"
-subject = "orders/checkout"
-check = "composition"
+subject = "orders/checkout/paid-and-sent [agent]"
+check = "judged"
 verdict = "met"
 
 [[step]]
@@ -241,7 +237,7 @@ state = "open"
 check = "worktree_file"
 task = "t2"
 path = "src/refund.rs"
-text = "// implements: billing\nfn refund(part: u32) {}\n"
+text = "// implements: billing\n// implements: orders/checkout/paid-and-sent\nfn refund(part: u32) {}\n"
 
 [[step.expect]]
 check = "node_told"
@@ -260,8 +256,8 @@ task = "t2"
 [[step]]
 do = "record_validation"
 task = "t2"
-subject = "orders/checkout"
-check = "composition"
+subject = "orders/checkout/paid-and-sent [agent]"
+check = "judged"
 verdict = "met"
 
 [[step]]

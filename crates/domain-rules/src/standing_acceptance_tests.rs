@@ -64,6 +64,21 @@ fn every_reason_of_a_return_leaves_the_acceptance_waiting() {
     }
 }
 
+// spec: merge-queue/Acceptance/hand-back
+// spec: merge-queue/Acceptance/deliver-unchanged
+#[test]
+fn a_dependency_added_to_an_accepted_delivery_leaves_the_acceptance_waiting() {
+    let mut s = accepted();
+    let task = go(&s).task_id.clone();
+    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::SetDependencies {
+        task_id: task, dependencies: Default::default(), stack: None, reason: None,
+    });
+    assert_eq!(go(&s).state, AcceptanceState::Returned { lapse: MergeLapse::BackToWork });
+    deliver(&mut s, "again", FIRST_HEAD);
+    assert!(go(&s).stands());
+    assert!(ReadIndex::build(&s).cards().is_empty(), "no card waits for the user");
+}
+
 /// The node delivers at `PUSHED` what git compared with the accepted head.
 fn deliver_compared(s: &mut DomainState, compared: Compared) {
     let mut command = result("changed", vec![pr(PUBLIC, PUSHED)], true);
