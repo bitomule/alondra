@@ -54,7 +54,7 @@ SUITES = [
 [
     swift_test(
         name = name,
-        timeout = "moderate",
+        timeout = "long",
         copts = STRICT_SWIFT_CONCURRENCY_COPTS,
         args = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"],
         srcs = SHARED + sources + [

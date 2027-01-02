@@ -40,6 +40,13 @@ pub struct Dial {
     pub relay: Option<String>,
 }
 
+/// The iroh relay of the last run of the daemon at `home`.
+pub(crate) fn saved_relay(home: &Path) -> Option<String> {
+    let saved = std::fs::read(home.join(RELAY_FILE)).ok()?;
+    let saved: String = serde_json::from_slice(&saved).ok()?;
+    crate::iroh_endpoint::relay_url(&saved).is_ok().then_some(saved)
+}
+
 impl IrohTerminals {
     /// A missing or unreadable file means no endpoint is known until its device says hello again.
     pub fn open(home: &Path) -> Self {
@@ -83,9 +90,7 @@ impl IrohTerminals {
 
     /// The iroh relay of the last run; one that cannot be read is as if there were none.
     pub fn saved_relay(&self) -> Option<String> {
-        let saved = std::fs::read(self.path.as_ref()?.with_file_name(RELAY_FILE)).ok()?;
-        let saved: String = serde_json::from_slice(&saved).ok()?;
-        crate::iroh_endpoint::relay_url(&saved).is_ok().then_some(saved)
+        saved_relay(self.path.as_ref()?.parent()?)
     }
 
     /// Keeps the iroh relay the relay named for the next start, or forgets it when it named none.

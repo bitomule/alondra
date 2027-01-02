@@ -671,6 +671,8 @@ impl DomainStore {
             .collect::<rusqlite::Result<Vec<_>>>().unwrap();
         let (epoch, mut revision): (String, i64) = tx.query_row(
             "SELECT data_epoch,revision FROM command_audit ORDER BY revision DESC LIMIT 1", [], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+        // Far from the newest revision: the domain's next commands take the ones after it.
+        revision += 1_000_000;
         for _ in 0..steps {
             for task in &tasks {
                 revision += 1;
@@ -1224,6 +1226,7 @@ pub use alondra_engine_ports::outbox::OutboxMessage;
 
 /// The host the domain names an orchestrator batch's SDK run by: never a task's.
 use alondra_engine_ports::journal::BATCH_HOST;
+use alondra_engine_ports::journal::TaskStepTime;
 
 
 
@@ -1246,15 +1249,17 @@ impl DomainStore {
         let newest: i64 = self.conn.query_row("SELECT coalesce(max(revision),0) FROM command_audit", [], |row| row.get(0))?;
         Ok((data_version(&self.conn)? as u64, newest as Revision))
     }
-    /// When each Task last entered its state.
-    pub fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> {
-        let mut trace = self.trace_live_read("task_state_times");
-        // task_history's key starts with revision, so a per-task max(revision) subquery scans
-        // the whole history once per row; one grouped pass stays linear.
-        let mut query = self.conn.prepare("SELECT h.task_id,a.at FROM (SELECT task_id,max(revision) AS revision FROM task_history GROUP BY task_id) h
-            JOIN command_audit a ON a.revision=h.revision")?;
+    /// The steps of every Task after the commit `after`, oldest first. History only grows, so who
+    /// kept what the earlier ones said needs no other.
+    pub fn task_steps_since(&self, after: Revision) -> Result<Vec<TaskStepTime>> {
+        let mut trace = self.trace_live_read("task_steps_since");
+        let mut query = self.conn.prepare("SELECT h.revision,h.task_id,h.state='running',a.at FROM task_history h
+            JOIN command_audit a ON a.revision=h.revision WHERE h.revision>?1 ORDER BY h.revision")?;
         if let Some(trace) = &mut trace { trace.statement(); }
-        let rows = query.query_map([], |row| { if let Some(trace) = &mut trace { trace.row(); } Ok((TaskId(row.get(0)?), row.get(1)?)) })?;
+        let rows = query.query_map([i64::try_from(after)?], |row| {
+            if let Some(trace) = &mut trace { trace.row(); }
+            Ok(TaskStepTime { revision: row.get::<_, i64>(0)? as Revision, task: TaskId(row.get(1)?), running: row.get(2)?, at: row.get(3)? })
+        })?;
         let values = rows.collect::<rusqlite::Result<_>>()?;
         if let Some(trace) = &mut trace {
             trace.vm_steps(query.get_status(rusqlite::StatementStatus::VmStep));
@@ -1262,10 +1267,12 @@ impl DomainStore {
         }
         Ok(values)
     }
-    /// When each Task first started running.
-    pub fn task_started_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> {
-        let mut trace = self.trace_live_read("task_started_times");
-        let mut query = self.conn.prepare("SELECT h.task_id,a.at FROM (SELECT task_id,min(revision) AS revision FROM task_history WHERE state='running' GROUP BY task_id) h
+    /// When each Task last entered its state.
+    pub fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> {
+        let mut trace = self.trace_live_read("task_state_times");
+        // task_history's key starts with revision, so a per-task max(revision) subquery scans
+        // the whole history once per row; one grouped pass stays linear.
+        let mut query = self.conn.prepare("SELECT h.task_id,a.at FROM (SELECT task_id,max(revision) AS revision FROM task_history GROUP BY task_id) h
             JOIN command_audit a ON a.revision=h.revision")?;
         if let Some(trace) = &mut trace { trace.statement(); }
         let rows = query.query_map([], |row| { if let Some(trace) = &mut trace { trace.row(); } Ok((TaskId(row.get(0)?), row.get(1)?)) })?;

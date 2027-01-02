@@ -44,7 +44,7 @@ fn the_runtime_opens_its_writer_and_its_two_readers_through_the_journal_it_is_gi
     std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
     let journal = Counted::default();
     let runtime = DomainRuntime::open_observed(&home, &crate::domain_store::active_path(&home), &journal, None, vec![]).unwrap();
-    assert_eq!((journal.writers.load(Ordering::SeqCst), journal.readers.load(Ordering::SeqCst)), (1, 2), "one reader is the screens' and the other is for everything else");
+    assert_eq!((journal.writers.load(Ordering::SeqCst), journal.readers.load(Ordering::SeqCst)), (1, 6), "four readers are the screens', one tells what was committed and the other is for everything else");
     let user = Actor::User { user_id: "device:phone".into() };
     let state = runtime.state().unwrap();
     let envelope = CommandEnvelope {

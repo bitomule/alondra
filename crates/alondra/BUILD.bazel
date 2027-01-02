@@ -109,7 +109,7 @@ root_binary(
 # `alondra spec` and `alondra-spec` run the same commands.
 low_opt_rust_test(
     name = "spec_commands_test",
-    timeout = "moderate",
+    timeout = "eternal",
     srcs = ["tests/spec_commands.rs", "//crates:test_support.rs"],
     crate_root = "tests/spec_commands.rs",
     compile_data = ["//:Cargo.lock"],

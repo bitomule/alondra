@@ -105,6 +105,9 @@ mod tests {
         fn live_read(&self) -> crate::journal::ReadTransaction<'_> {
             unreachable!("no extension here reads the journal")
         }
+        fn mark_read(&self) -> crate::journal::ReadTransaction<'_> {
+            unreachable!("no extension here reads the journal")
+        }
         fn own_read(&self) -> crate::journal::ReadTransaction<'_> {
             unreachable!("no extension here reads the journal")
         }

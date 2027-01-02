@@ -1,35 +1,46 @@
+// implements: app-serving/screens
 use crate::locks::Poisonable as _;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 /// The permit follows the physical job, even when its async caller is cancelled.
 #[derive(Clone)]
-pub struct BlockingWork(
-    Arc<Semaphore>,
-    Arc<std::sync::Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>,
-);
+pub struct BlockingWork {
+    turns: Arc<Semaphore>,
+    hook: Arc<std::sync::Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>,
+    for_a_person: bool,
+}
 
 impl BlockingWork {
     pub fn new(workers: usize) -> Self {
-        Self(Arc::new(Semaphore::new(workers)), Default::default())
+        Self { turns: Arc::new(Semaphore::new(workers)), hook: Default::default(), for_a_person: false }
     }
 
-    pub fn available(&self) -> usize { self.0.available_permits() }
+    /// Work a person waits for, which macOS runs before the builds.
+    pub fn for_a_person(workers: usize) -> Self {
+        Self { for_a_person: true, ..Self::new(workers) }
+    }
+
+    pub fn available(&self) -> usize { self.turns.available_permits() }
 
     pub fn on_start(&self, hook: impl Fn() + Send + Sync + 'static) {
-        *self.1.lock_or_recover("the blocking work's start hook") = Some(Arc::new(hook));
+        *self.hook.lock_or_recover("the blocking work's start hook") = Some(Arc::new(hook));
     }
 
     pub async fn run<R: Send + 'static>(
         &self,
         work: impl FnOnce() -> R + Send + 'static,
     ) -> Result<R, tokio::task::JoinError> {
-        let permit = self.0.clone().acquire_owned().await.expect("blocking work closed");
-            let hook = self.1.lock_or_recover("the blocking work's start hook").clone();
+        let permit = self.turns.clone().acquire_owned().await.expect("blocking work closed");
+        let hook = self.hook.lock_or_recover("the blocking work's start hook").clone();
+        let for_a_person = self.for_a_person;
         crate::clock::spawn_blocking(move || {
-                    if let Some(hook) = hook { hook(); }
             let _permit = permit;
-            work()
+            let work = || {
+                if let Some(hook) = hook { hook(); }
+                work()
+            };
+            if for_a_person { crate::thread_priority::for_a_person(work) } else { work() }
         }).await
     }
 }
@@ -51,12 +62,12 @@ mod tests {
         started.await.unwrap();
         worker.abort();
         assert!(worker.await.unwrap_err().is_cancelled());
-        assert_eq!(lane.0.available_permits(), 0);
+        assert_eq!(lane.available(), 0);
         let mut next = Box::pin(lane.run(|| 42));
         assert!(next.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
         release.send(()).unwrap();
         assert_eq!(next.await.unwrap(), 42);
-        assert_eq!(lane.0.available_permits(), 1);
+        assert_eq!(lane.available(), 1);
     }
 
     #[tokio::test]
@@ -64,7 +75,7 @@ mod tests {
         let lane = BlockingWork::new(1);
         assert!(lane.run(|| panic!("failed job")).await.unwrap_err().is_panic());
         assert_eq!(lane.run(|| 7).await.unwrap(), 7);
-        assert_eq!(lane.0.available_permits(), 1);
+        assert_eq!(lane.available(), 1);
     }
 }
 

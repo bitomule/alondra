@@ -96,6 +96,9 @@ pub struct Seams {
     /// The socket the daemon serves on, bound by whoever picked the port: nothing else can take
     /// the port between picking it and serving on it. The daemon serves on a clone of it.
     pub listener: Option<std::net::TcpListener>,
+    /// What already reaches the devices since before the data was open. Without it, the daemon
+    /// starts its own.
+    pub reachable: Mutex<Option<Reachable>>,
 }
 
 impl Seams {
@@ -113,6 +116,7 @@ impl Seams {
             user_home: options::user_home(),
             orchestrator: None,
             listener: None,
+            reachable: Mutex::default(),
         }
     }
 }
@@ -122,22 +126,57 @@ impl Seams {
 pub struct Tasks(Arc<Mutex<Vec<tokio::task::AbortHandle>>>);
 
 /// The threads that answer the apps, which no other work of the daemon keeps busy.
-struct AppThreads(Option<tokio::runtime::Runtime>);
+pub(crate) struct AppThreads(Option<tokio::runtime::Runtime>);
 
 impl AppThreads {
     fn start() -> Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("alondra-apps")
+            .on_thread_start(alondra_foundation::thread_priority::serve_a_person)
             .enable_all()
             .build()
             .context("cannot start the threads that answer the apps")?;
         Ok(Self(Some(runtime)))
     }
 
-    fn handle(&self) -> &tokio::runtime::Handle {
+    pub(crate) fn handle(&self) -> &tokio::runtime::Handle {
         self.0.as_ref().expect("the runtime is only taken when dropped").handle()
     }
+}
+
+/// The part of the daemon the devices reach while the rest of it still opens: the threads that
+/// answer the apps, with the iroh endpoint bound on them and joining its relay.
+pub struct Reachable {
+    pub(crate) apps: AppThreads,
+    pub(crate) binding: Binding,
+    pub(crate) times: Arc<start_times::StartTimes>,
+}
+
+type Binding = Option<tokio::task::JoinHandle<Option<iroh_endpoint::Bound>>>;
+
+impl Reachable {
+    /// For the one daemon of `home`: two endpoints with its key take the devices from each other.
+    pub fn start(home: &std::path::Path) -> Result<Self> {
+        let Self { apps, times, .. } = Self::threads()?;
+        let binding = apps.handle().spawn(iroh_endpoint::bind_early(home.to_path_buf(), times.clone()));
+        Ok(Self { apps, binding: Some(binding), times })
+    }
+
+    pub(crate) fn threads() -> Result<Self> {
+        Ok(Self { apps: AppThreads::start()?, binding: None, times: Arc::new(start_times::StartTimes::begin()) })
+    }
+
+    pub fn data_opened(&self) { self.times.data_opened(); }
+}
+
+/// Serves the devices on the endpoint bound while the data was being opened, or on one of its own.
+pub(crate) async fn serve_over_iroh(service: Arc<service::Service>, binding: Binding, times: Arc<start_times::StartTimes>) {
+    let bound = match binding {
+        Some(binding) => binding.await.ok().flatten(),
+        None => None,
+    };
+    iroh_endpoint::run(service, bound, times).await;
 }
 
 impl Drop for AppThreads {
@@ -339,7 +378,11 @@ pub(crate) async fn assemble_with(
 ) -> Result<Assembled> {
     crate::wire(domain.ports());
     let tasks = Tasks::default();
-    let apps = AppThreads::start()?;
+    let early = seams.reachable.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    let Reachable { apps, binding: endpoint, times } = match early {
+        Some(reachable) => reachable,
+        None => Reachable::threads()?,
+    };
     seams.github.wire(domain.ports());
     if let Some(machine) = seams.machine.clone() {
         domain.ports().provide::<dyn MachineProbe>(machine);
@@ -375,7 +418,7 @@ pub(crate) async fn assemble_with(
         tasks.spawn_for_apps(&apps, direct::run(direct, config.sandbox));
     }
     if let Some(service) = service.clone().filter(|service| real && service.iroh_config().enabled) {
-        tasks.spawn_for_apps(&apps, iroh_endpoint::run(service));
+        tasks.spawn_for_apps(&apps, serve_over_iroh(service, endpoint, times));
         tasks.spawn(local_network::watch(alondra_system::local_network::probe));
         tasks.spawn(local_network_card::run(domain.clone()));
     }
