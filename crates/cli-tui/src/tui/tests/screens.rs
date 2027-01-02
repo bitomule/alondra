@@ -2084,3 +2084,21 @@ fn a_folded_specs_part_opens_in_the_terminal_and_f_offers_the_specs() {
     let keys = draw::footer_keys(&app);
     assert!(keys.iter().any(|(key, _)| key == "f"), "{keys:?}");
 }
+
+// spec: card-reading/test-card/each-step-is-a-line-of-its-own
+// spec: card-reading/test-card/nothing-on-the-opened-card-is-said-twice
+#[test]
+fn an_opened_test_card_numbers_each_step_on_its_own_line_in_the_terminal() {
+    let mut app = opened_in_the_reader("card-test-steps-tui.json");
+    let screen = rendered(&mut app, 120, 90);
+    for (at, step) in ["Open Lumen and choose", "Tap Export and then Save", "In Photos, open the copy"].iter().enumerate() {
+        let line = screen.lines().find(|line| line.contains(step)).unwrap_or_else(|| panic!("lacks «{step}»:\n{screen}"));
+        assert!(line.trim_start_matches(|c: char| !c.is_alphanumeric()).starts_with(&format!("{}. {step}", at + 1)), "{line}");
+    }
+    for once in ["Does the exported photo keep its date?", "If the date is lost", "Your iPhone, app Lumen 2.1",
+        "Open Lumen and choose", "Tap Export and then Save", "In Photos, open the copy",
+        "the copy has the date of the original", "it has the date of today"] {
+        assert_eq!(screen.matches(once).count(), 1, "{once}:\n{screen}");
+    }
+    assert!(!screen.contains("3 steps"), "{screen}");
+}

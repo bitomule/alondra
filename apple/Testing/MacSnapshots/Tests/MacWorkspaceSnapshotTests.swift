@@ -682,6 +682,13 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 820), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
+    // spec: card-reading/test-card/each-step-is-a-line-of-its-own
+    // spec: card-reading/test-card/nothing-on-the-opened-card-is-said-twice
+    func test_card_testStepByStep() throws {
+        let store = try presentation(detail: "card-test-steps-mac")
+        assertWindow(size: CGSize(width: 900, height: 820), variants: [.light]) { MacServiceDetail(presentation: store) }
+    }
+
     func test_card_stackCard1_spanish() throws { try assertStackCard("card-stack-1-es-mac") }
     func test_card_stackCard2_spanish() throws { try assertStackCard("card-stack-2-es-mac") }
     func test_card_stackCard3_spanish() throws { try assertStackCard("card-stack-3-es-mac") }
