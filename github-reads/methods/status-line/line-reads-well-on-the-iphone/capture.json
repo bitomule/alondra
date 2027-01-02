@@ -2,6 +2,16 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "cf7c3adf2946c7522469c5d88abd153a",
+      "verdict": "met",
+      "evidence": [
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.dark.png ba5359feab2d0b16e395d60884171048",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.light.png 812c9e7b04b67af3bc620f5f63efca17",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.dark_es.png 0ed1c6413852e5f9306566eece73ee89",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.light_es.png df162ad22ffc8d30bbb16917be010c1a"
+      ]
+    },
+    {
       "fingerprint": "4a63d07e392daf2785a67eb368c00358",
       "verdict": "met",
       "evidence": [
