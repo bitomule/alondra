@@ -347,9 +347,9 @@ js_test(
     target_compatible_with = ["@platforms//os:macos"],
     tags = ["probata-data-tests"],
     timeout = "moderate",
-    no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:antigravity_test_sources"],
+    no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:antigravity_test_sources", "//crates/provider-antigravity:recordings", "//:docs/reference/antigravity.md"],
     entry_point = "antigravity-session.test.mjs",
-    data = glob(["antigravity-*-cases.mjs"]) + [":host_lib", "antigravity-session-fixture.mjs", "fake-agy-acp.mjs", "node-veto-cases.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:antigravity_test_sources", ":node_modules/zod"],
+    data = glob(["antigravity-*-cases.mjs"]) + [":host_lib", "antigravity-session-fixture.mjs", "fake-agy-acp.mjs", "node-veto-cases.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:antigravity_test_sources", "//crates/provider-antigravity:recordings", "//:docs/reference/antigravity.md", ":node_modules/zod"],
 )
 exports_files(["fake-agy-acp.mjs"])
 

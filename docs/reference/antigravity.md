@@ -180,7 +180,7 @@ the conversation across processes, is answered with the session's models, modes 
 options, as `session/new` is, and is refused with -32603 for a session `agy` does not hold; the
 `_meta` system prompt append reaches the model; `usage_update` reports the context used; a
 thinking level is kept across a change of model when the new model offers it; a change of model or thinking level `agy` offers is answered with the session's config options, and `session/close` with an empty result (measured on 1.5.27); each model is listed once per thinking level; the session modes
-are `default`, `accept-edits` and `plan` (still on 1.6.1, with no `auto`); `agy` ends when its input closes; measured on
+are `default`, `accept-edits` and `plan` (still on 1.6.1, with no `auto`), and `session/set_mode` for one of them is accepted; `agy` ends when its input closes; measured on
 1.5.32 and 1.6.1: a permission is asked with `session/request_permission`, string ids, the tool
 call and the options "Allow" (`allow_once`, id `allow`) and "Deny" (`reject_once`, id `deny`), and
 the turn goes on once it is answered; a tool call carries `name`, `args` (the same as `rawInput`,
@@ -225,8 +225,12 @@ offer refused with -32602; the thinking level falling back to `medium` when a ne
 offer it; a model offering a thinking level `extra`; a step's reasoning reported as
 `agent_thought_chunk` updates before its answer; and a process `agy` starts staying in its
 process group. The host never signs in with a browser method, loads or lists a session, so the
-fake does none of these. The fake calls `assume` with each claim where it makes it, which records
-the claim; a spec that rests on one says "when agy …", and each test names, with
+fake does none of these.
+
+The fake lists every behaviour it has with one class: `measured`, with the sentence above or the
+recording it comes from; `assumed`, with its claim; or `fault`. It names the behaviour each time it does
+it, and refuses to start when one is not in the list or has not exactly one class. It records each
+assumption it makes; a spec that rests on one says "when agy …", and each test names, with
 `// assumption:` comments, exactly the claims the fake recorded for it.
 
 The assumptions are what the fake says `agy` does. Apart from them, a test may turn on a fault to
@@ -236,5 +240,5 @@ method; `agy` exiting in the middle of a method; a process `agy` started ignorin
 folder of `agy`'s TMPDIR the host cannot empty; and an `initialize` answer that does not advertise
 resuming, closing a session or appending to the system prompt, carries another protocol version or
 no version Alondra can read, or comes from another agent. These are faults, neither measured facts nor assumptions about `agy`: the
-fake makes each only when a test turns it on, and calls `inject` with it where it makes it, which
+fake makes each only when a test turns it on, ends when one happens with nothing turning it on, and
 records it apart from the assumptions.

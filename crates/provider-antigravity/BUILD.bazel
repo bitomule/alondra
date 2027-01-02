@@ -95,4 +95,10 @@ rust_library(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
+filegroup(
+    name = "recordings",
+    srcs = glob(["recordings/*.jsonl"]),
+    visibility = ["//agent-host:__pkg__"],
+)
+
 repo_tree()
