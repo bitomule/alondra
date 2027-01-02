@@ -272,7 +272,7 @@ public actor Connection {
         let screens = savedScreens.map { SavedScreens(directory: $0, lang: lang) }
         self.savedScreens = screens
         viewsFeed = FeedSession(transport: api, client: client, lang: lang, openings: openings,
-            saved: screens, asksOfferFirst: true,
+            saved: screens, asksOfferFirst: true, mayAskAhead: Self.mayAskAhead,
             reconcileActions: { epoch, isCurrent in
                 await sender.reconcilePending(dataEpoch: epoch, isCurrent: isCurrent)
                 if await isCurrent() { await sender.resumeDeliveries(dataEpoch: epoch) }
@@ -286,6 +286,14 @@ public actor Connection {
         Task {
             for await _ in moves { await sender.retryNow() }
         }
+    }
+
+    @Sendable private static func mayAskAhead() -> Bool {
+        #if os(iOS)
+        NetworkReachability.shared.use.allowsAskingAhead(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        #else
+        false
+        #endif
     }
 
     static var currentNetwork: ConnectionMeasurement.NetworkSnapshot {

@@ -1,3 +1,4 @@
+// implements: phone-connection/ahead
 // implements: iphone-duo
 // implements: app-resend
 // implements: phone-connection
@@ -117,6 +118,7 @@ private struct DemoAccountView: View {
 @MainActor @Observable private final class SceneContext {
     let settings = SettingsContext()
     private(set) var storedFiles: StoredFiles?
+    private(set) var screensAhead: ScreensAhead?
     private(set) var attachmentFiles: CardAttachmentFiles?
     private(set) var store: StoreOf<AppFeature>?
 
@@ -144,6 +146,7 @@ private struct DemoAccountView: View {
         let sender = await services.viewActionSender
         guard !Task.isCancelled else { return }
         storedFiles = StoredFiles(fetch: { try await viewsFeed.fetchAttachment($0) }, isGone: FeedError.attachmentIsGone)
+        screensAhead = ScreensAhead { await viewsFeed.show($0, in: $1) }
         attachmentFiles = CardAttachmentFiles(directory: CardAttachmentFiles.defaultDirectory, download: { attachment, file, progress in
             try await viewsFeed.downloadAttachment(attachment, to: file, progress: progress)
         }, isGone: FeedError.attachmentIsGone)
@@ -186,6 +189,7 @@ private struct ApprovedServiceScene: View {
                     .environment(\.connectionRecovery, ConnectionRecovery(retry: retry,
                                                                           localNetworkSettings: { owner.openLocalNetworkSettings() }))
                     .environment(\.storedFiles, context.storedFiles)
+                    .environment(\.screensAhead, context.screensAhead)
                     .environment(\.cardAttachmentFiles, context.attachmentFiles)
                     .environment(\.connectionState, store.connection)
                     .environment(\.savedSince, store.savedSince)

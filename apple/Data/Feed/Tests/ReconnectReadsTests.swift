@@ -20,6 +20,14 @@ final class ReconnectReadsTests: XCTestCase {
         XCTFail("the observation ended before \(version)")
     }
 
+    private func gets(_ count: Int, by mac: CountingMac) async throws -> Bool {
+        for _ in 0..<300 {
+            if await mac.reads.count >= count { return true }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
     // spec: app-resend/reads/reconnecting-reads-no-view-that-stayed-the-same
     func testReconnectingAsksOnceForEachOpenViewAndTheMacSendsNoneThatStayedTheSame() async throws {
         let mac = CountingMac(["home": "h1", "card:a": "a1"])
@@ -34,7 +42,7 @@ final class ReconnectReadsTests: XCTestCase {
         await session.reconnect()
         await mac.heldAfterAnsweringAtOnce()
 
-        await mac.read(2)
+        _ = try await gets(2, by: mac)
         let asked = await mac.reads
         XCTAssertEqual(asked.sorted(), ["card:a", "home"])
         let whenNothingChanged = await mac.sent
@@ -65,6 +73,11 @@ final class ReconnectReadsTests: XCTestCase {
 
         await session.wake()
 
+        guard try await gets(2, by: mac) else {
+            await mac.sayWhatChanged()
+            await session.stop()
+            return XCTFail("the Mac is asked for the screens only once it says what changed")
+        }
         try await wait(for: "h2", in: &queue)
         try await wait(for: "a2", in: &card)
         let questions = await mac.questionsAnsweredAtOnce

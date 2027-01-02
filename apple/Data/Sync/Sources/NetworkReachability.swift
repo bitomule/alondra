@@ -1,5 +1,24 @@
+// implements: phone-connection/ahead
 import Foundation
 import Network
+
+/// What requests leave on now, and what the person pays or asked to spare there.
+public struct NetworkUse: Equatable, Sendable {
+    public var interface: String
+    /// Mobile data, or the hotspot of another phone.
+    public var isExpensive: Bool
+    /// Low Data Mode is on for this network.
+    public var isConstrained: Bool
+
+    public init(interface: String, isExpensive: Bool = false, isConstrained: Bool = false) {
+        self.interface = interface; self.isExpensive = isExpensive; self.isConstrained = isConstrained
+    }
+
+    /// Whether screens nobody opened yet can be asked for.
+    public func allowsAskingAhead(lowPower: Bool) -> Bool {
+        interface == "wifi" && !isExpensive && !isConstrained && !lowPower
+    }
+}
 
 /// Whether this device has a usable network path. Relay reads turn a dead network into an
 /// unanswered request, so the path is what tells "no internet" apart from "your Mac is off".
@@ -10,7 +29,7 @@ public final class NetworkReachability: @unchecked Sendable {
     private let lock = NSLock()
     private var online = true
     private var network = ""
-    private var interface = "other"
+    private var currentUse = NetworkUse(interface: "other")
     private var listeners: [UUID: AsyncStream<Bool>.Continuation] = [:]
     private var hintListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
     private var moveListeners: [UUID: AsyncStream<Void>.Continuation] = [:]
@@ -19,9 +38,9 @@ public final class NetworkReachability: @unchecked Sendable {
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
             let signature = Self.signature(of: path)
-            let kind = Self.interface(of: path)
+            let use = NetworkUse(interface: Self.interface(of: path), isExpensive: path.isExpensive, isConstrained: path.isConstrained)
             let (moved, back) = lock.withLock {
-                defer { network = signature; interface = kind }
+                defer { network = signature; currentUse = use }
                 let satisfied = path.status == .satisfied
                 return (online && satisfied && !network.isEmpty && network != signature, !online && satisfied)
             }
@@ -39,7 +58,9 @@ public final class NetworkReachability: @unchecked Sendable {
     public var signature: String { lock.withLock { network } }
 
     /// The kind of network requests leave on now: `wifi`, `cellular`, `wired`, `other` or `offline`.
-    public var interfaceKind: String { lock.withLock { interface } }
+    public var interfaceKind: String { use.interface }
+
+    public var use: NetworkUse { lock.withLock { currentUse } }
 
     private static func interface(of path: NWPath) -> String {
         guard path.status == .satisfied else { return "offline" }

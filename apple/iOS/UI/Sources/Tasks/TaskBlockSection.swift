@@ -1,3 +1,4 @@
+// implements: phone-connection/ahead
 // implements: iphone-duo
 import AlondraContract
 import AlondraDesign
@@ -131,5 +132,6 @@ struct CompactTaskLine: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityElement(children: .combine)
+        .leads(to: line.screenAhead)
     }
 }
