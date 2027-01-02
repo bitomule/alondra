@@ -1903,7 +1903,7 @@ async fn a_launch_starts_on_the_account_with_the_most_margin() {
     week_used(&f, "work", 0.1);
     launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet"})), |_| None).await.unwrap();
     f.launched(1).await;
-    assert_eq!(config_dir_sha256(&f), Some(sha256(folder.to_str().unwrap())), "Claude runs with the work account's folder");
+    assert_eq!(config_dir_sha256(&f), Some(sha256(folder.join(".claude").to_str().unwrap())), "Claude runs with the work account's folder");
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     assert_eq!(task.account.as_ref().map(|account| account.as_str()), Some("work"), "the task keeps the account its execution runs on");
 }
@@ -1932,7 +1932,7 @@ async fn with_codex_connected_a_launch_still_starts_on_the_claude_account_with_t
     week_used(&f, "work", 0.0);
     launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet"})), |_| None).await.unwrap();
     f.launched(1).await;
-    assert_eq!(config_dir_sha256(&f), Some(sha256(folder.to_str().unwrap())), "Claude runs with the work account's folder");
+    assert_eq!(config_dir_sha256(&f), Some(sha256(folder.join(".claude").to_str().unwrap())), "Claude runs with the work account's folder");
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     assert_eq!(task.account.as_ref().map(|account| account.as_str()), Some("work"), "the task keeps the account its execution runs on");
     let stored: String = rusqlite::Connection::open(crate::domain_store::active_path(&f.home)).unwrap()
@@ -1964,7 +1964,7 @@ async fn while_no_account_can_work_a_launch_waits_for_capacity_and_goes_ahead_on
     f.domain.live().usage_pause.resume(alondra_core::now_millis());
     launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet"})), |_| None).await.unwrap();
     f.launched(1).await;
-    assert_eq!(config_dir_sha256(&f), Some(sha256(folder.to_str().unwrap())), "on the account that came back");
+    assert_eq!(config_dir_sha256(&f), Some(sha256(folder.join(".claude").to_str().unwrap())), "on the account that came back");
 }
 
 /// The user also has API, paid per use, and chose it for the request: its task runs there even
@@ -1995,7 +1995,7 @@ async fn a_request_that_chose_an_account_paid_per_use_runs_there_and_only_then()
 
     launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet"})), |_| Some(choices("api"))).await.unwrap();
     f.launched(1).await;
-    assert_eq!(config_dir_sha256(&f), Some(sha256(api.to_str().unwrap())), "Claude runs with the API account's folder");
+    assert_eq!(config_dir_sha256(&f), Some(sha256(api.join(".claude").to_str().unwrap())), "Claude runs with the API account's folder");
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     assert_eq!(task.account.as_ref().map(|account| account.as_str()), Some("api"));
 }

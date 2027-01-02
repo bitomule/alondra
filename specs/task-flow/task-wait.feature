@@ -183,13 +183,10 @@ Feature: A node that waits for another task is always told when that wait ends
     Then after the restart the node of "t-a" gets the message about "Fix B" once
     And a second cancel of "t-b" is refused with "task_not_active" and the node is told nothing more
 
-  @id:rules-name-the-domain-wait @agent
+  @id:rules-name-the-domain-wait @bazel
   Scenario: The agents' rules say a wait lives in the domain and how it ends
-    Criteria: the node's skill says the only waits Alondra keeps are wait_for_tasks and post_merge_work with waits_for, that a text never holds or ends one, and that Alondra tells the node when its wait ends however it ends
-    Criteria: the orchestrator's skill says that Alondra takes a cancelled task out of the waits of a started task by itself, or moves them to the task that continues it, and tells its node
-    Criteria: the orchestrator's skill says to re-plan only the tasks that have not started, and that the reason it gives set_dependencies reaches the node of a started task
     Given the skill of a node and the skill of the orchestrator
-    When they say how a task waits for another
+    When their text about how a task waits for another is searched
     Then the node's skill says the only waits Alondra keeps are wait_for_tasks and post_merge_work with waits_for, that a text never holds or ends one, and that Alondra tells the node when its wait ends however it ends
     And the orchestrator's skill says that Alondra takes a cancelled task out of the waits of a started task by itself, or moves them to the task that continues it, and tells its node
     And the orchestrator's skill says to re-plan only the tasks that have not started, and that the reason it gives set_dependencies reaches the node of a started task

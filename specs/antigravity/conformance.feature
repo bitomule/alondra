@@ -79,14 +79,13 @@ Feature: Antigravity holds to the providers' conformance suite
     Then it accepts, as a real agy does
     And each assumption the fake marks where it makes it is named again inside a test that relies on it, and no test names an assumption the fake does not mark
 
-  @id:unmeasured-behaviour-is-an-assumption @agent
-  Scenario: Every behaviour of the fake agy that was never measured on a real agy is marked as an assumption, and every fault a test injects is marked as a fault
-    Criteria: every behaviour of the fake that is not one of the measured facts is marked as an assumption where the fake makes it
-    Criteria: a fault a test injects on purpose to exercise Alondra's own defences, such as agy ignoring SIGTERM, never answering a cancel, never replying to a method or exiting in the middle of a call, is not a claim about agy: the fake marks it where it makes it as an injected fault, not as an assumption, and makes it only when a test turns it on
-    Given the fake agy the host's tests run and the facts measured on a real agy
-    When the fake is read beside those facts
-    Then every behaviour of the fake that is not one of the measured facts is marked as an assumption where the fake makes it
-    And a fault a test injects on purpose to exercise Alondra's own defences, such as agy ignoring SIGTERM, never answering a cancel, never replying to a method or exiting in the middle of a call, is not a claim about agy: the fake marks it where it makes it as an injected fault, not as an assumption, and makes it only when a test turns it on
+  @id:unmeasured-behaviour-is-an-assumption @bazel
+  Scenario: Every behaviour of the fake agy says whether it was measured, is assumed or is an injected fault
+    Given the fake agy the host's tests run, whose behaviours are listed with one class each: "measured", "assumed" or "fault"
+    When its list of behaviours is read
+    Then each behaviour the fake can do has exactly one class, and the fake refuses to start with one that has none
+    And each "measured" one names the recording or the documented fact it comes from
+    And each "fault" one happens only when a test turns it on
 
   @id:usage-limit-reset-is-a-divergence @bazel
   Scenario: A used-up quota ends the turn as a rate limit with its reset, as Antigravity's known divergence

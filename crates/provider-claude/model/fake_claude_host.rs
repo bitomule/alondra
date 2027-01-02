@@ -401,12 +401,13 @@ enum OwnTurn {
     Running(Vec<String>),
 }
 
-/// Which account a run of Claude is for: the account folder its configuration names, or the default
-/// account's own when it names none.
+/// Which account a run of Claude is for: the account folder that keeps its sign-in, else the one its
+/// configuration names, or the default account's own when it names none.
 fn account_of(home: &Path, environment: &BTreeMap<String, String>) -> String {
     let folders = alondra_core::accounts::folders(home);
-    environment
-        .get("CLAUDE_CONFIG_DIR")
+    ["CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CONFIG_DIR"]
+        .iter()
+        .find_map(|key| environment.get(*key))
         .map(PathBuf::from)
         .filter(|folder| folder.parent() == Some(folders.as_path()))
         .and_then(|folder| folder.file_name().map(|name| name.to_string_lossy().into_owned()))

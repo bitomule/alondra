@@ -14,6 +14,12 @@ Feature: The daemon's start releases what earlier ends left behind
     Then the folder does not exist
     And its record ends as "removed"
 
+  Scenario: A clean leftover worktree of a cancelled task is removed at start
+    Given cancelled task "t-b" whose recorded worktree "repo/.claude/worktrees/t-b" is still on disk with nothing unsaved
+    When the daemon starts
+    Then the folder does not exist
+    And its record ends as "removed"
+
   @id:kept-on-purpose-stays
   Scenario: A worktree the user kept on the unsaved work card stays
     Given cancelled task "t-a" whose unsaved work card was answered with keeping the worktree, in the state stored by version 0.3.75 or by this version

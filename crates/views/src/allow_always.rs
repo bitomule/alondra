@@ -64,8 +64,8 @@ pub fn refusal(offer: &AllowAlways, lang: Lang) -> Option<String> {
     let part = format!("`{part}`");
     let reason = match why {
         Why::Deletes => tf!(lang, "{part} deletes or overwrites files and always asks.", "{part} borra o sobrescribe ficheros y siempre pregunta."),
-        Why::Git => tf!(lang, "{part} can discard changes or rewrite git history and always asks.",
-            "{part} puede descartar cambios o reescribir la historia de git y siempre pregunta."),
+        Why::Git => tf!(lang, "{part} can lose changes or commits and always asks.",
+            "{part} puede perder cambios o commits y siempre pregunta."),
         Why::Forced => tf!(lang, "{part} skips the command's safety checks and always asks.",
             "{part} se salta las comprobaciones del comando y siempre pregunta."),
         Why::RunsAnything => tf!(lang, "{part} runs whatever it is given and always asks.", "{part} ejecuta lo que se le pase y siempre pregunta."),

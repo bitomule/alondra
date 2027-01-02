@@ -60,16 +60,13 @@ Feature: Several validation results in one call
     Then the second send is answered with "3 validations recorded"
     And the round holds exactly one record of each of the three
 
-  @id:guide-records-together @agent
+  @id:guide-records-together @bazel
   Scenario: The validator's guide tells it to record a spec's or suite's results together
-    Criteria: they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
-    Criteria: they tell it that record_validation writes the ledger entry of each judgment into its checkout, also in a Probata project, and that it writes none itself
-    Criteria: no line of the spec-validation skill still tells it to record each result in a call of its own
     Given the spec-validation skill and the text Alondra gives a validator when it starts
-    When a validator reads them
+    When their text is searched
     Then they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
     And they tell it that record_validation writes the ledger entry of each judgment into its checkout, also in a Probata project, and that it writes none itself
-    And no line of the spec-validation skill still tells it to record each result in a call of its own
+    And the lines of the spec-validation skill that tell it to record each result in a call of its own are 0
 
   @id:judgments-are-written-to-the-ledger @bazel
   Scenario: The ledger entry of each judgment is written by the same call

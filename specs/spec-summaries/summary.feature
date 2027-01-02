@@ -102,13 +102,10 @@ Feature: The author writes a plain summary of a change to specs
     When Alondra reads its state again
     Then the change reads with its reason, its files and no summary
 
-  @id:guidance @agent
+  @id:guidance @bazel
   Scenario: The guidance tells authors and every node how to write what the user reads
-    Criteria: they ask for the summary in the user's language and in plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what "spec_view" returns
-    Criteria: they say that file paths, boundary lists, test names and Gherkin steps stay out of the summary, and go at most into the one-line technical note
-    Criteria: they say that every card a node sends follows the same rules: clear, self-contained and in plain words
     Given the skills "spec-design" and "alondra" and the descriptions of the tools "propose_specs", "propose_amendment", "propose_decision" and "spec_view"
-    When a person reads them
+    When their text is searched
     Then they ask for the summary in the user's language and in plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what "spec_view" returns
     And they say that file paths, boundary lists, test names and Gherkin steps stay out of the summary, and go at most into the one-line technical note
     And they say that every card a node sends follows the same rules: clear, self-contained and in plain words

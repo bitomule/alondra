@@ -186,7 +186,7 @@ fn everything_the_destructive_mark_flags_the_builder_refuses() {
         "git push --force-with-lease", "git push -f origin main", "git clean -fdx", "brew upgrade --force node", "cp a b",
         "mv a b", "chmod -R u+w .", "bazel clean --expunge", "git checkout -- .", "git restore x", "git stash drop",
         "find . -name x -exec rm {} \\;", "sudo rm -rf /", "echo $(rm x)", "xargs -0 rm", "sed -i '' s/a/b/ f",
-        "git reflog expire --all", "make build -D X",
+        "git reflog expire --all", "git update-ref -d refs/tmp/check", "git filter-branch --all", "make build -D X",
     ];
     for command in marked {
         assert!(!risks(command).is_empty(), "{command} is marked");
@@ -197,6 +197,22 @@ fn everything_the_destructive_mark_flags_the_builder_refuses() {
     for command in ["git push origin main", "git branch -d merged", "cargo test --release", "git clean -n", "ls -f", "git rm old.txt"] {
         assert!(risks(command).is_empty(), "{command} is not marked");
     }
+}
+
+#[test]
+fn only_a_command_that_rewrites_git_history_is_marked_as_rewriting_it() {
+    let cases = [
+        ("git filter-branch --tree-filter 'true' HEAD", RiskKind::RewritesHistory),
+        ("git filter-repo --path src", RiskKind::RewritesHistory),
+        ("git update-ref -d refs/tmp/check", RiskKind::MovesRef),
+        ("git -C /tmp/app update-ref refs/heads/main HEAD~1", RiskKind::MovesRef),
+        ("git reflog expire --all", RiskKind::DropsReflog),
+        ("git reflog delete HEAD@{1}", RiskKind::DropsReflog),
+    ];
+    for (command, kind) in cases {
+        assert_eq!(risks(command).into_iter().map(|risk| risk.kind).collect::<Vec<_>>(), [kind], "{command}");
+    }
+    assert!(risks("git reflog show").is_empty());
 }
 
 #[test]

@@ -755,6 +755,8 @@ pub enum RiskKind {
     CleanForce,
     DiscardsChanges,
     RewritesHistory,
+    MovesRef,
+    DropsReflog,
     Deletes,
     Overwrites,
     Force,
@@ -818,8 +820,12 @@ fn risk_of(words: &[String]) -> Option<RiskKind> {
     } else if git && (matches!(sub, Some("restore")) || (sub == Some("checkout") && (has("--") || has(".") || has("-f") || force))
         || (sub == Some("stash") && (has("drop") || has("clear")))) {
         Some(RiskKind::DiscardsChanges)
-    } else if git && (matches!(sub, Some("filter-branch" | "filter-repo" | "update-ref")) || (sub == Some("reflog") && (has("expire") || has("delete")))) {
+    } else if git && matches!(sub, Some("filter-branch" | "filter-repo")) {
         Some(RiskKind::RewritesHistory)
+    } else if git && sub == Some("update-ref") {
+        Some(RiskKind::MovesRef)
+    } else if git && sub == Some("reflog") && (has("expire") || has("delete")) {
+        Some(RiskKind::DropsReflog)
     } else if !git && (matches!(program, "rm" | "rmdir" | "unlink" | "shred" | "truncate" | "srm")
         || (program == "find" && has("-delete"))
         || words.get(1).is_some_and(|s| DELETING_SUBCOMMANDS.contains(&s.as_str()) && plain_program(program))) {
