@@ -47,7 +47,7 @@ pub(super) fn retries(task: &Task, context: &RenderContext<'_>) -> Vec<Action> {
     let failed = of_task(task, context);
     let several = failed.len() > 1;
     failed.into_iter().filter_map(|(pr, _)| {
-        let authorized = context.domain.merge_authorizations.values().find(|authorization| authorization.valid && authorization.pr_id == pr.id);
+        let authorized = context.domain.merge_authorizations.values().find(|authorization| authorization.stands() && authorization.pr_id == pr.id);
         let presentation = authorized.map(|authorization| &authorization.presentation_id).or(task.final_presentation.as_ref())?;
         let mut retry = card::merge_button(&pr.id.0, context.domain.interactions.get(presentation)?, pr, &pr.head, context)?;
         retry.label = match several {

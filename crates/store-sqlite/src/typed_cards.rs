@@ -15,13 +15,43 @@ pub(super) fn upgrade(tx: &Transaction<'_>) -> anyhow::Result<()> {
         mark_merge_failures(tx)?;
     }
     add_column(tx, "delivery_feedback", "target")?;
-    add_column(tx, "merge_authorizations", "lapse")?;
+    close_merge_states(tx)?;
+    add_written_since_column(tx)?;
     let present = tx.query_row(
         "SELECT count(*) FROM pragma_table_info('delivery_feedback') WHERE name='reply_window_start'",
         [], |row| row.get::<_, i64>(0),
     )? == 1;
     if !present {
         tx.execute_batch("ALTER TABLE delivery_feedback ADD COLUMN reply_window_start INTEGER CHECK(reply_window_start IS NULL OR reply_window_start BETWEEN 0 AND 9007199254740991)")?;
+    }
+    Ok(())
+}
+
+/// A merge authorization stored as valid or not becomes one of its closed states. One an older
+/// version took away reads as ended: nothing brings it back by itself.
+fn close_merge_states(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    let old = tx.query_row("SELECT count(*) FROM pragma_table_info('merge_authorizations') WHERE name='valid'", [], |row| row.get::<_, i64>(0))? == 1;
+    if !old {
+        return Ok(());
+    }
+    add_column(tx, "merge_authorizations", "lapse")?;
+    tx.execute_batch(
+        r#"ALTER TABLE merge_authorizations ADD COLUMN state TEXT NOT NULL DEFAULT '{"state":"ended"}' CHECK(json_valid(state));
+           UPDATE merge_authorizations SET state=CASE
+               WHEN valid=1 AND attempt='confirmed' THEN json_object('state','merged')
+               WHEN valid=1 THEN json_object('state','stands')
+               WHEN lapse IS NULL THEN json_object('state','ended')
+               ELSE json_object('state','ended','lapse',json(lapse)) END;
+           ALTER TABLE merge_authorizations DROP COLUMN valid;
+           ALTER TABLE merge_authorizations DROP COLUMN lapse;"#,
+    )
+}
+
+/// A merge accepted before this was kept had no message of the user's counted against it.
+fn add_written_since_column(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    let present = tx.query_row("SELECT count(*) FROM pragma_table_info('merge_authorizations') WHERE name='user_wrote_since'", [], |row| row.get::<_, i64>(0))? == 1;
+    if !present {
+        tx.execute_batch("ALTER TABLE merge_authorizations ADD COLUMN user_wrote_since INTEGER NOT NULL DEFAULT 0 CHECK(user_wrote_since IN(0,1))")?;
     }
     Ok(())
 }

@@ -219,7 +219,7 @@ fn merging_discards_the_edit_and_drops_the_requested_changes_at_once() {
     prs::must(&mut s, prs::user(), take);
     assert_eq!(specs_of(&s).edit, None);
     assert!(specs_of(&s).requested.0.is_empty());
-    assert!(s.merge_authorizations.values().any(|authorization| authorization.valid));
+    assert!(s.merge_authorizations.values().any(|authorization| authorization.stands()));
 }
 
 // spec: task-flow/spec-edits/goes-back
@@ -360,7 +360,7 @@ fn applying_withdraws_a_delivery_and_its_merge_authorization() {
         must(&mut s, Actor::System, record);
         assert_eq!(told(&s).iter().filter(|text| text.contains("The user edited the specs")).count(), 1, "{numbers:?}");
         assert_eq!(s.tasks[&id()].final_presentation, None);
-        assert!(s.merge_authorizations.values().all(|authorization| !authorization.valid));
+        assert!(s.merge_authorizations.values().all(|authorization| !authorization.stands()));
     }
 }
 
@@ -558,7 +558,7 @@ fn taking_a_delivery_as_good_while_an_edit_waits_needs_the_choice_to_discard_it(
         assert!(s.merge_authorizations.is_empty());
         prs::must(&mut s, prs::user(), Command::DiscardingSpecEdit { take: Box::new(take()) });
         assert_eq!(s.tasks[&id()].specs.edit, None);
-        assert_eq!(s.merge_authorizations.values().filter(|authorization| authorization.valid).count(), numbers.len());
+        assert_eq!(s.merge_authorizations.values().filter(|authorization| authorization.stands()).count(), numbers.len());
     }
 }
 

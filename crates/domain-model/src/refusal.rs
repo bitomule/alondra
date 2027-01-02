@@ -116,6 +116,7 @@ pub const INTERNAL_CODES: &[&str] = &[
     "suites_not_passed", "check_unrecordable", "pr_repository_unreadable", "pr_worktree_refused", "repeated_failure", "invalid_batch",
     "commit_not_checked_out", "pr_of_other_repository", "ledger_unread", "ledger_not_shared", "person_judges", "not_a_person_judgment",
     "validation_pending", "delivery_open", "stale_edit", "edit_gone", "edit_unapplied", "plan_changing", "merge_in_progress", "task_continued", "open_pr_delivered", "spec_decision_open", "summary_required", "summary_invalid", "own_decisions_required", "own_decisions_invalid",
+    "changed_since_accepted_required", "changed_since_accepted_invalid",
 ];
 
 impl Refusal {

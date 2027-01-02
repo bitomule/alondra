@@ -2,11 +2,12 @@
 Feature: The card of a pull request says why the last merge was not applied
   When the user accepted a pull request, it was not merged and it comes back on a new card, that card
   says that the merge the user pressed was not applied and why, so the user never presses the same
-  button twice without knowing what happened. Only the latest merge the user accepted counts. The
+  button twice without knowing what happened. A card that says what changed since the user accepted
+  the pull request, as "delivery-card.changed-since-accepted" says, has that instead of this line. Only the latest merge the user accepted counts. The
   line goes away once a new merge is accepted.
 
   Scenario Outline: The card that comes back names the reason of the last merge
-    Given the user accepted pull request 7, that merge stopped standing because of <reason>, and its node delivered it again
+    Given the user accepted pull request 7, that merge stopped standing because of <reason>, its node delivered it again, and Alondra holds nothing of what changed since
     When the new card of pull request 7 is drawn in <language>
     Then it has one notice, drawn as a warning, that reads "<line>"
 

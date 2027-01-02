@@ -1223,6 +1223,10 @@ impl DomainRuntime {
 
 // implements: merge-queue/lapsed-merge
 fn log_lapsed_merges(before: &DomainState, after: &DomainState) {
+    for authorization in after.merges_standing_again_since(before) {
+        let Some(pr) = after.pull_requests.get(&authorization.pr_id) else { continue };
+        log!("the merge of {}#{} the user accepted stands again because nothing changed since", pr.repository, pr.number);
+    }
     for (authorization, lapse) in after.merges_lapsed_since(before) {
         let Some(pr) = after.pull_requests.get(&authorization.pr_id) else { continue };
         let why = match lapse {

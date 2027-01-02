@@ -268,6 +268,7 @@ pub(crate) fn write_system_card(domain: &mut DomainState, id: String, request: &
 /// what the node presented before no longer settles it.
 pub(crate) fn awaits_answer_to_user(domain: &mut DomainState, task: &TaskId, input: String) {
     invalidate_keeping_user_merges(domain, task, |state| state.invalidate(task));
+    standing_acceptance::user_wrote(domain, task);
     domain.tasks.get_mut(task).expect("the task the user wrote to exists").pending_user_inputs.insert(input);
 }
 

@@ -33,6 +33,7 @@ adopted-host-has-no-turn	1.35
 an-accepted-merge-goes-through-rest-while-github-holds-graphql	1.20
 an-accepted-pull-request-behind-another-is-updated-and-tested-in-its-released-folder-made-again	10.00
 an-accepted-pull-request-behind-another-runs-its-expired-test-and-merges-without-the-node	10.00
+an-accepted-pull-request-sent-back-to-judge-its-specs-merges-without-another-card	14.35
 an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node	4.52
 an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
 an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00

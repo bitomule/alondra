@@ -41,6 +41,26 @@ fn accepted(home: &Path) -> DomainRuntime {
     runtime
 }
 
+// spec: merge-queue/standing-acceptance/the-log-says-that-an-acceptance-stands-again
+#[test]
+fn an_acceptance_that_stands_again_is_logged_once_with_the_pull_request() {
+    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*home).unwrap();
+        let runtime = accepted(&home);
+        let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr-7".into(), head: HEAD.into() }];
+        must(&runtime, Actor::System, Command::SubmitFeedback { attachments: vec![], presentation_id: "final".into(), targets: targets.clone(),
+            body: "Look again".into(), instruction: Instruction::Conflicts, merge_failure: Some(MergeFailure { number: 7, reason: "its checks failed".into() }) });
+        let log = alondra_foundation::log::record_run();
+        must(&runtime, Actor::Agent { agent_id: "a".into() }, Command::PresentResult { checklist: vec![], attachments: vec![], task_id: "t".into(),
+            interaction_id: "again".into(), body: "Done".into(), targets, is_final: true, nothing_to_review: false,
+            card: CardSpec::delivery("Review the change", &[], true) });
+        let lines: Vec<String> = log.lines().into_iter().filter(|line| line.contains("owner/repo#7")).collect();
+        let [line] = &lines[..] else { panic!("one line expected: {lines:?}") };
+        assert!(line.ends_with("the merge of owner/repo#7 the user accepted stands again because nothing changed since"), "{line}");
+    });
+}
+
 // spec: merge-queue/lapsed-merge/the-log-says-why-a-go-ahead-was-taken-away
 #[test]
 fn a_commit_that_takes_a_merge_away_is_logged_once_with_the_pull_request() {

@@ -673,8 +673,8 @@ fn an_accepted_card_that_waits_for_the_one_below_says_so() {
     let (mut state, live) = stack();
     state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
         id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
-        method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
-        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, lapse: None,
+        method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), state: alondra_domain_model::AcceptanceState::Stands,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, user_wrote_since: false,
     });
     assert!(text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-2", "")).contains("En cola: se fusiona después de #2"));
     assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
@@ -701,8 +701,8 @@ fn delivered_after(lapse: Option<alondra_domain_model::MergeLapse>) -> (DomainSt
     if let Some(lapse) = lapse {
         state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
             id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-1".into(), presentation_id: "i-3".into(), head: "head-before".into(),
-            method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: false,
-            attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, lapse: Some(lapse),
+            method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), state: alondra_domain_model::AcceptanceState::Ended { lapse: Some(lapse), changed: false },
+            attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, user_wrote_since: false,
         });
     }
     (state, live)
@@ -751,7 +751,7 @@ fn a_card_whose_last_merge_stands_or_never_was_says_nothing_of_it() {
     let (never, live) = delivered_after(None);
     let mut again = delivered_after(Some(alondra_domain_model::MergeLapse::NewCommits)).0;
     let mut later = again.merge_authorizations[&"auth".into()].clone();
-    (later.id, later.valid, later.at_revision, later.lapse) = ("later".into(), true, 2, None);
+    (later.id, later.state, later.at_revision) = ("later".into(), alondra_domain_model::AcceptanceState::Stands, 2);
     again.merge_authorizations.insert("later".into(), later);
     for state in [never, again] {
         let view = render(&state, &live, Client::Tui, Lang::Es, "card:pr-1", "");
@@ -763,7 +763,11 @@ fn a_card_whose_last_merge_stands_or_never_was_says_nothing_of_it() {
 fn accepted_twice(second: Option<alondra_domain_model::MergeLapse>) -> (DomainState, LiveSnapshot) {
     let (mut state, live) = delivered_after(Some(alondra_domain_model::MergeLapse::HandedBack { reason: "its checks failed".into() }));
     let mut later = state.merge_authorizations[&"auth".into()].clone();
-    (later.id, later.valid, later.at_revision, later.lapse) = ("a-later".into(), second.is_none(), 2, second);
+    (later.id, later.at_revision) = ("a-later".into(), 2);
+    later.state = match second {
+        None => alondra_domain_model::AcceptanceState::Stands,
+        lapse => alondra_domain_model::AcceptanceState::Ended { lapse, changed: false },
+    };
     state.merge_authorizations.insert("a-later".into(), later);
     (state, live)
 }
@@ -786,12 +790,82 @@ fn the_warning_goes_away_while_a_new_merge_stands() {
     assert!(text_of(&render(&lapsed, &live, Client::Tui, Lang::Es, "card:pr-1", "")).contains("no se aplicó"));
     let mut state = lapsed;
     let mut later = state.merge_authorizations[&"auth".into()].clone();
-    (later.id, later.valid, later.at_revision, later.lapse) = ("a-later".into(), true, 2, None);
+    (later.id, later.state, later.at_revision) = ("a-later".into(), alondra_domain_model::AcceptanceState::Stands, 2);
     state.merge_authorizations.insert("a-later".into(), later);
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let shown = text_of(&render(&state, &live, client, Lang::Es, "card:pr-1", ""));
         assert!(!shown.contains("no se aplicó"), "{client:?}: {shown}");
     }
+}
+
+/// The card of pull request 7, delivered again after its merge was accepted and ended.
+fn delivered_changed(compared: alondra_domain_model::Compared, what: Option<&str>) -> (DomainState, LiveSnapshot) {
+    let (mut state, live) = delivered_after(Some(alondra_domain_model::MergeLapse::NewCommits));
+    let since = alondra_domain_model::SinceAccepted {
+        pr_id: "pr-1".into(), accepted_head: "head-before".into(), head: "head1".into(), compared, what: what.map(str::to_owned),
+    };
+    let ids: Vec<_> = state.interactions.keys().cloned().collect();
+    for id in ids {
+        let interaction = state.interactions.get_mut(&id).unwrap();
+        interaction.order = 2;
+        interaction.card = alondra_domain_model::CardSpec::delivery("Review the result", &[], true);
+        interaction.card.since_accepted = vec![since.clone()];
+    }
+    (state, live)
+}
+
+fn changed(files: &[&str], specs: u32, conflicts: &[&str]) -> alondra_domain_model::Compared {
+    let owned = |list: &[&str]| list.iter().map(|path| (*path).to_owned()).collect();
+    alondra_domain_model::Compared::Changed(alondra_domain_model::Difference { files: owned(files), specs, conflicts: owned(conflicts) })
+}
+
+fn says(state: &DomainState, live: &LiveSnapshot, lang: Lang, lines: &[&str]) {
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        assert_eq!(warnings(&render(state, live, client, lang, "card:pr-1", "")), lines, "{client:?}");
+    }
+}
+
+// spec: delivery-card/changed-since-accepted/the-card-says-it-was-accepted-and-what-changed
+#[test]
+fn the_card_of_an_accepted_pull_request_says_what_changed_since() {
+    let five = ["a", "b", "c", "d", "e"];
+    for (compared, what, lang, first, facts) in [
+        (changed(&["x", "y", "z"], 1, &[]), "El aviso sale también en el Mac", Lang::Es,
+            "Ya aceptaste la #7. Ha cambiado desde entonces: El aviso sale también en el Mac", "3 archivos cambiados, 1 de specs"),
+        (changed(&["x", "y", "z"], 1, &[]), "The notice also shows on the Mac", Lang::En,
+            "You already accepted #7. It has changed since: The notice also shows on the Mac", "3 files changed, 1 of specs"),
+        (changed(&["x"], 0, &[]), "Corrige el redondeo", Lang::Es,
+            "Ya aceptaste la #7. Ha cambiado desde entonces: Corrige el redondeo", "1 archivo cambiado"),
+        (changed(&["MODULE.bazel.lock"], 0, &["MODULE.bazel.lock"]), "Junta las versiones de main", Lang::Es,
+            "Ya aceptaste la #7. Ha cambiado desde entonces: Junta las versiones de main", "1 archivo cambiado. Conflicto con main resuelto en MODULE.bazel.lock"),
+        (changed(&five, 0, &five), "Joins both changes", Lang::En,
+            "You already accepted #7. It has changed since: Joins both changes", "5 files changed. Conflict with main resolved in a, b, c and 2 more"),
+    ] {
+        let (state, live) = delivered_changed(compared, Some(what));
+        says(&state, &live, lang, &[first, facts]);
+    }
+}
+
+// spec: delivery-card/changed-since-accepted/the-card-without-the-agent-s-words-or-without-a-comparison
+#[test]
+fn without_words_or_a_comparison_the_card_says_what_alondra_knows() {
+    let (state, live) = delivered_changed(changed(&["x", "y"], 0, &[]), None);
+    says(&state, &live, Lang::Es, &["Ya aceptaste la #7. Ha cambiado desde entonces: 2 archivos cambiados"]);
+    let (state, live) = delivered_changed(alondra_domain_model::Compared::Unreadable, None);
+    says(&state, &live, Lang::Es, &["Ya aceptaste la #7. Alondra no ha podido comprobar qué ha cambiado desde entonces"]);
+}
+
+// spec: delivery-card/changed-since-accepted/the-notice-stays-until-the-user-decides
+#[test]
+fn the_notice_stays_until_the_user_accepts_again() {
+    let (state, live) = delivered_changed(changed(&["x"], 0, &[]), Some("One thing"));
+    let mut read: DomainState = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+    let line = ["You already accepted #7. It has changed since: One thing", "1 file changed"];
+    says(&read, &live, Lang::En, &line);
+    let mut again = read.merge_authorizations[&"auth".into()].clone();
+    (again.id, again.state, again.at_revision) = ("again".into(), alondra_domain_model::AcceptanceState::Stands, 3);
+    read.merge_authorizations.insert("again".into(), again);
+    assert!(!text_of(&render(&read, &live, Client::Tui, Lang::En, "card:pr-1", "")).contains("You already accepted"));
 }
 
 fn merge_labels(state: &DomainState, live: &LiveSnapshot, lang: Lang, pr: &str) -> Vec<(String, bool)> {
@@ -866,10 +940,11 @@ fn a_pull_request_with_no_checks_offers_the_buttons_of_one_whose_checks_passed()
 /// The stack the captures show: pull request 3 accepted and waiting for 2, which has no checks.
 fn captured_stack() -> (DomainState, LiveSnapshot) {
     let (mut state, mut live) = stack();
+    let delivered = state.interactions[&"i-3".into()].order;
     state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
         id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
-        method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
-        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, lapse: None,
+        method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), state: alondra_domain_model::AcceptanceState::Stands,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: delivered, despite_pending_message: false, user_wrote_since: false,
     });
     live.pull_requests[0].checks.clear();
     (state, live)

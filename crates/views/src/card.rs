@@ -16,7 +16,7 @@ use alondra_domain_model::spec_summary::SpecSummary;
 use alondra_domain_model::{CardType, InboxCard, Need, SystemCard,
     AvailableAction, Author, CardKind, CardSpec, ContentKind as DomainContent,
     DeliveryTarget, DocumentRevisionId, FeedbackTarget, DomainState, EvidenceKind, Hold, InboxItem, InboxSubject, Instruction, Interaction, InteractionId,
-    InteractionPayload, InteractionSubject, MergeLapse, PrId, PrIdentity, PrState, PullRequest, UnresolvableReason, QuestionGroup, QuestionOption, Recipient, Scope, Task, clip,
+    Compared, Difference, InteractionPayload, InteractionSubject, MergeLapse, PrId, SinceAccepted, PrIdentity, PrState, PullRequest, UnresolvableReason, QuestionGroup, QuestionOption, Recipient, Scope, Task, clip,
     included_files, without_included_files,
 };
 
@@ -794,7 +794,11 @@ fn stack_notices(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
 fn merge_not_applied(item: &InboxItem, context: &RenderContext<'_>) -> Option<Item> {
     let domain = context.domain;
     let lang = context.lang;
-    let pr = card_pr(item, interaction_of(item, domain)?, domain).filter(|pr| pr.state == PrState::Open)?;
+    let interaction = interaction_of(item, domain)?;
+    let pr = card_pr(item, interaction, domain).filter(|pr| pr.state == PrState::Open)?;
+    if since_accepted(domain, interaction, pr).is_some() {
+        return None;
+    }
     let reason = match domain.lapsed_merge(&pr.id)? {
         MergeLapse::HandedBack { reason } => reason.as_str(),
         MergeLapse::NewCommits => t!(lang, "its branch got new commits", "su rama recibió commits nuevos"),
@@ -806,9 +810,61 @@ fn merge_not_applied(item: &InboxItem, context: &RenderContext<'_>) -> Option<It
     Some(Item::Notice(Notice { text, tone: Tone::Warning, action: None }))
 }
 
+// implements: delivery-card/changed-since-accepted
+/// What `interaction` keeps of the changes to `pr` since the user accepted it, until they decide.
+fn since_accepted<'a>(domain: &DomainState, interaction: &'a Interaction, pr: &PullRequest) -> Option<&'a SinceAccepted> {
+    let decided_since = domain.accepted_merge(&pr.id).is_some_and(|accepted| accepted.at_revision >= interaction.order);
+    interaction.card.since_accepted.iter().find(|since| since.pr_id == pr.id).filter(|_| !decided_since)
+}
+
+fn changed_since_accepted(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
+    let domain = context.domain;
+    let lang = context.lang;
+    let Some(interaction) = interaction_of(item, domain) else { return vec![] };
+    let Some(pr) = card_pr(item, interaction, domain).filter(|pr| pr.state == PrState::Open) else { return vec![] };
+    let Some(since) = since_accepted(domain, interaction, pr) else { return vec![] };
+    let facts = match &since.compared {
+        Compared::Changed(difference) => Some(difference_facts(difference, pr, lang)),
+        _ => None,
+    };
+    let number = pr.number;
+    let changed = |what: &str| tf!(lang, "You already accepted #{number}. It has changed since: {what}", "Ya aceptaste la #{number}. Ha cambiado desde entonces: {what}", number = number, what = what);
+    let (first, second) = match (&since.what, facts) {
+        (Some(what), facts) => (changed(what), facts.map(|(count, conflicts)| count + &conflicts)),
+        (None, Some((count, conflicts))) => (changed(&count), (!conflicts.is_empty()).then(|| conflicts.trim_start_matches(". ").to_owned())),
+        (None, None) => (tf!(lang, "You already accepted #{number}. Alondra could not check what changed since",
+            "Ya aceptaste la #{number}. Alondra no ha podido comprobar qué ha cambiado desde entonces", number = number), None),
+    };
+    std::iter::once(first).chain(second).map(|text| Item::Notice(Notice { text, tone: Tone::Warning, action: None })).collect()
+}
+
+/// How many files changed, and the sentence on resolved conflicts, empty without any.
+fn difference_facts(difference: &Difference, pr: &PullRequest, lang: Lang) -> (String, String) {
+    const NAMED: usize = 3;
+    let files = difference.files.len();
+    let mut count = if files == 1 {
+        t!(lang, "1 file changed", "1 archivo cambiado").to_owned()
+    } else {
+        tf!(lang, "{files} files changed", "{files} archivos cambiados", files = files)
+    };
+    if difference.specs > 0 {
+        count += &tf!(lang, ", {specs} of specs", ", {specs} de specs", specs = difference.specs);
+    }
+    if difference.conflicts.is_empty() {
+        return (count, String::new());
+    }
+    let mut named = difference.conflicts.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+    let more = difference.conflicts.len().saturating_sub(NAMED);
+    if more > 0 {
+        named += &tf!(lang, " and {more} more", " y {more} más", more = more);
+    }
+    let base = &pr.base;
+    (count, tf!(lang, ". Conflict with {base} resolved in {named}", ". Conflicto con {base} resuelto en {named}", base = base, named = named))
+}
+
 /// Whether the user already asked to merge `pr` at the commit it is at.
 fn merge_accepted(domain: &DomainState, pr: &PullRequest) -> bool {
-    domain.merge_authorizations.values().any(|authorization| authorization.valid && authorization.pr_id == pr.id && authorization.head == pr.head)
+    domain.merge_authorizations.values().any(|authorization| authorization.stands() && authorization.pr_id == pr.id && authorization.head == pr.head)
 }
 
 /// The pull request of a card Alondra cannot check: which one it is is unknown, so the card says
@@ -3225,7 +3281,8 @@ fn context_items(item: &InboxItem, said: &[String], context: &RenderContext<'_>)
     let line = [task, node].into_iter().flatten()
         .filter(|name| !said.iter().any(|said| said.trim().eq_ignore_ascii_case(name.trim())))
         .collect::<Vec<_>>().join(" · ");
-    let mut items: Vec<Item> = merge_not_applied(item, context).into_iter().collect();
+    let mut items = changed_since_accepted(item, context);
+    items.extend(merge_not_applied(item, context));
     items.extend(stack_notices(item, context));
     let under_title = interaction_of(item, context.domain).is_some_and(|interaction| reads_in_order(interaction, context.domain));
     if !line.is_empty() && !under_title {

@@ -52,6 +52,7 @@ mod ownership;
 mod plan;
 mod finished_checks;
 mod merge_lapse;
+mod standing_acceptance;
 mod merge_verdict;
 mod branch_refreshes;
 mod pr_identity;
@@ -97,6 +98,7 @@ pub use probata_map::{probata_name, KeptMap, ProbataAsset, ProbataFile, ProbataI
 pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, RepeatedFailure, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict};
 pub use host_outcome::*;
 pub use merge_lapse::MergeLapse;
+pub use standing_acceptance::{AcceptanceState, ChangedNote, Compared, Difference, SinceAccepted, CHANGED_NOTE_MAX};
 pub use node_tools::*;
 pub use session_recovery::*;
 pub use running_reason::{RunningReason, TurnHold};

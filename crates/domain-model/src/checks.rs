@@ -1308,7 +1308,7 @@ impl DomainState {
                 }
             },
         );
-        self.merge_authorizations.update_where(|_, a| &a.task_id == task && a.valid, |_, a| a.valid = false);
+        self.merge_authorizations.update_where(|_, a| &a.task_id == task && a.stands(), |_, a| a.state = crate::AcceptanceState::ENDED);
         if let Some(s) = self.stack_readiness.get_mut(task) {
             s.ready = false;
         }

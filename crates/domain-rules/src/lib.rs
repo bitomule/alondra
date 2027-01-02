@@ -116,6 +116,8 @@ mod branch_refresh_tests;
 #[cfg(test)]
 mod merge_lapse_tests;
 #[cfg(test)]
+mod standing_acceptance_tests;
+#[cfg(test)]
 mod situation_tests;
 #[cfg(test)]
 mod spec_edit_tests;

@@ -833,3 +833,74 @@ fn a_worktree_with_commits_after_the_replaced_head_does_not_follow() {
     assert_eq!(fixture.worktree_head(), later);
     assert_eq!(run(&fixture.task, &["rev-parse", "refs/heads/task"]), later);
 }
+
+fn accepted_then(fixture: &Fixture) -> String {
+    fixture.on_task("Refunds", &[(LIB, Some("fn refund() {}\n"))])
+}
+
+fn compared(fixture: &Fixture, accepted: &str, head: &str) -> Compared {
+    GitBranchRefresher.since_accepted(&fixture.task, "main", accepted, head)
+}
+
+fn differs(files: &[&str], specs: u32, conflicts: &[&str]) -> Compared {
+    let owned = |list: &[&str]| list.iter().map(|path| (*path).to_owned()).collect();
+    Compared::Changed(Difference { files: owned(files), specs, conflicts: owned(conflicts) })
+}
+
+// spec: merge-queue/standing-acceptance/what-counts-as-a-change-when-the-head-is-another
+#[test]
+fn what_only_main_changed_and_derived_files_are_no_change() {
+    for rebased in [false, true] {
+        let fixture = Fixture::new(&[(LIB, Some("\n"))]);
+        let accepted = accepted_then(&fixture);
+        fixture.on_main(&[("README.md", Some("Billing, again\n"))]);
+        run(&fixture.task, &["fetch", "--quiet", "origin"]);
+        if rebased {
+            run(&fixture.task, &["rebase", "--quiet", "origin/main"]);
+            run(&fixture.task, &["push", "--quiet", "--force", "origin", "task"]);
+        } else {
+            run(&fixture.task, &["merge", "--quiet", "--no-edit", "origin/main"]);
+        }
+        let head = run(&fixture.task, &["rev-parse", "HEAD"]);
+        assert_eq!(compared(&fixture, &accepted, &head), Compared::Unchanged, "rebased: {rebased}");
+        let judged = fixture.on_task("Judge", &[(PART, Some("verdict = \"met\"\n"))]);
+        assert_eq!(compared(&fixture, &accepted, &judged), Compared::Unchanged, "only the ledger changed");
+    }
+}
+
+// spec: merge-queue/standing-acceptance/what-counts-as-a-change-when-the-head-is-another
+#[test]
+fn the_agents_own_edits_are_changes_down_to_the_spaces() {
+    for (path, text, specs) in [
+        (LIB, "fn refund() {}\nfn more() {}\n", 0),
+        (LIB, "fn refund()  {}\n", 0),
+        ("specs/billing/refunds.feature", "Feature: Refunds\n", 1),
+    ] {
+        let fixture = Fixture::new(&[(LIB, Some("\n"))]);
+        let accepted = accepted_then(&fixture);
+        let head = fixture.on_task("More", &[(path, Some(text))]);
+        assert_eq!(compared(&fixture, &accepted, &head), differs(&[path], specs, &[]));
+    }
+}
+
+// spec: merge-queue/standing-acceptance/what-counts-as-a-change-when-the-head-is-another
+#[test]
+fn a_resolved_conflict_counts_as_a_change_even_in_a_lock_file() {
+    const LOCK: &str = "MODULE.bazel.lock";
+    let fixture = Fixture::new(&[(LOCK, Some("one\n"))]);
+    let accepted = fixture.on_task("Lock", &[(LOCK, Some("task\n"))]);
+    fixture.on_main(&[(LOCK, Some("main\n"))]);
+    run(&fixture.task, &["fetch", "--quiet", "origin"]);
+    run(&fixture.task, &["merge", "--quiet", "--no-edit", "-X", "ours", "origin/main"]);
+    let head = run(&fixture.task, &["rev-parse", "HEAD"]);
+    assert_eq!(compared(&fixture, &accepted, &head), differs(&[LOCK], 0, &[LOCK]));
+    assert!(fixture.worktree_clean(), "comparing writes nothing");
+}
+
+// spec: merge-queue/standing-acceptance/a-comparison-that-cannot-be-read-shows-the-card
+#[test]
+fn a_commit_git_no_longer_has_cannot_be_compared() {
+    let fixture = Fixture::new(&[]);
+    let head = accepted_then(&fixture);
+    assert_eq!(compared(&fixture, &"9".repeat(40), &head), Compared::Unreadable);
+}

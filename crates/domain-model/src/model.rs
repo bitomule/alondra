@@ -1,5 +1,5 @@
 // implements: node-stall/stall
-use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, PointNotDone, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, MergeLapse, NodeMcp, ScheduleState, TaskEnding, TaskStages};
+use super::{obligation_policy::Millis, AcceptanceState, ChangedNote, SinceAccepted, PrIdentity, PrMissing, PrTracking, PointNotDone, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, NodeMcp, ScheduleState, TaskEnding, TaskStages};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1248,6 +1248,12 @@ pub struct CardSpec {
     /// which starts its implementation as a new Task, or only archives the result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
+    /// The agent's words on what changed in pull requests the user had accepted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed_since_accepted: Vec<ChangedNote>,
+    /// Only the daemon sets it: what git says of the pull requests the user had accepted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub since_accepted: Vec<SinceAccepted>,
     /// Where Alondra keeps the whole report or plan of a final result, so it outlives the node's
     /// session. Only the daemon sets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1379,6 +1385,8 @@ impl CardSpec {
             allow_for_task: None,
             own_worktree: false,
             plan: None,
+            changed_since_accepted: Vec::new(),
+            since_accepted: Vec::new(),
             kept_at: None,
             secret_destination: None,
             files: Vec::new(),
@@ -1636,15 +1644,16 @@ pub struct MergeAuthorization {
     pub head: String,
     pub method: MergeMethod,
     pub user_id: String,
-    pub valid: bool,
+    pub state: AcceptanceState,
     pub attempt: MergeAttemptState,
     pub claimed_by: Option<AgentId>,
     pub at_revision: Revision,
     /// The user merged knowing a message of theirs was still unanswered.
     #[serde(default)]
     pub despite_pending_message: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lapse: Option<MergeLapse>,
+    /// The user wrote to the task while this merge waited its turn.
+    #[serde(default)]
+    pub user_wrote_since: bool,
 }
 /// Whether the rules that sweep the whole domain have run on a state since it was read: a state an
 /// older daemon left can hold what they sweep anywhere, one they ran on only where a command
