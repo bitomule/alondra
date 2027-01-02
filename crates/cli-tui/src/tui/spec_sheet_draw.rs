@@ -249,11 +249,12 @@ fn element_page(page: &mut Page<'_>) {
                 let rows: Vec<Vec<String>> = table.rows.iter().map(|row| row.cells.clone()).collect();
                 page.table(&rows, |row, column| Some(Key::Cell(at, row, column)));
             }
+            page.problems_where(|issue| issue.at == Some(Key::Step(at)));
         }
         if *phase != Phase::When || element.steps_of(*phase).is_empty() {
             page.button(Key::AddStep(*phase), "", more(*phase), Style::new().fg(DIM));
         }
-        page.problems(step_field(*phase));
+        page.problems_where(|issue| issue.field == step_field(*phase) && !matches!(issue.at, Some(Key::Step(_))));
         page.blank();
     }
     if let Some(examples) = &element.examples {

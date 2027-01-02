@@ -640,6 +640,7 @@ Feature: Partial refunds
       order --> refund
     ```
     Crosses: \"billing/api/refund\"
+    Assets: specs/billing/refund-flow.mmd
     Given a paid order
     # Paid with a card.
     And a shop that is open
@@ -657,7 +658,7 @@ Feature: Partial refunds
     let screen = rendered(&mut app, 160, 70);
     let rows = panel_of(&screen, "Título");
     let extras = rows[row_of(&rows, "También tiene")..].join("\n");
-    for wanted in ["un diagrama", "billing/api/refund", "@wip", "# Paid with a card.", "c pide el cambio al agente; F2 lo abre como texto"] {
+    for wanted in ["un diagrama", "el diagrama «refund-flow.mmd»", "billing/api/refund", "@wip", "# Paid with a card.", "c pide el cambio al agente; F2 lo abre como texto"] {
         assert!(extras.contains(wanted), "{wanted}:\n{screen}");
     }
     let expected = rich.replace(
@@ -737,7 +738,7 @@ fn fix_of(app: &App, said: &str) -> usize {
 // spec: task-specs-screen/spec-sheet/a-problem-is-said-beside-its-field-with-a-way-out
 #[test]
 fn a_problem_is_said_beside_its_field_with_a_way_out() {
-    let outline = "@spec:billing.partial-refunds\nFeature: Partial refunds\n\n  @unit\n  Scenario Outline: Refund part of an order\n    Given an order of <paid> EUR\n    When it is refunded\n    Then the customer receives <price>\n\n    Examples:\n      | paid |\n      | 30   |\n";
+    let outline = "@spec:billing.partial-refunds\nFeature: Partial refunds\n\n  @unit\n  Scenario Outline: Refund part of an order\n    Given an order of <paid> EUR\n    When it is refunded\n    Then the customer receives <price>\n    And the ledger is updated\n\n    Examples:\n      | paid |\n      | 30   |\n";
     let mut priced = project();
     priced[0] = file(PARTIAL, outline);
     let twice = format!("{PARTIAL_TEXT}\n  @unit\n  Scenario: Two refunds at once\n    Given a paid order\n    When two refunds arrive\n    Then none is paid\n");
@@ -771,7 +772,14 @@ fn a_problem_is_said_beside_its_field_with_a_way_out() {
             let screen = rendered(&mut app, 160, 60);
             let rows = panel_of(&screen, "Título");
             let field = row_of(&rows, after);
-            let message = field + row_of(&rows[field..], said);
+            // A heading starts one column in; what is under it starts further in or with the cursor.
+            let next = rows[field + 1..].iter().position(|row| row.starts_with(' ') && row.chars().nth(1).is_some_and(|c| c != ' ' && c != '›'));
+            let section = &rows[field..next.map_or(rows.len(), |at| field + 1 + at)];
+            let message = field + row_of(section, said);
+            // A step's problem is right under that step, before the others of its phase.
+            if after.contains('<') {
+                assert_eq!(message, field + 1, "{screen}");
+            }
             assert!(rows[message + 1 + at].contains(fix), "{fix}:\n{screen}");
             let n = fix_of(&app, said);
             walk(&mut app, Key::Fix(n, at));

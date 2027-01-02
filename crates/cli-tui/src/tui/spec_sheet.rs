@@ -557,11 +557,16 @@ impl Sheet {
                                 places.extend((0..table.columns()).map(|column| Key::Cell(at, row, column)));
                             }
                         }
+                        for (n, issue) in issues.iter().enumerate().filter(|(_, issue)| issue.at == Some(Key::Step(at))) {
+                            places.extend((0..issue.fixes.len()).map(|fix| Key::Fix(n, fix)));
+                        }
                     }
                     if *phase != Phase::When || element.steps_of(*phase).is_empty() {
                         places.push(Key::AddStep(*phase));
                     }
-                    fixes(&mut places, step_field(*phase));
+                    for (n, issue) in issues.iter().enumerate().filter(|(_, issue)| issue.field == step_field(*phase) && !matches!(issue.at, Some(Key::Step(_)))) {
+                        places.extend((0..issue.fixes.len()).map(|fix| Key::Fix(n, fix)));
+                    }
                 }
                 if let Some(examples) = &element.examples {
                     for row in 0..examples.table.rows.len() {
@@ -672,6 +677,10 @@ impl Sheet {
         let mut extras = vec![];
         if element.notes.iter().any(|note| note.fenced) {
             extras.push(tr!("a diagram", "un diagrama").to_owned());
+        }
+        for path in element.values("assets").into_iter().flat_map(|value| value.split(',')).map(str::trim).filter(|path| !path.is_empty()) {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            extras.push(if name.ends_with(".mmd") { trf!("the diagram “{name}”", "el diagrama «{name}»") } else { trf!("the mockup “{name}”", "el mockup «{name}»") });
         }
         for value in element.values("crosses") {
             extras.push(trf!("a crossing: {value}", "un cruce de frontera: {value}"));
