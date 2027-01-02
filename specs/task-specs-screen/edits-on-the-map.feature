@@ -1,5 +1,5 @@
 @spec:task-specs-screen.edits-on-the-map
-@decision:a-large-map-goes-on-in-parts
+@decision:specs-are-edited-as-sheets
 @decision:task-flow/an-edit-of-the-specs-waits-in-alondra-until-it-is-applied @bazel
 Feature: The specs of a Probata project are edited, previewed and applied from their map
   In a client that has the editor, each node of the map of a task under way offers to edit the file
@@ -37,10 +37,25 @@ Feature: The specs of a Probata project are edited, previewed and applied from t
 
     Examples:
       | node                    | choice          | piece                                                                                        | cursor          |
-      | the spec "Refunds"      | «Un escenario»  | the scenario "Refund twice" at the end of its file, with an empty "When" and an empty "Then" | its "When"      |
       | the component "billing" | «Una spec»      | "specs/billing/refund-twice.feature", tagged "@spec:billing.refund-twice", with that title   | its description |
       | the component "billing" | «Una decisión»  | "specs/billing/adr/refund-twice.md" with that title and the component "billing"              | its body        |
       | the group "Components"  | «Un componente» | "specs/refund-twice/refund-twice.feature" with that title                                    | its description |
+
+  Scenario: Adding to a spec offers what to describe
+    When «Añadir», with the key "a", is chosen on the spec "Refunds" by a client that has the sheet
+    Then it offers «Algo que funciona», «Algo que se rechaza», «Lo mismo con varios datos», «Un límite», «Algo que se mira» and «En blanco», asks for no title, and the edit stays as it was until something is written in the sheet
+
+  Scenario Outline: A new scenario is written inside the spec that was chosen
+    Given the spec "Refunds" with the specs "Paid orders" and "Open orders" inside it, in that order, each a "Rule:" of its file with a scenario of its own
+    When «Añadir» is chosen on the spec <chosen> by a client that has the sheet, and «En blanco» is picked
+    Then the line over the sheet reads <above> before anything is written
+    And once the title "Refund twice" is written, the edit holds that scenario <place>
+
+    Examples:
+      | chosen        | above                             | place                                                          |
+      | "Refunds"     | "billing › Refunds"               | in "Refunds" itself, before the "Rule:" of "Paid orders"       |
+      | "Paid orders" | "billing › Refunds › Paid orders" | at the end of "Paid orders", before the "Rule:" of "Open orders" |
+      | "Open orders" | "billing › Refunds › Open orders" | at the end of "Open orders", the last of the file              |
 
   @id:rename
   Scenario Outline: Renaming changes the name and every reference to it in the specs
@@ -119,7 +134,7 @@ Feature: The specs of a Probata project are edited, previewed and applied from t
     Given an edit in which "Refund in full" has no "Then" and a decision is cited that does not exist
     When the preview of the edit is built
     Then it holds one line per error with its file, its line and what Probata says, each opening the editor there
-    And what Probata says of the first ends in "needs a `then`" in English and in «le falta un `then`» in Spanish, the same sentence the editor shows
+    And the first is named "Refund in full" and says "What happens at the end is missing" in English and «Falta decir qué pasa al final» in Spanish, the same sentence its sheet shows
     And in Spanish an error Alondra has no Spanish for reads «Probata señala un error en esta línea», with its code
     And its button to apply is disabled with "Correct the 2 errors first" in English and «Corrige antes los 2 errores» in Spanish
 

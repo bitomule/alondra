@@ -370,6 +370,12 @@ fn question(task: &Task, context: &RenderContext<'_>) -> &'static str {
     t!(lang, "Apply your edit? It counts as approved and the agent will adjust the code.", "¿Aplicar tu edición? Cuenta como aprobada y el agente ajustará el código.")
 }
 
+/// The title of the element of the edit that holds the line.
+fn named_at(edit: &UserSpecEdit, path: &str, line: u32) -> Option<String> {
+    let file = edit.files.get(path).filter(|file| !file.removed && path.ends_with(".feature"))?;
+    alondra_spec_sheet::feature::outline(&file.text).into_iter().rev().find(|(at, ..)| *at <= line).map(|(.., title)| title)
+}
+
 fn errors_section(task: &Task, edit: &UserSpecEdit, lang: Lang) -> Option<Section> {
     let problems = &edit.check.as_ref()?.problems;
     if problems.is_empty() {
@@ -377,7 +383,14 @@ fn errors_section(task: &Task, edit: &UserSpecEdit, lang: Lang) -> Option<Sectio
     }
     let items = problems.iter().enumerate().map(|(n, problem)| {
         let key = preview_key(&task.id.0);
-        let mut row = common::row(&format!("error-{n}"), &key, Icon::Warning, format!("{}:{}", problem.path, problem.line), Some(words::problem(&problem.code, &problem.message, lang)));
+        let said = words::plain(&problem.code, &problem.message, lang).unwrap_or_else(|| words::problem(&problem.code, &problem.message, lang));
+        let named = named_at(edit, &problem.path, problem.line as u32);
+        let place = format!("{}:{}", problem.path, problem.line);
+        let (title, detail) = match named {
+            Some(name) => (name, format!("{said} · {place}")),
+            None => (place, said),
+        };
+        let mut row = common::row(&format!("error-{n}"), &key, Icon::Warning, title, Some(detail));
         row.link = Some(Link::Local { local: LocalLink::SpecEditor { task: task.id.0.clone(), path: problem.path.clone(), line: problem.line as u32 } });
         Item::Row(row)
     }).collect();

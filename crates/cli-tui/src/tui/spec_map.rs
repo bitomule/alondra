@@ -646,7 +646,10 @@ pub(super) fn draw_map(f: &mut Frame, app: &mut App, area: Rect) {
         shell.map.wide = wide;
     }
     let reading = app.shell.as_ref().is_some_and(|shell| shell.map.reading);
-    if wide {
+    let sheet = app.spec.editor.as_ref().is_some_and(|editor| editor.sheet.is_some());
+    if sheet && !wide {
+        super::spec_draw::draw_sheet(f, app, rest);
+    } else if wide {
         let left = (u32::from(rest.width) * 2 / 5).clamp(44, 64) as u16;
         let [tree, divider, detail] = Layout::horizontal([Constraint::Length(left), Constraint::Length(1), Constraint::Min(20)]).areas(rest);
         if let Some(shell) = app.shell.as_mut() {
@@ -654,7 +657,11 @@ pub(super) fn draw_map(f: &mut Frame, app: &mut App, area: Rect) {
         }
         let edge: Vec<Line> = (0..divider.height).map(|_| Line::from(Span::styled("│", Style::new().fg(DIM)))).collect();
         f.render_widget(Paragraph::new(edge), divider);
-        draw_detail(f, app, &map, detail);
+        if sheet {
+            super::spec_draw::draw_sheet(f, app, detail);
+        } else {
+            draw_detail(f, app, &map, detail);
+        }
     } else if reading {
         let path = app.shell.as_ref().map(|shell| shell.map.path(&map)).unwrap_or_default();
         let [line, detail] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(rest);

@@ -84,6 +84,13 @@ exports_files(
     visibility = ["//crates/domain-rules:__pkg__", "//crates/machine-model:__pkg__", "//tools:__pkg__"],
 )
 
+# Every spec of the repository: the sheet's tests open each of them and write it back.
+filegroup(
+    name = "spec_files",
+    srcs = glob(["specs/**/*.feature", "specs/**/*.md", "specs/**/*.toml"]),
+    visibility = ["//crates/spec-sheet:__pkg__"],
+)
+
 # The skill evals (`make skill-evals`) test the plugins from the repository; users never get them.
 SKILL_EVALS = [
     "plugin/evals/**",

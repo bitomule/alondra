@@ -20,6 +20,7 @@ VIEWS_DEPS = all_crate_deps(normal = True) + [
     "//crates/foundation:foundation",
     "//crates/spec-help:spec_help",
     "//crates/view-model:view_model",
+    "//crates/spec-sheet:spec_sheet",
 ]
 
 # The screens: every view and card the clients render, built from the domain and the live snapshot.

@@ -251,25 +251,27 @@ fn the_preview_is_a_map_of_what_the_edit_changes() {
 // spec: task-specs-screen/edits-on-the-map/preview-with-errors
 #[test]
 fn the_preview_of_an_edit_with_errors_lists_them() {
-    let problems = vec![SpecProblem::new("P113", REFUNDS, 12, "rule `refunds/full` needs a `then`"), SpecProblem::new("P999", REFUNDS, 4, "a sentence of a later Probata")];
+    let problems = vec![SpecProblem::new("P113", REFUNDS, 12, "rule `refunds/full` needs a `then`"), SpecProblem::new("P999", REFUNDS, 4, "a sentence of a later Probata"), SpecProblem::new("P096", REFUNDS, 3, "`rests on billing/never-exceed` names no decision")];
     let mut state = with_map(read_map());
     edit_of(&mut state, "t-1", SpecCheck { problems, ..SpecCheck::default() });
+    let edit = state.tasks.get_mut(&"t-1".into()).unwrap().specs.edit.as_mut().unwrap();
+    edit.files.get_mut(REFUNDS).unwrap().text = format!("Feature: Refunds\n{}  Scenario: Refund in full\n", "\n".repeat(9));
     for (lang, reason, said) in [
-        (Lang::En, "Correct the 2 errors first", ["rule `refunds/full` needs a `then`", "a sentence of a later Probata"]),
-        (Lang::Es, "Corrige antes los 2 errores", ["a la regla `refunds/full` le falta un `then`", "Probata señala un error en esta línea (P999)"]),
+        (Lang::En, "Correct the 3 errors first", ["What happens at the end is missing", "a sentence of a later Probata", "There is no decision with that name"]),
+        (Lang::Es, "Corrige antes los 3 errores", ["Falta decir qué pasa al final", "Probata señala un error en esta línea (P999)", "No hay ninguna decisión con ese nombre"]),
     ] {
         let view = preview(&state, lang, "t-1");
         let apply = bar(&view).remove(0);
         assert_eq!((apply.enabled, apply.disabled_reason.as_deref()), (false, Some(reason)));
         let rows: Vec<&Row> = view.sections.iter().filter(|section| section.id == "errors").flat_map(|section| &section.items)
             .filter_map(|item| match item { Item::Row(row) => Some(row), _ => None }).collect();
-        assert_eq!(rows.iter().map(|row| row.title.clone()).collect::<Vec<_>>(), [format!("{REFUNDS}:12"), format!("{REFUNDS}:4")]);
-        assert_eq!(rows.iter().filter_map(|row| row.subtitle.as_deref()).collect::<Vec<_>>(), said);
+        assert_eq!(rows.iter().map(|row| row.title.clone()).collect::<Vec<_>>(), ["Refund in full", "Refunds", "Refunds"]);
+        assert_eq!(rows.iter().filter_map(|row| row.subtitle.clone()).collect::<Vec<_>>(), [format!("{} · {REFUNDS}:12", said[0]), format!("{} · {REFUNDS}:4", said[1]), format!("{} · {REFUNDS}:3", said[2])]);
         let opened: Vec<_> = rows.iter().map(|row| match &row.link {
             Some(Link::Local { local: LocalLink::SpecEditor { task, path, line } }) => (task.as_str(), path.as_str(), *line),
             other => panic!("{} opens {other:?}", row.title),
         }).collect();
-        assert_eq!(opened, [("t-1", REFUNDS, 12), ("t-1", REFUNDS, 4)]);
+        assert_eq!(opened, [("t-1", REFUNDS, 12), ("t-1", REFUNDS, 4), ("t-1", REFUNDS, 3)]);
     }
 }
 

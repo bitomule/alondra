@@ -29,6 +29,10 @@ mod selection;
 mod spec_check;
 mod spec_colors;
 mod spec_draw;
+mod spec_issues;
+mod spec_map_sheet;
+mod spec_sheet;
+mod spec_sheet_draw;
 mod spec_editor;
 mod spec_map;
 mod mcp_servers;
@@ -96,6 +100,9 @@ mod spec_map_tests;
 #[cfg(test)]
 #[path = "tui/tests/spec_editor.rs"]
 mod spec_editor_tests;
+#[cfg(test)]
+#[path = "tui/tests/spec_sheet.rs"]
+mod spec_sheet_tests;
 
 #[cfg(test)]
 #[path = "tui/tests/shell.rs"]

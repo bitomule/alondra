@@ -98,7 +98,7 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     };
     if app.crash_report.is_some() {
         draw_crash_report(f, app, body);
-    } else if app.spec.editor.is_some() {
+    } else if app.spec.editor.as_ref().is_some_and(|editor| editor.sheet.is_none() || app.shell.is_none()) {
         super::spec_draw::draw(f, app, body);
     } else if app.shell.is_some() {
         super::spec_map::draw_shell(f, app, body);
@@ -2055,9 +2055,11 @@ pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
             Span::styled(d.to_string(), Style::new().fg(TEXT)),
         ])
     };
-    if app.spec.editor.is_some() {
-        let mut lines = vec![section(tr!("Editor of spec files", "Editor de ficheros de specs"))];
-        lines.extend(super::spec_draw::keys().into_iter().map(|(key, label)| row(key, label)));
+    if let Some(editor) = app.spec.editor.as_ref() {
+        let sheet = editor.sheet.is_some();
+        let mut lines = vec![section(if sheet { tr!("Sheet of a spec", "Ficha de una spec") } else { tr!("Editor of spec files", "Editor de ficheros de specs") })];
+        let keys = if sheet { super::spec_draw::sheet_keys() } else { super::spec_draw::keys() };
+        lines.extend(keys.into_iter().map(|(key, label)| row(key, label)));
         return lines;
     }
     let table = app.bindings();

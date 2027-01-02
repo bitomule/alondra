@@ -12,12 +12,14 @@ alondra-host.workspace = true
 alondra-domain-model.workspace = true
 alondra-view-model.workspace = true
 alondra-spec-help.workspace = true
+alondra-spec-sheet.workspace = true
 anyhow.workspace = true
 base64 = "0.23.1"
 crossterm.workspace = true
 image.workspace = true
 libc.workspace = true
 mmdflux.workspace = true
+probata = { git = "https://github.com/bitomule/probata", rev = "760a7e4a8a82a379e4fbb13773486ad500c3d20a", default-features = false }
 # implements: task-specs-screen
 pulldown-cmark = { version = "0.13.4", default-features = false }
 ratatui.workspace = true
@@ -31,6 +33,5 @@ url = "2.5.7"
 alondra-domain-rules.workspace = true
 alondra-client-transport.workspace = true
 alondra-views.workspace = true
-probata = { git = "https://github.com/bitomule/probata", rev = "760a7e4a8a82a379e4fbb13773486ad500c3d20a", default-features = false }
 proptest.workspace = true
 tempfile.workspace = true

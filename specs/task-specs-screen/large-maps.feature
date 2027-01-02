@@ -1,5 +1,5 @@
 @spec:task-specs-screen.large-maps
-@decision:a-large-map-goes-on-in-parts @bazel
+@decision:specs-are-edited-as-sheets @bazel
 Feature: The map of a very large change of specs opens on every client
   A screen of Alondra holds at most 744 KB, because an answer to the iPhone and the Mac travels
   whole. A change that moves a thousand scenarios to other components takes more than that with every
@@ -121,7 +121,7 @@ Feature: The map of a very large change of specs opens on every client
       | the moved scenario "Two refunds at the same time" | presses e                                                 | the editor opens on the file the scenario is in now, at the line of its title                                                                |
       | the moved scenario "Two refunds at the same time" | presses R and writes "Two refunds at once"                | the edit holds that title for the scenario, as renaming from its own node does, and its preview opens                                        |
       | the moved scenario "Two refunds at the same time" | presses x and confirms                                    | it was asked «¿Quitar «Two refunds at the same time» de las specs?» first, and the edit holds its file without it and its preview opens      |
-      | a spec that only moved                            | presses a, picks «Un escenario» and writes "Refund twice" | the edit holds that scenario at the end of the file the spec is in now, and the editor opens on its "When"                                   |
+      | a spec that only moved                            | presses a, picks «En blanco» and writes a whole scenario  | the edit holds that scenario at the end of the file the spec is in now                                                                       |
       | the moved decision "Hold the payment"             | presses R and writes "Hold it for a day"                  | the edit holds a decision with that title that supersedes "Hold the payment" in the component it is in now, and the editor opens on its body |
       | a file of the group "Files"                       | presses e                                                 | the editor opens on the first line of that file                                                                                              |
       | a component the plan does not touch               | presses a, picks «Una spec» and writes "Refund twice"     | the edit holds a new spec with that title in that component, and the editor opens on its description                                         |

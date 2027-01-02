@@ -16,6 +16,27 @@ pub fn problem(code: &str, message: &str, lang: Lang) -> String {
     }
 }
 
+/// The problems the sheet and the preview say in plain words, whichever the language.
+pub fn plain(code: &str, message: &str, lang: Lang) -> Option<String> {
+    let named = || message.split('`').nth(1).unwrap_or_default().trim_start_matches('<').trim_end_matches('>');
+    let said = |en: &str, es: &str| if lang == Lang::Es { es.to_owned() } else { en.to_owned() };
+    Some(match code {
+        "P113" if message.contains("`then`") => said("What happens at the end is missing", "Falta decir qué pasa al final"),
+        "P113" if message.contains("`when`") => said("What is done is missing", "Falta decir qué se hace"),
+        "P095" if message.contains("decision") && !message.contains("supersede") => said("There is no decision with that name", "No hay ninguna decisión con ese nombre"),
+        "P123" if message.contains("judged") || message.contains("non-empty") => said("What whoever reviews it looks at is missing", "Falta decir en qué se fija quien lo revisa"),
+        "P124" if message.contains("judged") || message.contains("non-empty") => said("Which capture to look at is missing", "Falta decir qué captura hay que mirar"),
+        "P122" => if lang == Lang::Es { format!("No hay ninguna columna «{}» en los casos", named()) } else { format!("The cases have no column “{}”", named()) },
+        "P096" if named().starts_with("rests on ") => said("There is no decision with that name", "No hay ninguna decisión con ese nombre"),
+        "P070" => said("Another one here already has that name", "Aquí ya hay otro con ese nombre"),
+        "P065" => said("The state it starts in is missing", "Falta decir en qué estado empieza"),
+        "P066" => if lang == Lang::Es { format!("No hay ningún estado «{}»", named()) } else { format!("There is no state “{}”", named()) },
+        "W104" => said("Nothing leads to this state", "Nada lleva a este estado"),
+        "W105" => said("Nothing leaves this state", "De este estado no se sale"),
+        _ => return None,
+    })
+}
+
 /// The Spanish of a problem, or none for a sentence this file does not hold.
 pub fn known_problem(message: &str) -> Option<String> {
     PROBLEMS.iter().find_map(|(english, spanish)| Some(fill(spanish, &holes(english, message)?)))

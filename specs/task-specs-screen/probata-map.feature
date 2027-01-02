@@ -1,5 +1,5 @@
 @spec:task-specs-screen.probata-map
-@decision:a-large-map-goes-on-in-parts
+@decision:specs-are-edited-as-sheets
 @decision:spec-cards-open-on-their-summary @bazel
 Feature: The map of a Probata project holds what Probata reads
   In a project whose specs Probata reads, the specs opened from the plan card, from the card of a

@@ -53,6 +53,7 @@ CRATE_LAYERS = {
     "crates/provider-contract": PORTS,
     "crates/engine-ports": PORTS,
     "crates/view-model": PORTS,
+    "crates/spec-sheet": PORTS,
     "crates/client-port": PORTS,
     "crates/store": PORTS,
     "crates/agent-application": PORTS,
