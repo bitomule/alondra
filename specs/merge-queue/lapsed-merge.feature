@@ -5,8 +5,9 @@ Feature: A merge the user accepted that stops standing keeps the reason
   that a merge that did not happen never looks like a button that did nothing. The reason is kept
   in the same step that takes the go-ahead away, whichever step it is, and written to the daemon's
   log with the pull request. A go-ahead the user takes back or replaces with a new one, and one of a
-  pull request that merged, keep no reason. The ones older versions stored without a reason are
-  read as having none.
+  pull request that merged, keep no reason. One that stands again, because the pull request was
+  delivered with nothing changed as "merge-queue.standing-acceptance" says, has none either.
+  The ones older versions stored without a reason are read as having none.
 
   Scenario Outline: A go-ahead that is taken away keeps why
     Given the user accepted pull request 7 and it is not merged yet
@@ -19,7 +20,7 @@ Feature: A merge the user accepted that stops standing keeps the reason
       | Alondra hands pull request 7 back to its node because "its checks failed"                             | "handed back", with the text "its checks failed" |
       | someone pushes a commit to its branch that Alondra did not announce                                   | "new commits"                                    |
       | its base moves from "main" to "release" and its task goes in stages                                   | "new base"                                       |
-      | its node presents a new final result                                                                  | "delivered again"                                |
+      | its node presents a new final result after the user wrote to the task                                  | "delivered again"                                |
       | pull request 8 of the same delivery is not decided yet and its node asks the user a blocking question | "back to work"                                   |
       | the user accepts it again                                                                             | none                                             |
 

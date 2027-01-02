@@ -1781,7 +1781,7 @@ impl Machine {
     fn merge_authorized(&mut self) -> bool {
         let state = self.state();
         let due: Vec<(AuthorizationId, PrId, String)> = state.merge_authorizations.values()
-            .filter(|authorization| authorization.valid && authorization.attempt == MergeAttemptState::Unclaimed)
+            .filter(|authorization| authorization.stands() && authorization.attempt == MergeAttemptState::Unclaimed)
             .filter(|authorization| state.pull_requests.get(&authorization.pr_id).is_some_and(|pr| pr.state == PrState::Open))
             .map(|authorization| (authorization.id.clone(), authorization.pr_id.clone(), authorization.head.clone())).collect();
         let mut moved = false;

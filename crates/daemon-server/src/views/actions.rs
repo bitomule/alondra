@@ -1754,7 +1754,7 @@ fn map_merge(
     }
     // A merge already in flight at GitHub cannot be pressed again: say so. One still waiting for its
     // checks is not: pressing again makes the merger look at the PR right now.
-    let merging = state.merge_authorizations.values().any(|a| a.valid && a.pr_id == pr.id && a.head == head
+    let merging = state.merge_authorizations.values().any(|a| a.stands() && a.pr_id == pr.id && a.head == head
         && a.method == method && a.presentation_id == interaction.id
         && matches!(a.attempt, alondra_domain_model::MergeAttemptState::Claimed
             | alondra_domain_model::MergeAttemptState::Uncertain));
@@ -4919,7 +4919,7 @@ for line in sys.stdin:
         assert_eq!(waiting["result"]["kind"], "started");
         // Once GitHub has been asked (the attempt is claimed) there is nothing to press: it says so.
         let state = domain.state();
-        let authorization = state.merge_authorizations.values().find(|a| a.valid).unwrap().id.clone();
+        let authorization = state.merge_authorizations.values().find(|a| a.stands()).unwrap().id.clone();
         apply_seed_command(&*domain, Actor::System, "claim", Command::ClaimMergeAuthorization {
             authorization_id: authorization, remote_head: "0123456789abcdef".into(), remote_base: "main".into(), base_verified: true,
         });
@@ -5050,7 +5050,7 @@ for line in sys.stdin:
         presented_pr(&*domain);
         let accept = ActionId::new(Verb::Accept, "result", domain.state().revision, None).unwrap();
         act(&home, &*domain, &client, FIRST, accept, None, None).await;
-        let authorized = || domain.state().merge_authorizations.values().filter(|a| a.valid).map(|a| a.id.clone()).collect::<Vec<_>>();
+        let authorized = || domain.state().merge_authorizations.values().filter(|a| a.stands()).map(|a| a.id.clone()).collect::<Vec<_>>();
         let first = authorized();
         domain.ports().failed_updates().record(&"pr".into(), alondra_engine_ports::branch_refresh::FailedUpdate { base: "main".into(), tries: 2, of: 6,
             why: alondra_domain_model::UpdateObstacle::TooLong });

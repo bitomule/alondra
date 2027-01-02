@@ -539,6 +539,15 @@ entries, each `what` (one line, at most 160 characters) and `why` (at most 300),
 language. An empty list means nothing was decided. Returned work is handed over again with only the
 decisions that still hold, next to the new ones.
 
+## A pull request the user had already accepted
+<!-- implements: delivery-card/changed-since-accepted -->
+
+When a pull request the user accepted comes back to you, do what Alondra asks and present it again
+with `present_result`. If nothing it changes is different, it merges by itself: no card reaches the
+user. If something changed, say what in `changed_since_accepted`, one entry per changed pull
+request: `pull_request` as `owner/repo#number` and `what` in one line of at most 200 characters, in
+the user's language. A resolved conflict counts as a change. A refused delivery names the files.
+
 ## A diagram that shows a change
 <!-- implements: diagram-marks/guidance/explains-marks -->
 

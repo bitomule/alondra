@@ -1230,7 +1230,7 @@ pub mod tests {
                 assert!(!state.finished(task), "{tag}");
                 assert!(task.final_presentation.is_none(), "{tag}");
                 assert!(state.interactions[&InteractionId::from("d")].withdrawn, "{tag}");
-                assert!(!state.merge_authorizations[&AuthorizationId::from("auth")].valid, "{tag}");
+                assert!(!state.merge_authorizations[&AuthorizationId::from("auth")].stands(), "{tag}");
             }
             if remote.state == PrState::Merged {
                 assert_eq!(state.pull_requests[&PrId::from("pr")].merged_head.as_deref(), Some(OTHER));

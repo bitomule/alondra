@@ -25,6 +25,7 @@ mod mcp;
 #[path = "mcp_wait.rs"]
 mod mcp_wait;
 mod merge_lapse;
+mod standing_acceptance;
 mod merged_work;
 #[path = "node_machine.rs"]
 mod node_machine;

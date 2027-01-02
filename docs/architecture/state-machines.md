@@ -400,7 +400,9 @@ Issue: #524 · Severity: S2 · Findings: F-GH-1, F-GH-7, F-GH-8, F-GH-9 · Depen
   has a live owner again; the PR of a cancelled task is closed once and, if the user reopens it, handed
   to the user as an open PR (user decision). A merge blocked by a required review waits for that review
   instead of handing the task back and voiding the user's acceptance (unless the user's acceptance covers a review GitHub lets their account merge past). GitHub's API limit never raises a
-  card (watcher and merger). The merger does not re-read GitHub on every domain commit for a PR closed
+  card (watcher and merger). The user's acceptance of a merge is a closed state of its own
+  (`MergeAuthorization::state`: stands, returned, merged, ended; specs `merge-queue/Acceptance`), which a
+  hand-back keeps and an unchanged delivery brings back. The merger does not re-read GitHub on every domain commit for a PR closed
   outside Alondra or with a new head.
 - **Files**: `crates/engine-github/src/domain_github.rs`, `domain_merges.rs`, `open_pr_sweep.rs`,
   `github_world.rs`.
@@ -1786,11 +1788,16 @@ truth = ["sqlite:interactions", "sqlite:interaction_attachments", "sqlite:intera
 
 ```toml state-machine
 id = "M-CARDS-2"
-code = ["crates/domain-model/src/model.rs::Acceptance", "crates/domain-model/src/model.rs::MergeAuthorization", "crates/domain-model/src/model.rs::MergeAttemptState"]
+code = ["crates/domain-model/src/model.rs::Acceptance", "crates/domain-model/src/model.rs::MergeAuthorization", "crates/domain-model/src/model.rs::MergeAttemptState", "crates/domain-model/src/standing_acceptance.rs::AcceptanceState"]
 truth = ["sqlite:merge_authorizations", "sqlite:stack_readiness", "sqlite:delivery_feedback", "sqlite:delivery_targets", "sqlite:lifecycle_delivery", "sqlite:pr_decisions"]
+states = "crates/domain-model/src/standing_acceptance.rs::AcceptanceState"
+variants = ["Stands", "Returned", "Merged", "Ended"]
+terminals = ["Merged", "Ended"]
+initial = ["Stands"]
+transitions = ["Stands -> Returned", "Stands -> Merged", "Stands -> Ended", "Returned -> Stands", "Returned -> Merged", "Returned -> Ended"]
 ```
 
-- **Kind**: explicit, composite. **Defined in**: `Acceptance{valid}` (`crates/domain-model/src/model.rs::Acceptance`), `MergeAuthorization{valid, attempt}` with `MergeAttemptState{Unclaimed, Claimed, Uncertain, Confirmed, Failed}` (`crates/domain-model/src/model.rs::MergeAttemptState`), `Feedback{instruction}`, `stack_readiness`, lifecycle journal (`Presented`/`HandedBack`/`Accepted`).
+- **Kind**: explicit, composite. **Defined in**: `Acceptance{valid}` (`crates/domain-model/src/model.rs::Acceptance`), `MergeAuthorization{state, attempt}` with `AcceptanceState{Stands, Returned, Merged, Ended}` (`crates/domain-model/src/standing_acceptance.rs::AcceptanceState`) and `MergeAttemptState{Unclaimed, Claimed, Uncertain, Confirmed, Failed}` (`crates/domain-model/src/model.rs::MergeAttemptState`), `Feedback{instruction}`, `stack_readiness`, lifecycle journal (`Presented`/`HandedBack`/`Accepted`).
 - **Source of truth**: `interactions.payload`, `merge_authorizations`, `pull_requests.review`, `stack_readiness`.
 - **Transitions** (summary):
 
@@ -6200,9 +6207,9 @@ transitions = ["Unclaimed -> Claimed", "Claimed -> Confirmed", "Claimed -> Faile
 ```
 
 - **Kind**: explicit. **Defined in**: `crates/domain-model/src/model.rs::MergeAttemptState`: `MergeAttemptState {Unclaimed, Claimed, Uncertain, Confirmed,
-  Failed}` + `valid: bool` + `claimed_by: Option`. Transitions: `AuthorizeMerge`/`AcceptDelivery` (`crates/domain-rules/src/rules.rs::apply`),
+  Failed}` + `state: AcceptanceState` (M-CARDS-2) + `claimed_by: Option`. Transitions: `AuthorizeMerge`/`AcceptDelivery` (`crates/domain-rules/src/rules.rs::apply`),
   `ClaimMergeAuthorization` (`crates/domain-rules/src/rules.rs::apply`), `ObserveMergeAttempt` (`crates/domain-rules/src/rules.rs::apply`), `ObservePrState`
-  (Confirmed), `invalidate`/`invalidate_feedback` (`crates/domain-rules/src/rules/delivery_rules.rs::invalidate_feedback`, set `valid=false`).
+  (Confirmed), `invalidate`/`invalidate_feedback` (`crates/domain-rules/src/rules/delivery_rules.rs::invalidate_feedback`, which end the acceptance or leave it returned).
 - **Source of truth**: the authorizations table in `domain.db`. **Copies and derivatives**: `Merger.pressed` (memory).
 
 | From | Event [guard] | To |

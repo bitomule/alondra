@@ -1,6 +1,7 @@
 // implements: branch-update
 //! Bringing a branch up to date in a test: each plan answers the next scripted outcome, and every
 //! request and publication is kept for the test to read. No git runs.
+use alondra_domain_model::{Compared, DomainState, TaskId};
 use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::probata_reading::ProbataUnread;
 use std::collections::VecDeque;
@@ -25,6 +26,7 @@ struct State {
     publications: Vec<(RefreshRequest, Refresh)>,
     visits: Vec<Visit>,
     stays: Option<ProbataUnread>,
+    since_accepted: Option<Compared>,
 }
 
 /// What was done in a worktree once the branch was pushed.
@@ -67,6 +69,11 @@ impl ScriptedRefresher {
     /// The remote answers no question about where a branch is.
     pub fn silences_the_remote(&self) {
         self.state().remote_silent = true;
+    }
+
+    /// What every comparison with an accepted head answers; with nothing scripted, it cannot be read.
+    pub fn compares(&self, compared: Compared) {
+        self.state().since_accepted = Some(compared);
     }
 
     pub fn planned_requests(&self) -> Vec<RefreshRequest> {
@@ -112,6 +119,14 @@ impl BranchRefresher for ScriptedRefresher {
     fn remote_head(&self, _: &Path, branch: &str) -> Result<Option<String>, String> {
         let state = self.state();
         if state.remote_silent { Err("the remote does not answer".into()) } else { Ok(state.tips.get(branch).or(state.pushed.as_ref()).cloned()) }
+    }
+
+    fn since_accepted(&self, _: &Path, _: &str, _: &str, _: &str) -> Compared {
+        self.state().since_accepted.clone().unwrap_or(Compared::Unreadable)
+    }
+
+    fn main_checkout_of(&self, _: &DomainState, _: &TaskId, _: &str) -> Option<PathBuf> {
+        self.state().since_accepted.is_some().then(|| "/scripted".into())
     }
 
     fn follow(&self, worktree: &Path, from: &str, to: &str) -> Result<(), ProbataUnread> {

@@ -5,7 +5,7 @@
 //! the head that was read, and the task's clean worktree moves to it.
 use crate::node_reports::LiveChanges;
 use crate::probata_reading::ProbataUnread;
-use alondra_domain_model::{BranchUpdate, DomainState, PrId, TaskId, UpdateObstacle};
+use alondra_domain_model::{BranchUpdate, Compared, DomainState, PrId, TaskId, UpdateObstacle};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -75,6 +75,11 @@ pub trait BranchRefresher: Send + Sync {
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String>;
     /// The commit `head_ref` is at on the remote of `worktree`, as git says, or `None` without it.
     fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String>;
+    /// Whether `head` holds the files git gives by merging `accepted` with the commit of `base` that
+    /// `head` holds, leaving derived files out. It changes no worktree.
+    fn since_accepted(&self, _worktree: &Path, _base: &str, _accepted: &str, _head: &str) -> Compared {
+        Compared::Unreadable
+    }
     /// The main checkout on this Mac of `repository` (`owner/repo`): of a worktree `task` has or had,
     /// or else of one of any other task.
     fn main_checkout_of(&self, _state: &DomainState, _task: &TaskId, _repository: &str) -> Option<PathBuf> {
