@@ -99,8 +99,10 @@ swift_library(
 
 DETAIL_SUITES = [
     "CardDetailSnapshotTests",
+    "ClientScreensTests",
     "MachineBadgeSnapshotTests",
     "PRReviewSnapshotTests",
+    "SpecSheetSnapshotTests",
 ]
 
 TRIAGE_SUITE = "TriageSnapshotTests"
@@ -144,9 +146,9 @@ DESK_SUITE = "DeskLookSnapshotTests"
         target_compatible_with = APPLE_ONLY,
     )
     for name, test_filter, spec_tests in [
-        ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), ["CardDetailSnapshotTests.swift"]),
+        ("AlondraDetailSnapshotTests", ",".join(DETAIL_SUITES), ["CardDetailSnapshotTests.swift", "ClientScreensTests.swift", "SpecSheetSnapshotTests.swift"]),
         ("AlondraDeskSnapshotTests", DESK_SUITE, ["DeskLookSnapshotTests.swift"]),
-        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [DESK_SUITE, TRIAGE_SUITE]]), ["CardGalleryTests.swift", "ClaudeAccountsSnapshotTests.swift", "ClientScreensTests.swift", "DesignSnapshotTests.swift", "HugeContentTests.swift", "LiveActivitySnapshotTests.swift", "SpecMapScreenTests.swift", "SpecMapSnapshotTests.swift", "SpecSheetSnapshotTests.swift", "TasksSnapshotTests.swift"]),
+        ("AlondraScreenSnapshotTests", ",".join(["-" + suite for suite in DETAIL_SUITES + [DESK_SUITE, TRIAGE_SUITE]]), ["CardGalleryTests.swift", "ClaudeAccountsSnapshotTests.swift", "DesignSnapshotTests.swift", "HugeContentTests.swift", "LiveActivitySnapshotTests.swift", "SpecMapScreenTests.swift", "SpecMapSnapshotTests.swift", "TasksSnapshotTests.swift"]),
         ("AlondraTriageSnapshotTests", TRIAGE_SUITE, ["TriageSnapshotTests.swift"]),
     ]
 ]
