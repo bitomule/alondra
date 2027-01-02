@@ -304,8 +304,16 @@ to the point, with its labels in the user's language.
 - `request_action`: something the user does outside Alondra (get a key, check a console), with
   the `steps` in order and `verify`, how you will check it was done. Their answer is typed into
   this session.
-- `request_test`: the user tries a build or screen: `where` (build, version, screen) and `what`
-  to look at. They answer Works or Doesn't work, with text.
+- `request_test`: the user tries a build or screen, following the card with the phone in the
+  other hand. Send its parts apart; Alondra writes the headings and numbers the steps:
+  - `why` (at most 240): why the test is needed and what the answer decides.
+  - `where` (one line, at most 120): build, version, device, screen.
+  - `steps` (1 to 10, one line and at most 300 characters each): one action per step, without
+    numbers.
+  - `works` and `fails` (one line, at most 200 each): what the user sees in each case. They answer
+    Works or Doesn't work, with text.
+
+  A missing or long part is refused, never cut: shorten it or split the test into fewer things.
 - `spec_rules`: the detail behind the notice you get the first time you change a part of a project
   with specs. Send `file` or `rule` (`component/rule`) and follow `next` until there is none.
 - `suggest`: something you saw outside your task (an unrelated bug, an improvement). Send it as
