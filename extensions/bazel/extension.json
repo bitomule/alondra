@@ -1,6 +1,6 @@
 {
   "name": "bazel",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "protocol": "probata.methods/1",
   "capabilities": {
     "test": {

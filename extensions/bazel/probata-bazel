@@ -279,7 +279,8 @@ def reported_exit(line):
 def supervise(proc, report, limit, clock=time.monotonic, sleep=time.sleep):
     """Waits for Bazel and returns its exit code. A queued invocation writes no event, so the
     execution clock starts at the first event of the report; the queue wait never counts. A Bazel
-    that reported its end and does not exit is stopped, and its exit code is the one it reported."""
+    that reported its end and does not exit is stopped, and its exit code is the one it reported.
+    A queue that stops a run to start it again later empties the report: the next run starts afresh."""
     started = finished = ended = None
     seen = 0
     while True:
@@ -287,6 +288,9 @@ def supervise(proc, report, limit, clock=time.monotonic, sleep=time.sleep):
         now = clock()
         if report.is_file():
             size = report.stat().st_size
+            if size < seen:
+                started = finished = ended = None
+                seen = 0
             if size and started is None:
                 started = now
             if size > seen:
