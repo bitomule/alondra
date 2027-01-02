@@ -57,8 +57,9 @@ Feature: Reading the records with alondra metrics specs
     Then "tasks" is an empty list and every comparison is an empty list
     And the command ends with status 0
 
-  @id:readable-text @agent
+  @id:readable-text @bazel
   Scenario: Without --json the comparisons read as two tables
-    Criteria: it prints the two comparisons as tables with one row per group, a median or average named in each column, and a line under a group that does not hold enough tasks
+    Given a period with one group of 19 tasks and one of 20 in each comparison
     When `alondra metrics specs` runs without --json
-    Then it prints the two comparisons as tables with one row per group, a median or average named in each column, and a line under a group that does not hold enough tasks
+    Then it prints the two comparisons as tables with one row per group and a median or average named in each column
+    And only the group of 19 tasks has a line under it saying it does not hold enough tasks

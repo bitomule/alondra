@@ -154,16 +154,15 @@ Feature: A delivery says what its agent decided without asking
     When Alondra keeps the report in its files folder
     Then the file holds the summary, then the decision with its reason under "What the agent decided without asking you" in the language of the result, and then "Detail of the work"
 
-  @id:guidance @agent
+  @id:guidance @bazel
   Scenario: The guide says which decisions to ask, which to tell and which to leave out
-    Criteria: it still sends to the user, before building, a decision that changes what the product does or that the user would want to choose
-    Criteria: it asks to tell what the user would see or use differently (a text, a limit, a default), what is costly to undo and every departure from the approved plan
-    Criteria: it leaves out internal names and how the code is organised, unless they depart from the plan
-    Criteria: it says an empty list means nothing was decided, and that returned work is handed over with only the decisions that still hold
-    Criteria: what an implementer is told when it starts agrees with the guide
     Given the skill "alondra", the descriptions of the tools "present_result" and "ready_for_validation" and what an implementer starts from
-    When a person reads them
-    Then they can tell, for a decision of their own, whether to ask it, to tell it or to leave it out
+    When their text is searched
+    Then they still send to the user, before building, a decision that changes what the product does or that the user would want to choose
+    And they ask to tell what the user would see or use differently (a text, a limit, a default), what is costly to undo and every departure from the approved plan
+    And they leave out internal names and how the code is organised, unless they depart from the plan
+    And they say an empty list means nothing was decided, and that returned work is handed over with only the decisions that still hold
+    And what an implementer is told when it starts agrees with the guide
 
   @id:reads-well @capture
   Scenario: The list reads well in the terminal, the iPhone and the Mac

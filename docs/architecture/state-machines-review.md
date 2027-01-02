@@ -5,8 +5,8 @@ The `state-machines` component (`specs/state-machines/`) asks for this review wh
 domain, the engine, a store or the lifecycle code. It applies the criteria of the audit that wrote
 [state-machines.md](state-machines.md) to the diff alone, so a change cannot bring back the kinds of
 failure that audit found. The deterministic part (every machine, state, state file, table, timer and
-state enum has its entry) is `//tools:state_inventory_test`; this review is the judgment the guard
-cannot make.
+state enum has its entry) is `//tools:state_inventory_test`; this review answers what that test
+cannot.
 
 ## How to review
 
@@ -21,8 +21,8 @@ cannot make.
 4. Update the section, its `state-machine` block and the `state-files` and `timers` blocks so they
    say what the code now does. A finding the change introduces is fixed in the same change, never
    recorded as a new finding to fix later.
-5. Record the judgment (an agent Alondra runs with `record_validation`, anyone else with `probata judge`): the machines you reviewed, the answer to each question
-   with its file and symbol, and the parts of the inventory you changed (or why none changed).
+5. Say in the pull request the machines you reviewed, the answer to each question with its file and
+   symbol, and the parts of the inventory you changed (or why none changed).
 
 ## Questions
 

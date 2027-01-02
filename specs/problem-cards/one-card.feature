@@ -25,9 +25,8 @@ Feature: One breakdown of a task leaves one card
     Then Alondra tries to start that agent once more, its tries counted from none
     And the card about the stopped session is the only one left for the task
 
-  @id:folded-card-closes-with-a-host @agent
+  @id:folded-card-closes-with-a-host @bazel
   Scenario: A host that runs the task closes the card about the stopped session
-    Criteria: the card about the stopped session closes by itself
     Given a task whose card about the stopped session came back after the user pressed "Try again"
     When a host runs the task again
     Then the card about the stopped session closes by itself

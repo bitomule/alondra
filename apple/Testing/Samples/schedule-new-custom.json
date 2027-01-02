@@ -173,7 +173,7 @@
               "kind": {
                 "kind": "date"
               },
-              "value": 1735718400000,
+              "value": 1309507200000,
               "required": false,
               "reload_on_change": false,
               "visible_when": {

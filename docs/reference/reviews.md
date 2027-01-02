@@ -8,7 +8,7 @@ compare. The specs under `specs/state-machines/` and `specs/mac-inventory/` are 
 <!-- section: state-machines.review-overview explains: state-machines.review, state-machines.boundary -->
 
 A change to the code that holds state (the domain, the engine, the daemon, the store, the providers,
-the host, the relay) asks for one judgment: every changed piece of state answers the seven questions
+the host, the relay) asks for one review: every changed piece of state answers the seven questions
 of `docs/architecture/state-machines-review.md`, each with the file and symbol that show it, and any
 finding the change introduces is fixed in the same change. `docs/architecture/state-machines.md` is
 checked by `//tools:state_inventory_test`: its blocks say the same as the code, every file and symbol
