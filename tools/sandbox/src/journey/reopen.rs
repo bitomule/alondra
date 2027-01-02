@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A task cancelled and reopened goes back through the queue: with every slot taken it waits in the
 //! queue saying why, never in progress with no node, and starts with a new node once there is room
 //! (t-fastconn-5-remove-mailbox, 15 October).
@@ -37,17 +38,25 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok(())
         })?;
         state(report, &user, "t-r2", WORKING)?;
-        let task = user.view("task:t-r2")?;
-        press(report, &user, &task, "cancel:", None, None, "the user cancels the task")?;
+        let open_request = fakes.hold_ended_requests()?;
+        press_on_task(report, &user, "t-r2", "cancel:", "the user cancels the task")?;
         state(report, &user, "t-r2", CANCELLED)?;
         ended(report, fakes, &user, &first)?;
+        let asked = wait(report, "Alondra asks before it removes a worktree with work no remote has", || {
+            let (card, inbox) = card_in_inbox(&user, "problem-discard-worktrees-t-r2")?;
+            Ok((card, inbox))
+        })?;
+        let card = user.view(&format!("card:{asked}"))?;
+        let discard = ["Discard the work", "★ Discard the work"].iter().find_map(|label| user.action_labeled(&card, label))
+            .with_context(|| format!("the card offers no «Discard the work»: {card}"))?;
+        report.step("the user discards the work", || user.press(discard["id"].as_str().unwrap_or_default(), discard["option_id"].as_str(), None).map(drop))?;
         wait(report, &format!("cancellation removes the original native directory {}", first.cwd.display()), || {
             Ok(((!first.cwd.exists()).then_some(()), format!("{} exists: {}", first.cwd.display(), first.cwd.exists())))
         })?;
         native_snapshot(report, fakes, "native-after-cancel", &fakes.session(&first.short)?)?;
         limit(report, &user, &one)?;
-        let task = user.view("task:t-r2")?;
-        press(report, &user, &task, "reopen:", None, None, "the user reopens it")?;
+        press_on_task(report, &user, "t-r2", "reopen:", "the user reopens it")?;
+        drop(open_request);
         let full = format!("{one} of {one} slots taken");
         let queued = wait(report, "the reopened task waits in the queue behind the working nodes", || {
             let view = user.view("task:t-r2")?;

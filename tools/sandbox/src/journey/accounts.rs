@@ -28,10 +28,10 @@ use crate::{
 const WORK: &str = "trabajo";
 const WORK_NAME: &str = "Trabajo";
 const DEFAULT: &str = "default";
+const DEFAULT_NAME: &str = "Default";
 const ACCOUNTS: &str = "/settings/accounts";
 const CHECK: &str = "/settings/accounts/check";
 const USAGE_CARD: &str = "claude-usage-limit-";
-const USAGE_WAIT: &str = "Waiting · Claude limit";
 const SIGNED_OUT_CARD: &str = "claude-signed-out-";
 const HOUR: u64 = 3_600_000;
 const WEEK_RESETS_IN: u64 = 4 * 24 * HOUR;
@@ -84,7 +84,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         mac.write_usage(DEFAULT, 100.0, 30.0, now_ms() + HOUR)?;
         mac.refuse(DEFAULT, Some("rate_limit"))?;
         message(report, &user, "t-acc2", "Also update the changelog")?;
-        usage_wait(report, &user, "t-acc2")?;
+        usage_wait(report, &user, "t-acc2", DEFAULT_NAME)?;
         report.step("the Mac does not wait: Trabajo can still work", || {
             let exhausted = exhausted(&user)?;
             ensure!(exhausted.is_null(), "the Mac waits for usage: {exhausted}");
@@ -96,21 +96,21 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
     report.case("A3", "With both accounts out new work waits for capacity; once Trabajo can work again it goes on there, and the default's task keeps waiting", |report| {
         let first = session(fakes, "t-acc1")?;
         let third = session(fakes, "t-acc3")?;
-        let task = user.view("task:t-acc3")?;
-        press(report, &user, &task, "cancel:", None, None, "the user cancels t-acc3")?;
+        let open_request = fakes.hold_ended_requests()?;
+        press_on_task(report, &user, "t-acc3", "cancel:", "the user cancels t-acc3")?;
         state(report, &user, "t-acc3", CANCELLED)?;
         ended(report, fakes, &user, &third)?;
         mac.write_usage(WORK, 100.0, 90.0, now_ms() + HOUR)?;
         mac.refuse(WORK, Some("rate_limit"))?;
         message(report, &user, "t-acc1", "Also run the linter")?;
-        usage_wait(report, &user, "t-acc1")?;
+        usage_wait(report, &user, "t-acc1", WORK_NAME)?;
         let paused = wait(report, "the whole Mac waits: no account can work", || {
             let exhausted = exhausted(&user)?;
             Ok(((!exhausted.is_null()).then_some(exhausted.clone()), format!("{exhausted}")))
         })?;
         report.snapshot("usage-exhausted", &paused)?;
-        let task = user.view("task:t-acc3")?;
-        press(report, &user, &task, "reopen:", None, None, "the user reopens t-acc3")?;
+        press_on_task(report, &user, "t-acc3", "reopen:", "the user reopens t-acc3")?;
+        drop(open_request);
         let waiting = wait(report, "the reopened task waits to start because usage ran out, and no node starts for it", || {
             let view = user.view("task:t-acc3")?;
             let seen = state_line(&view);
@@ -146,7 +146,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         usage_wait_over(report, &user, "t-acc1", "once Claude answers on Trabajo")?;
         wait(report, "the default account's task waits for its limit again after the end of the pause probed it", || {
             let seen = state_line(&user.view("task:t-acc2")?);
-            Ok((seen.starts_with(USAGE_WAIT).then_some(()), seen))
+            Ok((waits_for_limit(&seen, DEFAULT_NAME).then_some(()), seen))
         })?;
         report.step("that probe is all Alondra sent it", || {
             let now = fakes.received(&session(fakes, "t-acc2")?.short)?.len();
@@ -154,12 +154,15 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok(())
         })
     });
-    report.case("A4", "Trabajo's sign-in expires: its task's card says to run claude with Trabajo's profile folder on the Mac and sign in with /login, the account reads signed out and new work starts on the default", |report| {
-        let second = session(fakes, "t-acc2")?;
+    report.case("A4", "Trabajo's sign-in expires: its task's card says to run claude with Trabajo's profile folder on the Mac and sign in with /login, the account reads signed out and a new request waits: the orchestrator's conversation is Trabajo's", |report| {
         mac.refuse(DEFAULT, None)?;
         mac.write_usage(DEFAULT, 10.0, 30.0, now_ms() + 3 * HOUR)?;
-        let reset = json!({"status": "allowed", "rateLimitType": "five_hour", "utilization": 0.1, "resetsAt": (now_ms() + 3 * HOUR) / 1000});
-        act(report, fakes, &second, "Claude reports the default account's 5-hour window reset", &[Step::RateLimit { info: reset }])?;
+        report.step("the user signs in to the default account again, which has Alondra read its usage at once", || {
+            mac.claude(DEFAULT, &["auth", "logout"])?;
+            mac.exchange("POST", CHECK, None)?;
+            mac.claude(DEFAULT, &["auth", "login"])?;
+            mac.exchange("POST", CHECK, None).map(drop)
+        })?;
         wait(report, "the daemon reads the default account's 5 hours at 10 % and Trabajo's at 5 %", || {
             let usage = mac.usage()?;
             Ok((usage["five_hour_percent"].as_f64().filter(|seen| (seen - 7.5).abs() < 0.5).map(drop), format!("{usage}")))
@@ -181,8 +184,6 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok(())
         })?;
         request(report, fakes, &user, &task_script("req-acc5", "t-acc5", "Update the screenshots"), "Update the screenshots")?;
-        launched_on(report, fakes, "t-acc5", DEFAULT)?;
-        usage_wait_over(report, &user, "t-acc2", "once Claude answers on the default account")?;
         report.step("t-acc4 still waits for Trabajo's sign-in", || {
             let inbox = user.inbox()?;
             ensure!(inbox.iter().any(|id| id.starts_with(SIGNED_OUT_CARD) && id.contains("-t-acc4-")), "its card left Inbox: {inbox:?}");
@@ -195,6 +196,10 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         press(report, &user, &fourth, "cancel:", None, None, "the user cancels t-acc4, which waited for Trabajo's sign-in")?;
         let second = user.view("task:t-acc2")?;
         press(report, &user, &second, "cancel:", None, None, "the user cancels t-acc2, whose turn on the default account still runs")?;
+        report.step("the orchestrator has not taken the new request while Trabajo is signed out", || {
+            ensure!(fakes.session_of("t-acc5")?.is_none(), "t-acc5 started");
+            Ok(())
+        })?;
         report.step("Trabajo signs in to Claude again", || mac.claude(WORK, &["auth", "login"]))?;
         wait(report, "the daemon sees Trabajo signed in", || {
             let listing = mac.exchange("POST", CHECK, None)?;
@@ -215,10 +220,16 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok(())
         })?;
         let fifth = launched_on(report, fakes, "t-acc5", DEFAULT)?;
-        mac.write_usage(DEFAULT, 100.0, 30.0, now_ms() + HOUR)?;
+        let resets = now_ms() + HOUR / 2;
+        let window = json!({"status": "allowed", "rateLimitType": "five_hour", "utilization": 0.99, "resetsAt": resets / 1000});
+        let cached = json!({"type": "assistant", "parent_tool_use_id": null, "message": {"id": "msg_cached_for_an_hour", "type": "message", "role": "assistant",
+            "model": "claude-sonnet-5-6", "content": [{"type": "text", "text": "The screenshots are next"}], "stop_reason": null, "stop_sequence": null,
+            "usage": {"input_tokens": 1, "output_tokens": 1, "cache_creation_input_tokens": 1, "cache_read_input_tokens": 0, "cache_creation": {"ephemeral_1h_input_tokens": 1}}}});
+        act(report, fakes, &fifth, "Claude keeps t-acc5's prompt cached for an hour and reports that the default account's 5-hour window resets before that", &[Step::Emit { message: cached }, Step::RateLimit { info: window }])?;
+        mac.write_usage(DEFAULT, 100.0, 30.0, resets)?;
         mac.refuse(DEFAULT, Some("rate_limit"))?;
         message(report, &user, "t-acc5", "Also check the alt texts")?;
-        usage_wait(report, &user, "t-acc5")?;
+        usage_wait(report, &user, "t-acc5", DEFAULT_NAME)?;
         report.step("its session started once and stays on the default account", || {
             ensure!(fakes.starts(&fifth.short)?.len() == 1, "it started again: {:?}", fakes.starts(&fifth.short)?);
             Ok(())
@@ -287,12 +298,16 @@ impl Mac<'_> {
         self.target.mac.home.join("accounts").join(account)
     }
 
-    /// The sandbox's `claude` for the account's folder, in the HOME the nodes' Claude runs in.
+    /// The sandbox's `claude` for the account's folder, or the Mac's own profile for the default one, in the HOME the nodes' Claude runs in.
     fn claude(&self, account: &str, args: &[&str]) -> Result<()> {
-        let status = Command::new(self.fakes.dir.join("claude"))
-            .args(args)
-            .env("HOME", self.sandbox.dir.join("sdk/home"))
-            .env("CLAUDE_CONFIG_DIR", self.folder(account))
+        let mut claude = Command::new(self.fakes.dir.join("claude"));
+        claude.args(args).env("HOME", self.sandbox.dir.join("sdk/home"));
+        if account == DEFAULT {
+            claude.env_remove("CLAUDE_CONFIG_DIR");
+        } else {
+            claude.env("CLAUDE_CONFIG_DIR", self.folder(account));
+        }
+        let status = claude
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .status()?;
@@ -390,12 +405,16 @@ fn message(report: &mut Report, user: &User, task: &str, text: &str) -> Result<(
     press(report, user, &view, "msg:", None, Some(text), &format!("the user writes to {task}: “{text}”")).map(drop)
 }
 
+fn waits_for_limit(state: &str, account: &str) -> bool {
+    state.starts_with(&format!("Waiting · Claude ({account}) limit"))
+}
+
 /// `task` waits for its account's usage limit as its state, and Inbox holds no card for it.
-fn usage_wait(report: &mut Report, user: &User, task: &str) -> Result<()> {
+fn usage_wait(report: &mut Report, user: &User, task: &str, account: &str) -> Result<()> {
     let view = wait(report, &format!("{task} reads that it waits for the usage limit"), || {
         let view = user.view(&format!("task:{task}"))?;
         let seen = state_line(&view);
-        Ok((seen.starts_with(USAGE_WAIT).then_some(view), seen))
+        Ok((waits_for_limit(&seen, account).then_some(view), seen))
     })?;
     report.snapshot(&format!("task-{task}-usage-wait"), &view)?;
     report.step(&format!("Inbox holds no usage card for {task}"), || {
@@ -409,7 +428,7 @@ fn usage_wait(report: &mut Report, user: &User, task: &str) -> Result<()> {
 fn usage_wait_over(report: &mut Report, user: &User, task: &str, when: &str) -> Result<()> {
     wait(report, &format!("{task} stops waiting for the usage limit {when}"), || {
         let seen = state_line(&user.view(&format!("task:{task}"))?);
-        Ok(((!seen.starts_with(USAGE_WAIT)).then_some(()), seen))
+        Ok(((![DEFAULT_NAME, WORK_NAME].iter().any(|account| waits_for_limit(&seen, account))).then_some(()), seen))
     })
 }
 

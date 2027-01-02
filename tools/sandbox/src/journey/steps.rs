@@ -3,7 +3,7 @@
 //! task's node is the scripted native Claude of an Agent SDK host (`fake::native`).
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
 use super::{PATIENCE, Report, User, user::collect};
@@ -129,6 +129,18 @@ pub fn press(report: &mut Report, user: &User, card: &Value, prefix: &str, optio
     let id = action["id"].as_str().context("action id")?.to_owned();
     let option = option.map(str::to_owned).or_else(|| action["option_id"].as_str().map(str::to_owned));
     report.step(what, || user.press(&id, option.as_deref(), text))
+}
+
+/// Presses `prefix` on `task`'s screen. A screen that changed meanwhile refuses the press, and the
+/// user presses again on the screen as it now reads.
+pub fn press_on_task(report: &mut Report, user: &User, task: &str, prefix: &str, what: &str) -> Result<()> {
+    wait(report, what, || {
+        let view = user.view(&format!("task:{task}"))?;
+        let Some(action) = user.action(&view, prefix) else { return Ok((None, format!("no enabled {prefix} action"))) };
+        let (status, body) = user.try_press(action["id"].as_str().context("action id")?, action["option_id"].as_str())?;
+        ensure!((200..300).contains(&status) && (body["outcome"] == "applied" || body["outcome"] == "no_longer_available"), "{status} {body}");
+        Ok(((body["outcome"] == "applied").then_some(()), body.to_string()))
+    })
 }
 
 /// The fake GitHub merged PR `number` at `head` with squash.
