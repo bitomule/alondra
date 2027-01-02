@@ -42,9 +42,9 @@ public struct ConnectionMeasurementSummary: Equatable, Sendable, Identifiable {
     }
 
     /// Cancelled requests say nothing about the connection and are left out, and so are the screens
-    /// that opened, whose requests are measured already.
+    /// that opened and the attempts to connect, whose requests and connections are measured already.
     static func groups(_ measurements: [ConnectionMeasurement]) -> [ConnectionMeasurementSummary] {
-        let counted = measurements.filter { $0.outcome != .cancelled && $0.kind != ConnectionMeasurement.screenKind }
+        let counted = measurements.filter { $0.outcome != .cancelled && !detailed.contains($0.kind) }
         let grouped = Dictionary(grouping: counted) { GroupKey(route: $0.route, network: $0.network, group: Group(kind: $0.kind)) }
         return grouped.map { key, group in
             let answered = group.filter { $0.outcome == .ok || $0.outcome == .macError }.map(\.ms).sorted()
@@ -53,6 +53,9 @@ public struct ConnectionMeasurementSummary: Equatable, Sendable, Identifiable {
         }
         .sorted { ($0.group, -$0.count, $0.id) < ($1.group, -$1.count, $1.id) }
     }
+
+    private static let detailed: Set<String> = [ConnectionMeasurement.screenKind, ConnectionMeasurement.appOpeningKind,
+                                                ConnectionMeasurement.attemptKind]
 
     /// Nearest-rank percentile of sorted values.
     static func percentile(_ sorted: [Int], _ percent: Int) -> Int? {

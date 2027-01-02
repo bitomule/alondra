@@ -11,7 +11,11 @@ struct ScreenOpeningTests {
     private let time = ManualTime()
     private let opened = Opened()
     private let card = ViewKey.card("i-secret")
-    private var openings: ScreenOpenings { ScreenOpenings(now: time.now) { [opened] in opened.append($0) } }
+    private var openings: ScreenOpenings { openings(of: nil) }
+
+    private func openings(of app: AppOpening?) -> ScreenOpenings {
+        ScreenOpenings(now: time.now, app: app) { [opened] in opened.append($0) }
+    }
 
     private func session(_ openings: ScreenOpenings, offering capabilities: [String] = []) -> FeedSession {
         let operations = MonitoredOperations(TimedMac(time: time, capabilities: capabilities),
@@ -110,7 +114,7 @@ struct ScreenOpeningTests {
         openings.tapped(card)
         time.pass(.milliseconds(25))
         trace.add(.firstByte, from: sent, to: time.now())
-        openings.read(card.rawValue, trace, brought: true)
+        openings.read(card.rawValue, trace, brought: true, current: true, redraws: true)
         openings.drawn(card)
 
         #expect(try #require(opened.all.first).parts == [.firstByte: .milliseconds(25), .draw: .zero])
@@ -161,6 +165,68 @@ struct ScreenOpeningTests {
         time.pass(.seconds(600))
         openings.drawn(card)
         #expect(opened.all.isEmpty)
+    }
+
+    // spec: phone-connection/measurements/opening-the-app-leaves-the-time-until-the-mac-s-first-screen
+    @Test func openingTheAppLeavesTheTimeUntilWhatTheMacSentIsDrawnAndNotWhatWasSaved() async throws {
+        let app = AppOpening(now: time.now)
+        let openings = openings(of: app)
+        let session = session(openings)
+        app.opened()
+        let start = time.now()
+        time.pass(.milliseconds(6))
+        app.readPairings(since: start)
+        let dialed = time.now()
+        time.pass(.milliseconds(5))
+        openings.connecting([RequestTrace.Span(part: .dial, start: dialed, end: time.now())])
+        openings.tapped(card)
+        openings.readSaved(card, since: time.now())
+        openings.drawn(card)
+        _ = try await session.open(card.rawValue)
+        time.pass(.milliseconds(7))
+        openings.drawn(card)
+        openings.drawn(card)
+        await session.stop()
+
+        #expect(opened.all.map(\.source) == [.saved, .mac])
+        #expect(opened.all.last == ScreenObservation(start: .app, screen: "card", source: .mac, route: .irohRelay,
+            duration: .milliseconds(6 + 5 + 280 + 7),
+            parts: [.pairings: .milliseconds(6), .dial: .milliseconds(5), .firstByte: .milliseconds(40), .download: .milliseconds(80),
+                    .open: .milliseconds(100), .decode: .zero, .draw: .milliseconds(7)]))
+    }
+
+    // spec: phone-connection/measurements/opening-the-app-leaves-the-time-until-the-mac-s-first-screen
+    @Test func comingBackToAScreenThatDidNotChangeEndsWhenTheMacSaysSo() async throws {
+        let app = AppOpening(now: time.now)
+        let openings = openings(of: app)
+        let session = session(openings)
+        openings.tapped(card)
+        _ = try await session.open(card.rawValue)
+        openings.drawn(card)
+        openings.appLeft()
+        time.pass(.seconds(600))
+
+        app.opened()
+        _ = try await session.load(card.rawValue)
+        _ = try await session.load(card.rawValue)
+        await session.stop()
+
+        let back = opened.all.filter { $0.start == .app }
+        #expect(back.map(\.duration) == [.milliseconds(280)])
+        #expect(back.first?.parts[.draw] == nil)
+    }
+
+    @Test func anAppThatLeftBeforeTheMacAnsweredLeavesNoOpening() async throws {
+        let app = AppOpening(now: time.now)
+        let openings = openings(of: app)
+        let session = session(openings)
+        app.opened()
+        openings.tapped(card)
+        app.left()
+        _ = try await session.open(card.rawValue)
+        openings.drawn(card)
+        await session.stop()
+        #expect(opened.all.allSatisfy { $0.start == .tap })
     }
 
     // spec: phone-connection/measurements/the-measurements-shared-before-are-still-read

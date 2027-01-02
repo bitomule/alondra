@@ -1,12 +1,22 @@
 // implements: phone-connection/measurements
+import AlondraContract
 import SwiftUI
 
 public extension View {
     /// Calls `action` after the first frame with this screen's content, each time the screen appears
-    /// with it or gets it.
-    func onContentDrawn(_ hasContent: Bool, perform action: @escaping @MainActor () -> Void) -> some View {
-        onAppear { if hasContent { FrameCommit.after(action) } }
-            .onChange(of: hasContent) { _, hasContent in if hasContent { FrameCommit.after(action) } }
+    /// with it or gets another, such as what the Mac sent over what was saved.
+    func onContentDrawn(_ document: ViewDocument?, perform action: @escaping @MainActor () -> Void) -> some View {
+        let content = document.map(DrawnContent.init)
+        return onAppear { if content != nil { FrameCommit.after(action) } }
+            .onChange(of: content) { _, content in if content != nil { FrameCommit.after(action) } }
+    }
+}
+
+private struct DrawnContent: Equatable {
+    let key: String, version: String, dataEpoch: String, savedAt: Date?
+
+    init(_ document: ViewDocument) {
+        key = document.key; version = document.version; dataEpoch = document.dataEpoch; savedAt = document.savedAt
     }
 }
 

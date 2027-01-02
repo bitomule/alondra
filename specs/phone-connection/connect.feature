@@ -33,3 +33,21 @@ Feature: The phone keeps one attempt to reach each Mac at a time
     When the app comes back to the front
     Then its first attempt uses an endpoint opened after it came back
     And that endpoint has the same identity as before
+
+  Scenario Outline: What could not start is tried again on the next event
+    Given an app that iOS started with the phone locked and that could not read its paired Macs
+    When <event>
+    Then the app reads its paired Macs again and connects, and the user presses nothing
+
+    Examples:
+      | event                                                    |
+      | the app comes to the front for the first time            |
+      | the app comes back to the front                          |
+      | the phone is unlocked with the app in front              |
+      | the network is back with the app in front                |
+
+  Scenario: The open screens are asked for as soon as the connection opens
+    Given an app that shows Waiting for You and an open card as it last had them, and a Mac that has not yet said what changed
+    When the connection opens
+    Then the Mac gets 1 request for each of the 2 screens before it says what changed
+    And each one shows what the Mac sends as soon as it arrives

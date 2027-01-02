@@ -45,7 +45,7 @@ public struct PRReviewView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar { hostToolbar }
         .task { await store.send(.task).finish() }
-        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
+        .onContentDrawn(store.screen.document) { store.send(.screen(.drawn)) }
         .sheet(isPresented: Binding(get: { store.isComposing }, set: { if !$0 { store.send(.dismissSheet) } })) { sheet }
         .actionDialogs(store.scope(state: \.actions, action: \.actions))
     }

@@ -21,7 +21,7 @@ final class ReconnectReadsTests: XCTestCase {
     }
 
     // spec: app-resend/reads/reconnecting-reads-no-view-that-stayed-the-same
-    func testReconnectingReadsNoViewTheMacDoesNotNameAsChanged() async throws {
+    func testReconnectingAsksOnceForEachOpenViewAndTheMacSendsNoneThatStayedTheSame() async throws {
         let mac = CountingMac(["home": "h1", "card:a": "a1"])
         let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
         var queue = observe("home", in: session), badge = observe("home", in: session), card = observe("card:a", in: session)
@@ -34,15 +34,68 @@ final class ReconnectReadsTests: XCTestCase {
         await session.reconnect()
         await mac.heldAfterAnsweringAtOnce()
 
-        let whenNothingChanged = await mac.reads
+        await mac.read(2)
+        let asked = await mac.reads
+        XCTAssertEqual(asked.sorted(), ["card:a", "home"])
+        let whenNothingChanged = await mac.sent
         XCTAssertEqual(whenNothingChanged, [], "nothing changed on the Mac while the phone was away")
         let questions = await mac.questionsAnsweredAtOnce
         XCTAssertEqual(questions, 1, "coming back is one question")
         await mac.change("home", to: "h2")
         try await wait(for: "h2", in: &queue)
         try await wait(for: "h2", in: &badge)
-        let afterAChange = await mac.reads
+        let afterAChange = await mac.sent
         XCTAssertEqual(afterAChange, ["home"])
+        await session.stop()
+    }
+
+    // spec: phone-connection/connect/the-open-screens-are-asked-for-as-soon-as-the-connection-opens
+    func testTheOpenScreensAreReadAndShownBeforeTheMacSaysWhatChanged() async throws {
+        let mac = CountingMac(["home": "h1", "card:a": "a1"])
+        let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
+        var queue = observe("home", in: session), card = observe("card:a", in: session)
+        try await wait(for: "h1", in: &queue)
+        try await wait(for: "a1", in: &card)
+        await mac.holding()
+        await session.rest()
+        await mac.forgetReads()
+        await mac.keepQuietAboutChanges()
+        await mac.change("home", to: "h2")
+        await mac.change("card:a", to: "a2")
+
+        await session.wake()
+
+        try await wait(for: "h2", in: &queue)
+        try await wait(for: "a2", in: &card)
+        let questions = await mac.questionsAnsweredAtOnce
+        XCTAssertEqual(questions, 0, "the Mac has not said what changed yet")
+        await mac.sayWhatChanged()
+        await mac.heldAfterAnsweringAtOnce()
+        let reads = await mac.reads
+        XCTAssertEqual(reads.sorted(), ["card:a", "home"])
+        await session.stop()
+    }
+
+    // spec: app-resend/reads/a-read-in-progress-goes-on-when-the-app-asks-again-what-changed
+    func testAnotherScreenOpeningDoesNotCutTheReadOfTheQueue() async throws {
+        let mac = CountingMac(["home": "h1", "card:a": "a1"])
+        let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
+        var queue = observe("home", in: session)
+        try await wait(for: "h1", in: &queue)
+        await mac.holding()
+        await mac.forgetReads()
+        await mac.holdReads(of: "home")
+        await mac.change("home", to: "h2")
+        await mac.read(1)
+
+        var card = observe("card:a", in: session)
+        try await wait(for: "a1", in: &card)
+        await mac.asked(after: "card:a")
+        await mac.answerReads()
+
+        try await wait(for: "h2", in: &queue)
+        let reads = await mac.reads.filter { $0 == "home" }
+        XCTAssertEqual(reads, ["home"])
         await session.stop()
     }
 
@@ -177,6 +230,14 @@ private actor CountingMac: ViewTransport {
     enum Older { case offersNothing, refusesAnnouncements }
 
     private(set) var reads: [String] = []
+    /// The reads answered with the content, and not with that it had not changed.
+    private(set) var sent: [String] = []
+    private var heldReads: (key: String, waiting: [CheckedContinuation<Void, Never>])?
+    private var quiet = false
+    private var waitingToSayWhatChanged: [CheckedContinuation<Void, Never>] = []
+    private var waitingForReads: (count: Int, continuation: CheckedContinuation<Void, Never>)?
+    private var namedInQuestions: Set<String> = []
+    private var waitingForQuestion: (key: String, continuation: CheckedContinuation<Void, Never>)?
     /// What the last request the Mac did not refuse announced.
     private(set) var announced: [String] = []
     /// Refused questions that wanted an answer at once, as every one does until the Mac answers a
@@ -199,6 +260,7 @@ private actor CountingMac: ViewTransport {
 
     func forgetReads() {
         reads = []
+        sent = []
         questionsAnsweredAtOnce = 0
     }
 
@@ -219,6 +281,33 @@ private actor CountingMac: ViewTransport {
         versions[key] = version
         for poll in held.values { poll.finish() }
         held = [:]; heldNames = [:]
+    }
+
+    func read(_ count: Int) async {
+        if reads.count >= count { return }
+        await withCheckedContinuation { waitingForReads = (count, $0) }
+    }
+
+    func holdReads(of key: String) { heldReads = (key, []) }
+
+    func answerReads() {
+        let held = heldReads?.waiting ?? []
+        heldReads = nil
+        for read in held { read.resume() }
+    }
+
+    func keepQuietAboutChanges() { quiet = true }
+
+    func sayWhatChanged() {
+        quiet = false
+        for question in waitingToSayWhatChanged { question.resume() }
+        waitingToSayWhatChanged = []
+    }
+
+    /// Returns once a question of what changed named `key`.
+    func asked(after key: String) async {
+        if namedInQuestions.contains(key) { return }
+        await withCheckedContinuation { waitingForQuestion = (key, $0) }
     }
 
     func holding() async {
@@ -250,9 +339,15 @@ private actor CountingMac: ViewTransport {
 
     func fetchView(key: String, client: ViewClient, lang: String, known: String?, capabilities: [String]) async throws -> ViewFetch {
         reads.append(key)
+        if let waiting = waitingForReads, reads.count >= waiting.count {
+            waitingForReads = nil
+            waiting.continuation.resume()
+        }
         try hear(capabilities)
+        if heldReads?.key == key { await withCheckedContinuation { heldReads?.waiting.append($0) } }
         guard let version = versions[key] else { throw FeedError.missingView }
         if known == version { return .unchanged(cursor: "c") }
+        sent.append(key)
         let json = """
         {"protocol":1,"view":"\(key)","key":"\(key)","client":"ios","version":"\(version)","cursor":"c","data_epoch":"\(epoch)",
         \(Self.status),"sections":[]\(service)}
@@ -268,6 +363,12 @@ private actor CountingMac: ViewTransport {
                       capabilities: [String]) async throws -> ViewFeed {
         if refusesPolls { try refuse(answeredAtOnce: wait == 0) }
         try hear(capabilities)
+        namedInQuestions.formUnion(views.map(\.key))
+        if let waiting = waitingForQuestion, namedInQuestions.contains(waiting.key) {
+            waitingForQuestion = nil
+            waiting.continuation.resume()
+        }
+        if quiet { await withCheckedContinuation { waitingToSayWhatChanged.append($0) } }
         if wait == 0 { questionsAnsweredAtOnce += 1 }
         if wait > 0, stale(views).isEmpty { try await hold(naming: Set(views.map(\.key))) }
         let names = stale(views).map { "\"\($0)\"" }.joined(separator: ",")

@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection/connect
 import AlondraContract
 import ComposableArchitecture
 import SwiftUI
@@ -33,7 +34,7 @@ public struct RestoreConnectionView: View {
                            settings: { settingsPresented = true },
                            signOut: { store.send(.logout) })
             .disabled(store.restorationInFlight && store.connectionProblem?.needsAction == true)
-            .retriesConnection(networkChanges: networkChanges, hints: hints) { store.send(.retryNow) }
+            .retriesConnection(openingCounts: true, networkChanges: networkChanges, hints: hints) { store.send(.retryNow) }
             .sheet(isPresented: $settingsPresented) {
                 RestoreSettingsSheet(store: store)
             }

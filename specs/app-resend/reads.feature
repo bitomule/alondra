@@ -2,15 +2,22 @@
 Feature: The apps read again only what changed on the Mac
   The iOS and Mac apps keep one question open to the Mac: what changed since the versions they
   hold. The Mac names the views that did, and only those are read again, once each. Coming back
-  after a while without connection is the same question, answered at once. The Mac's log says which
-  kind of app made each request, so a burst can be told apart by who sent it. Leaving a screen and
-  coming back to it is no change, and neither is something that happened elsewhere in Alondra.
+  after a while without connection is the same question, answered at once; the open views are asked
+  for beside it, each with the version the app holds, so a slow answer to one never holds the other.
+  The Mac's log says which kind of app made each request, so a burst can be told apart by who sent it.
+  Leaving a screen and coming back to it is no change, and neither is something that happened
+  elsewhere in Alondra.
 
   Scenario: Reconnecting reads no view that stayed the same
     Given an app showing the queue in two places and an open card, all of them current
     When its connection to the Mac comes back and nothing changed on the Mac
-    Then the app asks the Mac once what changed
-    And 0 views are read
+    Then the app asks the Mac once what changed, and once for each of the 2 open views with the version it holds
+    And the Mac sends the content of 0 views
+
+  Scenario: A read in progress goes on when the app asks again what changed
+    Given an app reading the queue
+    When another screen opens and the app asks again what changed
+    Then the Mac gets 1 request for the queue, and its answer is shown
 
   Scenario: A changed view is read once however many screens show it
     Given an app showing the queue in two places and an open card, all of them current

@@ -64,7 +64,7 @@ struct SavedScreensTests {
         #expect(confirmed.version == saved.version)
         #expect(confirmed.savedAt == nil)
         await second.close()
-        #expect(await mac.reads == ["home"], "the Mac only said it had not changed")
+        #expect(await mac.sent == ["home"], "the Mac only said it had not changed")
 
         await mac.goAway()
         let third = app(on: directory, at: Date(timeIntervalSince1970: 300))
@@ -289,6 +289,8 @@ private actor KeepingMac: ViewTransport {
     static let attachmentBytes = Data("the bytes of the attachment".utf8)
 
     private(set) var reads: [String] = []
+    /// The reads answered with the content, and not with that it had not changed.
+    private(set) var sent: [String] = []
     private var away = false
     private var dropped: Set<String> = []
     private var broken: Set<String> = []
@@ -310,6 +312,8 @@ private actor KeepingMac: ViewTransport {
         reads.append(key)
         if dropped.contains(key) { throw FeedError.missingView }
         if broken.contains(key) { throw URLError(.cannotParseResponse) }
+        if known == versions[key] ?? "v1" { return .unchanged(cursor: "c") }
+        sent.append(key)
         if key == "card:with-attachment" { return .document(try Self.cardWithAttachment(key: key)) }
         let cards = (inside[key] ?? []).map { Self.view($0, version: "v1") }.joined(separator: ",")
         return try ContractCodec.decode(ViewFetch.self, from: Data(Self.view(key, version: versions[key] ?? "v1", cards: cards).utf8))

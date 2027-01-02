@@ -20,7 +20,8 @@ public struct ConnectionMeasurement: Codable, Equatable, Sendable {
     }
 
     public var at: Date
-    /// The first 6 hex characters of the SHA-256 of the Mac's ID, or `this-mac`.
+    /// The first 6 hex characters of the SHA-256 of the Mac's ID, or `this-mac`, or `unread`
+    /// when this device could not read which Macs it knows.
     public var mac: String
     public var operation: String
     public var method: String
@@ -56,6 +57,13 @@ public struct ConnectionMeasurement: Codable, Equatable, Sendable {
     /// The `kind` of the time a request made in the background waited for its iroh connection.
     public static let backgroundConnectKind = "connect_background"
 
+    /// The `kind` of one attempt to connect, whether it connected or not.
+    public static let attemptKind = "connect_attempt"
+
+    /// The `kind` of the time from opening the app, or coming back to it, to the first screen its
+    /// Mac answered after that.
+    public static let appOpeningKind = "app_open"
+
     /// The `kind` of the time from opening a screen to its content on it.
     public static let screenKind = "screen"
 
@@ -67,6 +75,24 @@ public struct ConnectionMeasurement: Codable, Equatable, Sendable {
         return Self(at: at, mac: mac, operation: kind, method: "IROH", kind: kind, route: route,
                     ms: duration.wholeMilliseconds, network: network.interface,
                     radio: network.radio, outcome: .ok)
+    }
+
+    public static func attempted(_ attempt: IrohAttempt, at: Date, mac: String, network: NetworkSnapshot) -> Self {
+        let outcome: Outcome = switch attempt.failure {
+        case nil: .ok
+        case .replaced: .cancelled
+        default: .failed
+        }
+        return Self(at: at, mac: mac, operation: attemptKind, method: "IROH", kind: attemptKind, route: attempt.route,
+                    ms: attempt.duration.wholeMilliseconds, network: network.interface, radio: network.radio, outcome: outcome,
+                    error: attempt.failure?.rawValue, parts: attempt.parts.mapValues(\.wholeMilliseconds))
+    }
+
+    /// An attempt that ended before it began: this device could not read which Macs it is paired with.
+    public static func pairingsUnread(_ error: String, after duration: Duration, at: Date, network: NetworkSnapshot) -> Self {
+        Self(at: at, mac: "unread", operation: attemptKind, method: "IROH", kind: attemptKind, route: nil,
+             ms: duration.wholeMilliseconds, network: network.interface, radio: network.radio, outcome: .failed, error: error,
+             parts: [.pairings: duration.wholeMilliseconds])
     }
 
     /// The Mac a measurement belongs to, short enough to tell Macs apart and nothing more.
@@ -86,7 +112,11 @@ public extension ConnectionMeasurement {
     }
 
     init(_ opened: ScreenObservation, at: Date, mac: String, network: NetworkSnapshot) {
-        self.init(at: at, mac: mac, operation: "open", method: "SCREEN", kind: Self.screenKind, route: opened.route,
+        let kind = switch opened.start {
+        case .tap: Self.screenKind
+        case .app: Self.appOpeningKind
+        }
+        self.init(at: at, mac: mac, operation: "open", method: "SCREEN", kind: kind, route: opened.route,
                   ms: opened.duration.wholeMilliseconds, network: network.interface, radio: network.radio, outcome: .ok,
                   screen: opened.screen, source: opened.source, parts: opened.parts.mapValues(\.wholeMilliseconds))
     }
