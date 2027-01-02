@@ -8,3 +8,5 @@
 //apple/Testing/MacSnapshots:<computed>	Each suite draws its screens one after another: about 70 seconds with little else running, over 300 in a full run on a busy Mac.
 //crates/alondra:spec_commands_test	Every test starts git and alondra-spec, built at opt-level 0: 160 to 200 seconds in most runs, over 600 in a full run on a busy Mac.
 //crates/machine-model:machine_model_test	It walks the states of the machines at opt-level 0: 110 to 165 seconds in most runs, over 300 in a full run on a busy Mac.
+//crates/memory-budget:ended_memory_test	Builds the realistic home many times over and weighs what ended tasks keep: 155 to 195 seconds on a busy Mac, past a third of the 300 of `moderate`.
+//crates/memory-budget:history_memory_test	Summarizes and measures a realistic history: 125 to 145 seconds on a busy Mac, past a third of the 300 of `moderate`.
