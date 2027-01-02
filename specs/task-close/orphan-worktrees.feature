@@ -25,6 +25,12 @@ Feature: Only a worktree an ended task owned is removed, and one no task recorde
       | done      | the daemon starts |
       | cancelled | a task ends       |
 
+  Scenario: Commits the local default branch holds do not keep the folder of an ended task
+    Given done task "t-old" that recorded the clean worktree "repo/.claude/worktrees/t-old" with commit "c1", merged into the local "main" of "repo" and on no remote
+    When the daemon starts
+    Then the folder does not exist
+    And the local "main" of "repo" still holds "c1"
+
   @id:unrecorded-worktree-kept-and-listed
   Scenario Outline: A worktree no task recorded stays and is listed
     Given the worktree <path>, unlocked, clean, with every commit on a remote, that no task ever recorded

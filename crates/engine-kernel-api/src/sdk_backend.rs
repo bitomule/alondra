@@ -22,6 +22,8 @@ pub const HOST: &str = "alondra-host";
 /// Setting either selects another credential namespace than the user's default profile, even when
 /// it names the default folder: they come only from the profile the daemon was set up with.
 const DEFAULT_PROFILE: [&str; 2] = ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"];
+/// The folder whose name Claude Code keeps the sign-in under, when it is not the profile's own.
+const SIGN_IN_FOLDER: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
 /// The host's socket is `<state root>/<execution UUID>/s`, and a Unix socket path holds 103 bytes.
 const SOCKET_PATH_LIMIT: usize = 103;
 const EXECUTION_FOLDER: usize = "/00000000-0000-0000-0000-000000000000/s".len();
@@ -254,6 +256,7 @@ impl SdkBackend {
     /// the daemon was set up with, none for Claude's default one; any other runs Claude with its folder inside
     /// `home`, which Alondra made when the user added it. An account `registered` does not name,
     /// or whose folder is missing or a link, is refused: no other folder is ever handed to Claude.
+    /// Claude gets the folder by its protected name, and its sign-in by the folder's own.
     pub fn for_account(&self, home: &Path, account: &AccountId, registered: &[AccountId]) -> Result<SdkBackend> {
         if account.is_default() {
             return Ok(self.clone());
@@ -263,10 +266,31 @@ impl SdkBackend {
         let meta = std::fs::symlink_metadata(&folder).with_context(|| format!("the folder of the Claude account {account} is missing"))?;
         ensure!(meta.is_dir(), "the folder of the Claude account {account} is not a folder Alondra made");
         let mut backend = self.clone();
+        let profile = match protected_name(&folder).with_context(|| format!("linking the folder of the Claude account {account}"))? {
+            Some(protected) => {
+                backend.native_environment.insert(SIGN_IN_FOLDER.into(), folder.display().to_string());
+                protected
+            }
+            None => folder,
+        };
         for key in DEFAULT_PROFILE {
-            backend.native_environment.insert(key.into(), folder.display().to_string());
+            backend.native_environment.insert(key.into(), profile.display().to_string());
         }
         Ok(backend)
+    }
+}
+
+/// `folder` named through a `.claude` link to itself, made when missing. An account's `projects`
+/// links the user's `~/.claude`, and Claude Code asks the user about any command that may write
+/// through a link into a protected folder unless the path it was given is protected too. `None`
+/// when the account holds a `.claude` of its own.
+fn protected_name(folder: &Path) -> std::io::Result<Option<PathBuf>> {
+    let link = folder.join(".claude");
+    match std::os::unix::fs::symlink(".", &link) {
+        Ok(()) => Ok(Some(link)),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists =>
+            Ok(std::fs::read_link(&link).is_ok_and(|target| target == Path::new(".")).then_some(link)),
+        Err(error) => Err(error),
     }
 }
 
@@ -632,7 +656,7 @@ mod tests {
         let explicit = resolve(&home, false, &user, &daemon, &BTreeMap::from([("CLAUDE_CONFIG_DIR".to_owned(), work.clone())])).unwrap();
         let other = explicit.for_account(&home, &account, &registered).unwrap();
         for key in DEFAULT_PROFILE {
-            assert_eq!(other.native_environment.get(key).map(String::as_str), home.join("accounts/other").to_str(), "an added account runs only on its folder");
+            assert_eq!(other.native_environment.get(key).map(String::as_str), home.join("accounts/other/.claude").to_str(), "an added account runs only on its folder");
         }
     }
 
@@ -652,7 +676,7 @@ mod tests {
         let other = backend.for_account(&home, &account, &registered).unwrap();
         for key in DEFAULT_PROFILE {
             assert!(!default.native_environment.contains_key(key), "the default account is the user's own profile, without {key}");
-            assert_eq!(other.native_environment.get(key), Some(&added), "an added account runs on its folder");
+            assert_eq!(other.native_environment.get(key).map(String::as_str), folder.join(".claude").to_str(), "an added account runs on its folder");
         }
     }
 
@@ -705,6 +729,58 @@ mod tests {
         }
     }
 
+    fn account_fixture(root: &Path) -> (PathBuf, SdkBackend, AccountId, PathBuf) {
+        let home = root.join("home");
+        let folder = home.join("accounts/work");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(home.join(FILE), configuration(&home, serde_json::json!({"HOME": root.join("user")})).to_string()).unwrap();
+        let backend = load(&home, false, &root.join("user")).unwrap().unwrap();
+        (home, backend, AccountId::parse("work").unwrap(), folder)
+    }
+
+    // spec: node-environment/account/a-node-on-an-added-claude-account-names-its-folder-by-a-path-claude-code-protects
+    #[test]
+    fn a_node_on_an_added_claude_account_names_its_folder_by_a_path_claude_code_protects() {
+        let root = crate::test_support::Directory::new();
+        let (home, backend, work, folder) = account_fixture(&root);
+        let protected = folder.join(".claude");
+        assert!(std::fs::symlink_metadata(&protected).is_err(), "as an earlier version left it");
+        for start in ["the first", "the next, with the link there"] {
+            let environment = backend.for_account(&home, &work, std::slice::from_ref(&work)).unwrap().native_environment;
+            for key in DEFAULT_PROFILE {
+                assert_eq!(environment.get(key).map(Path::new), Some(protected.as_path()), "{start}: {key}");
+            }
+            assert_eq!(environment.get("CLAUDE_SECURESTORAGE_CONFIG_DIR").map(Path::new), Some(folder.as_path()), "{start}");
+            assert!(std::fs::symlink_metadata(&protected).unwrap().is_symlink(), "{start}");
+            assert_eq!(protected.canonicalize().unwrap(), folder.canonicalize().unwrap(), "{start}");
+        }
+    }
+
+    // spec: node-environment/account/an-account-folder-with-a-claude-of-its-own-is-named-as-it-is
+    #[test]
+    fn an_account_folder_with_a_claude_of_its_own_is_named_as_it_is() {
+        let root = crate::test_support::Directory::new();
+        let (home, backend, work, folder) = account_fixture(&root);
+        std::fs::create_dir(folder.join(".claude")).unwrap();
+        std::fs::write(folder.join(".claude/kept"), "the user's").unwrap();
+        let environment = backend.for_account(&home, &work, std::slice::from_ref(&work)).unwrap().native_environment;
+        for key in DEFAULT_PROFILE {
+            assert_eq!(environment.get(key).map(Path::new), Some(folder.as_path()), "{key}");
+        }
+        assert!(!environment.contains_key("CLAUDE_SECURESTORAGE_CONFIG_DIR"));
+        assert_eq!(std::fs::read_to_string(folder.join(".claude/kept")).unwrap(), "the user's");
+    }
+
+    // spec: node-environment/account/a-node-on-the-default-claude-account-names-no-folder
+    #[test]
+    fn a_node_on_the_default_claude_account_names_no_folder() {
+        let root = crate::test_support::Directory::new();
+        let (home, backend, work, _) = account_fixture(&root);
+        let environment = backend.for_account(&home, &AccountId::default_account(), &[work]).unwrap().native_environment;
+        assert_eq!(environment, backend.native_environment);
+        assert!(environment.contains_key("HOME") && !environment.keys().any(|key| key.starts_with("CLAUDE_")), "{:?}", environment.keys());
+    }
+
     #[test]
     fn an_account_runs_claude_with_its_own_folder_and_only_a_registered_one() {
         let root = crate::test_support::Directory::new();
@@ -722,12 +798,12 @@ mod tests {
         let folder = home.join("accounts/work");
         std::fs::create_dir_all(&folder).unwrap();
         let on_work = backend.for_account(&home, &work, &registered).unwrap();
-        assert_eq!(on_work.native_environment.get("CLAUDE_CONFIG_DIR").map(String::as_str), Some(folder.to_str().unwrap()));
+        assert_eq!(Path::new(&on_work.native_environment["CLAUDE_CONFIG_DIR"]).canonicalize().unwrap(), folder.canonicalize().unwrap());
         assert_ne!(on_work.configuration_digest(), backend.configuration_digest(), "each account binds its own executions");
         std::fs::create_dir_all(home.join("accounts/other")).unwrap();
         let unregistered = backend.for_account(&home, &other, &registered).unwrap_err().to_string();
         assert!(unregistered.contains("not one of the accounts"), "{unregistered}");
-        std::fs::remove_dir(&folder).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
         std::os::unix::fs::symlink(root.join("user"), &folder).unwrap();
         let linked = backend.for_account(&home, &work, &registered).unwrap_err().to_string();
         assert!(linked.contains("not a folder Alondra made"), "{linked}");
@@ -849,7 +925,7 @@ const CODEX_CREDENTIALS: [&str; 6] = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_
 /// selected sets them. Another provider's do not touch it, and an MCP server may need them.
 pub fn selects_account(provider: alondra_core::accounts::Provider, name: &str) -> bool {
     match provider {
-        alondra_core::accounts::Provider::Claude => DEFAULT_PROFILE.contains(&name) || ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].contains(&name),
+        alondra_core::accounts::Provider::Claude => DEFAULT_PROFILE.contains(&name) || [SIGN_IN_FOLDER, "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].contains(&name),
         alondra_core::accounts::Provider::Codex => name == "CODEX_HOME" || CODEX_CREDENTIALS.contains(&name),
         alondra_core::accounts::Provider::Antigravity => alondra_core::antigravity_account::CREDENTIAL_VARIABLES.contains(&name),
     }
