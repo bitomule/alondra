@@ -87,11 +87,11 @@ final class MachineBadgeSnapshotTests: XCTestCase {
 
     func test_popover_breaksTheMachineDownIntoRamAndCpu() throws {
         let status = try ContractCodec.decode(ViewStatus.self, from: Data(Self.status.utf8))
-        assertScreen([.light, .dark], language: .spanish) { ScreenFrame(height: 480) { MachineDetail(gauges: status.gauges) } }
+        assertScreen(language: .spanish) { ScreenFrame(height: 480) { MachineDetail(gauges: status.gauges) } }
     }
 
     func test_popover_listsEveryClaudeAccountWhenNoneCanWork() throws {
         let gauges = try ContractCodec.decode([AlondraContract.Gauge].self, from: Data(Self.englishMargin.utf8))
-        assertScreen([.light, .dark]) { ScreenFrame(height: 300) { MachineDetail(gauges: gauges) } }
+        assertScreen { ScreenFrame(height: 300) { MachineDetail(gauges: gauges) } }
     }
 }

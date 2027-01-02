@@ -18,7 +18,7 @@ final class TestCardSnapshotTests: XCTestCase {
         @Namespace private var zoom
 
         var body: some View {
-            ScreenFrame(height: 852, growsWithText: false) { TriageView(store: store, zoom: zoom) }
+            ScreenFrame(height: 852) { TriageView(store: store, zoom: zoom) }
         }
     }
 
@@ -32,12 +32,12 @@ final class TestCardSnapshotTests: XCTestCase {
 
     func test_aTestCardWaiting() throws {
         let view = try waiting(try Fixtures.document("card-test-steps"))
-        assertScreen([.light], inWindow: true) { view }
+        assertScreen(inWindow: true) { view }
     }
 
     func test_aTestCardOpened() throws {
         let card = try Fixtures.document("card-test-steps")
-        assertScreen([.light], inWindow: true) { opened(card) }
+        assertScreen(inWindow: true) { opened(card) }
     }
 
     // spec: card-reading/test-card/the-iphone-answers-a-test-from-the-closed-card-and-from-the-opened-one

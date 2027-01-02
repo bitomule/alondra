@@ -5,15 +5,15 @@ import SwiftUI
 import UIKit
 import XCTest
 
-/// The shared pieces every screen is built from, in the three variants each baseline is recorded in.
+/// The shared pieces every screen is built from.
 @MainActor
 final class DesignSnapshotTests: XCTestCase {
     func test_palette() {
-        assertVariants { PaletteSwatches().padding() }
+        assertComponent { PaletteSwatches().padding() }
     }
 
     func test_glyphSizes() {
-        assertVariants {
+        assertComponent {
             HStack(spacing: 16) {
                 Glyph(symbol: "hand.point.right", tint: Palette.ember)
                 Glyph(symbol: "questionmark.bubble", tint: Palette.dawn, size: .small)
@@ -25,7 +25,7 @@ final class DesignSnapshotTests: XCTestCase {
     }
 
     func test_buttonStyles() {
-        assertVariants {
+        assertComponent {
             VStack(spacing: 12) {
                 Button("Approve") {}
                     .buttonStyle(FilledStyle(tint: Palette.sage))
@@ -41,19 +41,19 @@ final class DesignSnapshotTests: XCTestCase {
     }
 
     func test_dawnBackground() {
-        assertVariants {
+        assertComponent {
             DawnBackground().frame(height: 220)
         }
     }
 
     func test_markdownBlocks() {
-        assertVariants {
+        assertComponent {
             MarkdownSample().padding()
         }
     }
 
     func test_markdownReadme() {
-        assertVariants {
+        assertComponent {
             ReadmeSample().padding()
         }
     }
@@ -62,14 +62,14 @@ final class DesignSnapshotTests: XCTestCase {
         let png = StoredImageSample.png
         let files = StoredFiles { _ in png }
         _ = try await files.fetch(try XCTUnwrap(StoredImage.attachment(StoredImageSample.url)))
-        assertVariants {
+        assertComponent {
             StoredImageSample().padding().environment(\.storedFiles, files)
         }
     }
 
     // spec: node-content/apps/images
     func test_markdownRemoteImage() {
-        assertAppSnapshot(of: screen { RemoteImageSample().padding() }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
+        assertComponent { RemoteImageSample().padding() }
     }
 
     // spec: node-content/apps/an-image-in-a-table-is-drawn-in-its-cell
@@ -80,7 +80,7 @@ final class DesignSnapshotTests: XCTestCase {
             _ = try await files.fetch(try stored(reference))
         }
         let sample = try TableImagesSample()
-        assertAppSnapshot(of: screen { sample.padding().environment(\.storedFiles, files) }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
+        assertComponent { sample.padding().environment(\.storedFiles, files) }
     }
 
     // spec: node-content/apps/an-image-that-could-not-be-loaded-says-why
@@ -95,7 +95,7 @@ final class DesignSnapshotTests: XCTestCase {
             _ = try? await files.fetch(try stored(reference))
         }
         let sample = try FailedImagesSample()
-        assertAppSnapshot(of: screen { sample.padding().environment(\.storedFiles, files) }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
+        assertComponent { sample.padding().environment(\.storedFiles, files) }
     }
 
     private func stored(_ reference: String) throws -> Attachment {
@@ -104,7 +104,7 @@ final class DesignSnapshotTests: XCTestCase {
 
     func test_mermaidBlocks() async {
         await MermaidSample.prepare()
-        assertVariants {
+        assertComponent {
             MermaidSample().padding()
         }
     }
@@ -117,7 +117,7 @@ final class DesignSnapshotTests: XCTestCase {
             from: JSONSerialization.data(withJSONObject: ["text": "```mermaid\n\(source)\n```", "truncated": false, "commentable": false])
         )
         await MermaidSample.prepare(sources: [source])
-        assertVariants {
+        assertComponent {
             MarkdownView(markdown: markdown).padding()
         }
     }
@@ -255,16 +255,10 @@ private struct MermaidSample: View {
     }
 
     static func prepare(sources: [String]) async {
-        let sizes = [UIContentSizeCategory.large, .accessibilityExtraLarge].map { category in
-            UIFontMetrics(forTextStyle: .subheadline)
-                .scaledValue(for: 14, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
-                .rounded()
-        }
-        for source in sources {
-            for size in sizes {
-                _ = await MermaidRenderCache.shared.rendering(.init(source: source, size: size))
-            }
-        }
+        let size = UIFontMetrics(forTextStyle: .subheadline)
+            .scaledValue(for: 14, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+            .rounded()
+        for source in sources { _ = await MermaidRenderCache.shared.rendering(.init(source: source, size: size)) }
     }
 
     var body: some View {

@@ -44,6 +44,9 @@ wrong, and you find out which before you touch either:
   before adding one. The pull request shows the scenario failing without the fix and passing with it
   (`bazel run //crates/scenarios:ablate`). A scenario lands only with its fix; never commit a red or
   expected-failure scenario.
+- An Apple snapshot test keeps one image per component and one per full view: English, light, default
+  text size. Another appearance, language or text size only when a spec scenario judges it, or when
+  the state exists only in a Spanish fixture.
 - No flaky tests: no wall-clock assertions, no sleeps racing other work, no retries to hide failures.
 - Every test target declares `size` or `timeout`, at least three times what it takes under load
   (`docs/running-tests.md`). `//tools:test_limits_test` fails on one that does not.

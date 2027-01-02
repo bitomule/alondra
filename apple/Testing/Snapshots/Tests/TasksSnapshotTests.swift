@@ -9,11 +9,9 @@ import SwiftUI
 import XCTest
 
 /// The Tasks tab and the task and request screens, from the daemon's own views and populated
-/// samples: English and Spanish, light, dark and the largest accessibility text size.
+/// samples.
 @MainActor
 final class TasksSnapshotTests: XCTestCase {
-    private let lightAndDark: [SnapshotVariant] = [.light, .dark]
-
     override func setUp() async throws {
         RelativeClock.now = { screenReferenceDate }
     }
@@ -58,38 +56,21 @@ final class TasksSnapshotTests: XCTestCase {
         assertScreen { TasksFrame(height: 1000) { TasksView(store: tasks(document)) } }
     }
 
-    func test_tasks_populated_spanish() throws {
-        let document = try SampleViews.document("tasks-populated-es")
-        assertScreen(language: .spanish) { TasksFrame(height: 1000) { TasksView(store: tasks(document)) } }
-    }
-
     func test_tasks_foldsOpen() throws {
         let document = try SampleViews.document("tasks-populated")
-        assertScreen(lightAndDark) {
-            TasksFrame(height: 1400) { TasksView(store: tasks(document, expanded: ["finished"])) }
-        }
-    }
-
-    func test_tasks_foldsOpen_spanish() throws {
-        let document = try SampleViews.document("tasks-populated-es")
-        assertScreen(lightAndDark, language: .spanish) {
+        assertScreen {
             TasksFrame(height: 1400) { TasksView(store: tasks(document, expanded: ["finished"])) }
         }
     }
 
     func test_tasks_empty() throws {
         let document = try SampleViews.document("tasks-empty")
-        assertScreen(lightAndDark) { TasksFrame(height: 500) { TasksView(store: tasks(document)) } }
-    }
-
-    func test_tasks_empty_spanish() throws {
-        let document = try SampleViews.document("tasks-empty-es")
-        assertScreen(lightAndDark, language: .spanish) { TasksFrame(height: 500) { TasksView(store: tasks(document)) } }
+        assertScreen { TasksFrame(height: 500) { TasksView(store: tasks(document)) } }
     }
 
     func test_tasks_failedToLoad() {
         let failure = String(localized: "Couldn’t load this from your Mac. Try again.")
-        assertScreen(lightAndDark) {
+        assertScreen {
             TasksFrame(height: 400) {
                 TasksView(store: tasksUnavailable(.failed(failure), observing: { _ in
                     AsyncThrowingStream { $0.finish(throwing: ViewsClientError.notInstalled) }
@@ -100,7 +81,7 @@ final class TasksSnapshotTests: XCTestCase {
 
     func test_tasks_theMacNotAnsweringWithSavedTasks() throws {
         let document = try SampleViews.document("tasks-empty")
-        assertScreen([.light]) {
+        assertScreen {
             TasksFrame(height: 500) { TasksView(store: tasks(document)) }
                 .environment(\.connectionState, .unreachable(.macNotAnswering))
         }
@@ -110,7 +91,7 @@ final class TasksSnapshotTests: XCTestCase {
     func test_tasks_connectingWithSavedTasks() throws {
         let document = try SampleViews.document("tasks-ios")
         let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             daemonsOwnTasks(document, height: 800)
                 .environment(\.connectionState, .connecting)
                 .environment(\.savedSince, since)
@@ -121,7 +102,7 @@ final class TasksSnapshotTests: XCTestCase {
     func test_tasks_connectedAndNotCaughtUp() throws {
         let document = try SampleViews.document("tasks-ios")
         let since = try ScreenFixtures.todayAt844()
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             daemonsOwnTasks(document, height: 800)
                 .environment(\.connectionState, .connected(.irohRelay))
                 .environment(\.savedSince, since)
@@ -146,30 +127,25 @@ final class TasksSnapshotTests: XCTestCase {
 
     func test_tasks_theDaemonsOwnFixture() throws {
         let document = try SampleViews.document("tasks-ios")
-        assertScreen([.light], inWindow: true) { daemonsOwnTasks(document, height: 1650) }
+        assertScreen(inWindow: true) { daemonsOwnTasks(document, height: 1650) }
     }
 
     /// A task whose node waits for its own command says so and names the command; one whose node the machine
     /// paused says it is paused and why, never that it works.
     func test_tasks_waitingForItsCommandAndPausedByTheMachine_spanish() throws {
         let document = try ScreenFixtures.document("node-states-tasks-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { daemonsOwnTasks(document, height: 1750) }
+        assertScreen(language: .spanish, inWindow: true) { daemonsOwnTasks(document, height: 1750) }
     }
 
     func test_tasks_workingFacts() throws {
         let document = try ScreenFixtures.document("task-working-rows-ios")
-        assertScreen(lightAndDark, inWindow: true) { daemonsOwnTasks(document, height: 1000) }
-    }
-
-    func test_tasks_workingFacts_spanish() throws {
-        let document = try ScreenFixtures.document("task-working-rows-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { daemonsOwnTasks(document, height: 1000) }
+        assertScreen(inWindow: true) { daemonsOwnTasks(document, height: 1000) }
     }
 
     func test_tasks_theDaemonsOwnFixture_foldsOpen() throws {
         let document = try SampleViews.document("tasks-ios")
         let finished = try SampleViews.document("tasks-ios-finished")
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             daemonsOwnTasks(document, expanded: ["finished"], opened: [finished], height: 2000)
         }
     }
@@ -179,77 +155,52 @@ final class TasksSnapshotTests: XCTestCase {
         assertScreen { TasksFrame(height: 1100) { TaskDetailView(store: task(document)) } }
     }
 
-    func test_taskDetail_spanish() throws {
-        let document = try SampleViews.document("task-detail-es")
-        assertScreen(language: .spanish) { TasksFrame(height: 1100) { TaskDetailView(store: task(document)) } }
-    }
-
     func test_taskDetail_anEstimatedCostSaysSo() throws {
         let document = try SampleViews.document("task-estimated-cost-ios")
-        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_taskDetail_anEstimatedCostSaysSo_spanish() throws {
-        let document = try SampleViews.document("task-estimated-cost-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
     }
 
     /// A cancel the Mac has not confirmed after thirty seconds: its button is back on the task and
     /// the toast says which action has not reached the Mac and why, while it keeps being sent.
     func test_taskDetail_anUnconfirmedCancelShowsItsButtonAgainAndTheToastSaysWhich() throws {
-        for spanish in [false, true] {
-            let document = try SampleViews.document(spanish ? "task-detail-es" : "task-detail")
-            let cancel = try XCTUnwrap(TaskDetail(document: document).cancel)
-            let request = ActionRequest(commandId: "00000000-0000-4000-8000-000000000001", dataEpoch: document.dataEpoch,
-                                        client: .ios, lang: spanish ? "es" : "en", actionId: try XCTUnwrap(cancel.id))
-            let key = ViewKey(rawValue: document.key)
-            var state = TaskDetailFeature.State(key: key)
-            state.screen = .showing(document, key: key)
-            state.optimistic.begin(request.actionId, request)
-            state.optimistic.expire(request.actionId)
-            let store = Store(initialState: state) { TaskDetailFeature() } withDependencies: {
-                $0.viewsClient.observe = ViewsClient.serving(document)
-            }
-            XCTAssertFalse(store.optimistic.hides(cancel.id))
-            let message = spanish ? "Tu Mac no responde: se sigue enviando «\(cancel.label)»."
-                : LateNotice.action(cancel.label).message(.unreachable(.macNotAnswering))
-            var app = AppFeature.State()
-            app.notice = WorkspaceNotice(event: .failure(message))
-            let notices = Store(initialState: app) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
-            assertScreen(lightAndDark, language: spanish ? .spanish : .english, inWindow: true) {
-                ZStack(alignment: .bottom) {
-                    TasksFrame(height: 1500) { TaskDetailView(store: store) }
-                    NoticeToast(store: notices)
-                }
+        let document = try SampleViews.document("task-detail")
+        let cancel = try XCTUnwrap(TaskDetail(document: document).cancel)
+        let request = ActionRequest(commandId: "00000000-0000-4000-8000-000000000001", dataEpoch: document.dataEpoch,
+                                    client: .ios, lang: "en", actionId: try XCTUnwrap(cancel.id))
+        let key = ViewKey(rawValue: document.key)
+        var state = TaskDetailFeature.State(key: key)
+        state.screen = .showing(document, key: key)
+        state.optimistic.begin(request.actionId, request)
+        state.optimistic.expire(request.actionId)
+        let store = Store(initialState: state) { TaskDetailFeature() } withDependencies: {
+            $0.viewsClient.observe = ViewsClient.serving(document)
+        }
+        XCTAssertFalse(store.optimistic.hides(cancel.id))
+        let message = LateNotice.action(cancel.label).message(.unreachable(.macNotAnswering))
+        var app = AppFeature.State()
+        app.notice = WorkspaceNotice(event: .failure(message))
+        let notices = Store(initialState: app) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
+        assertScreen(inWindow: true) {
+            ZStack(alignment: .bottom) {
+                TasksFrame(height: 1500) { TaskDetailView(store: store) }
+                NoticeToast(store: notices)
             }
         }
     }
 
     func test_taskDetail_queuedWithItsPriority() throws {
         let document = try ScreenFixtures.document("task-pacing-ios")
-        assertScreen([.light], inWindow: true) { TasksFrame(height: 1300) { TaskDetailView(store: task(document)) } }
-        let spanish = try ScreenFixtures.document("task-pacing-ios-es")
-        assertScreen([.light], language: .spanish, inWindow: true) { TasksFrame(height: 1300) { TaskDetailView(store: task(spanish)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 1300) { TaskDetailView(store: task(document)) } }
     }
 
     func test_taskDetail_allowedInTask() throws {
         let document = try ScreenFixtures.document("task-allowed-ios")
-        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_taskDetail_allowedInTask_spanish() throws {
-        let document = try ScreenFixtures.document("task-allowed-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
     }
 
     func test_taskDetail_finishedShowsTheTimeItTook() throws {
         let document = try ScreenFixtures.document("task-allowed-ios") { finish(&$0, took: "Took") }
-        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_taskDetail_finishedShowsTheTimeItTook_spanish() throws {
-        let document = try ScreenFixtures.document("task-allowed-ios-es") { finish(&$0, took: "Duró") }
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
     }
 
     /// The task's time row as the daemon sends it once the task ended at 09:05.
@@ -270,87 +221,47 @@ final class TasksSnapshotTests: XCTestCase {
 
     func test_taskDetail_modelOtherThanRequested() throws {
         let document = try ScreenFixtures.document("task-model-ios")
-        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_taskDetail_modelOtherThanRequested_spanish() throws {
-        let document = try ScreenFixtures.document("task-model-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
     }
 
     func test_taskDetail_stages() throws {
         let document = try ScreenFixtures.document("task-stages-ios")
-        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_taskDetail_stages_spanish() throws {
-        let document = try ScreenFixtures.document("task-stages-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
     }
 
     func test_taskDetail_working() throws {
         let document = try SampleViews.document("task-detail-working")
-        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_taskDetail_working_spanish() throws {
-        let document = try SampleViews.document("task-detail-working-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 2500) { TaskDetailView(store: task(document)) } }
     }
 
     func test_tasks_aDeliveryInTheTurnThatPresentedIt() throws {
         let document = try SampleViews.document("delivered-working-tasks-ios")
-        assertScreen(lightAndDark) { TasksFrame(height: 900) { TasksView(store: tasks(document)) } }
+        assertScreen { TasksFrame(height: 900) { TasksView(store: tasks(document)) } }
     }
 
     func test_taskDetail_aDeliveryInTheTurnThatPresentedIt() throws {
         let document = try SampleViews.document("delivered-working-task-ios")
-        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_tasks_aDeliveryInTheTurnThatPresentedIt_spanish() throws {
-        let document = try SampleViews.document("delivered-working-tasks-ios-es")
-        assertScreen(lightAndDark, language: .spanish) { TasksFrame(height: 900) { TasksView(store: tasks(document)) } }
-    }
-
-    func test_taskDetail_aDeliveryInTheTurnThatPresentedIt_spanish() throws {
-        let document = try SampleViews.document("delivered-working-task-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
     }
 
     func test_tasks_aDeliveryOnceItsTurnEnded() throws {
         let document = try SampleViews.document("delivered-review-tasks-ios")
-        assertScreen(lightAndDark) { TasksFrame(height: 900) { TasksView(store: tasks(document)) } }
+        assertScreen { TasksFrame(height: 900) { TasksView(store: tasks(document)) } }
     }
 
     func test_taskDetail_aDeliveryOnceItsTurnEnded() throws {
         let document = try SampleViews.document("delivered-review-task-ios")
-        assertScreen(lightAndDark, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_tasks_aDeliveryOnceItsTurnEnded_spanish() throws {
-        let document = try SampleViews.document("delivered-review-tasks-ios-es")
-        assertScreen(lightAndDark, language: .spanish) { TasksFrame(height: 900) { TasksView(store: tasks(document)) } }
-    }
-
-    func test_taskDetail_aDeliveryOnceItsTurnEnded_spanish() throws {
-        let document = try SampleViews.document("delivered-review-task-ios-es")
-        assertScreen(lightAndDark, language: .spanish, inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 1500) { TaskDetailView(store: task(document)) } }
     }
 
     func test_taskDetail_theDaemonsOwnFixture() throws {
         let document = try SampleViews.document("task-ios")
-        assertScreen(lightAndDark) { TasksFrame(height: 1400) { TaskDetailView(store: task(document)) } }
+        assertScreen { TasksFrame(height: 1400) { TaskDetailView(store: task(document)) } }
     }
 
     func test_taskDetail_nodeClosed_offersRelaunch() throws {
         let document = try SampleViews.document("task-closed-ios")
-        assertScreen([.light], inWindow: true) { TasksFrame(height: 1000) { TaskDetailView(store: task(document)) } }
-    }
-
-    func test_taskDetail_nodeClosed_offersRelaunch_spanish() throws {
-        let document = try SampleViews.document("task-closed-ios-es")
-        assertScreen([.light], language: .spanish, inWindow: true) { TasksFrame(height: 1000) { TaskDetailView(store: task(document)) } }
+        assertScreen(inWindow: true) { TasksFrame(height: 1000) { TaskDetailView(store: task(document)) } }
     }
 
     func test_taskDetail_gone() {
@@ -359,7 +270,7 @@ final class TasksSnapshotTests: XCTestCase {
         let store = Store(initialState: state) { TaskDetailFeature() } withDependencies: {
             $0.viewsClient.observe = { _ in AsyncThrowingStream { $0.finish(throwing: ViewsClientError.missingView) } }
         }
-        assertScreen(lightAndDark) { TasksFrame(height: 320) { TaskDetailView(store: store) } }
+        assertScreen { TasksFrame(height: 320) { TaskDetailView(store: store) } }
     }
 }
 

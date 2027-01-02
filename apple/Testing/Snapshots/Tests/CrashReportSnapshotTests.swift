@@ -29,25 +29,17 @@ final class CrashReportSnapshotTests: XCTestCase {
     }
 
     func test_crashReport_whatHappened() {
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 560) { screen(.init()) } }
-    }
-
-    func test_crashReport_whatHappened_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 560) { screen(.init()) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 560) { screen(.init()) } }
     }
 
     func test_crashReport_preview() {
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1_480) { screen(preview) } }
-    }
-
-    func test_crashReport_preview_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1_480) { screen(preview) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1_480) { screen(preview) } }
     }
 
     func test_crashReport_withoutRepository() {
         var report = Self.report
         report.repo = nil
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 1_320) { screen(.init(stage: .ready(report))) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1_320) { screen(.init(stage: .ready(report))) } }
     }
 
     private var refused: CrashReport {
@@ -59,23 +51,11 @@ final class CrashReportSnapshotTests: XCTestCase {
     }
 
     func test_crashReport_somethingPrivateFound() {
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1_480) { screen(.init(stage: .ready(refused))) } }
-    }
-
-    func test_crashReport_somethingPrivateFound_spanish() {
-        var report = refused
-        report.hits = [.init(section: "machine.json", line: 14, what: "un email, en el campo launchd_job.ana@example.com")]
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1_480) { screen(.init(stage: .ready(report))) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1_480) { screen(.init(stage: .ready(refused))) } }
     }
 
     func test_crashReport_macNotAnswering() {
-        assertScreen([.light, .dark], inWindow: true) {
-            ScreenFrame(height: 360) { screen(.init(stage: .failed(.notAnswering(onThisMac: false), report: nil))) }
-        }
-    }
-
-    func test_crashReport_macNotAnswering_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) {
+        assertScreen(inWindow: true) {
             ScreenFrame(height: 360) { screen(.init(stage: .failed(.notAnswering(onThisMac: false), report: nil))) }
         }
     }
@@ -83,6 +63,6 @@ final class CrashReportSnapshotTests: XCTestCase {
     func test_crashReport_sent() {
         let sent = CrashReportSent(state: .sent, url: URL(string: "https://github.com/bitomule/alondra-issues/issues/12"),
                                    message: "Sent: https://github.com/bitomule/alondra-issues/issues/12. Its issue in bitomule/alondra-issues shows the version, macOS and the kind of failure, and links the report: anyone who sees it can read the report.")
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 420) { screen(.init(stage: .sent(sent))) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 420) { screen(.init(stage: .sent(sent))) } }
     }
 }

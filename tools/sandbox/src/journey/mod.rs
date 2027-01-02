@@ -113,7 +113,7 @@ fn cancel_open_tasks(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) -> R
         for task in &tasks {
             let Ok(view) = user.view(&format!("task:{task}")) else { continue };
             if user.action(&view, "cancel:").is_some() {
-                steps::press(report, &user, &view, "cancel:", None, None, &format!("Mac {number} cancels {task}"))?;
+                steps::press_on_task(report, &user, task, "cancel:", &format!("Mac {number} cancels {task}"))?;
             }
         }
     }

@@ -13,7 +13,7 @@ SPEC_SUITES = {
     "AlondraMacSpecSheetSnapshotTests": "MacSpecSheetSnapshotTests",
 }
 
-# The suites take over 300 seconds one after another on a busy Mac, so three targets run them side by side.
+# The suites take about two minutes one after another, so three targets run them side by side.
 # `AlondraMacSnapshotTests` takes every file the others leave: a new suite always runs.
 SUITES = [
     (name, ["Tests/%s.swift" % suite], glob(["Tests/__Snapshots__/%s/**" % suite], allow_empty = True))
@@ -48,7 +48,7 @@ SUITES = [
     for name, _, _ in SUITES
 ]
 
-# The Mac window's own screens, in English and Spanish, drawn the way the daemon serves them to the Mac (`client: mac`) and
+# The Mac window's own screens, drawn the way the daemon serves them to the Mac (`client: mac`) and
 # captured through an NSHostingView, so a change to what the Mac shows is seen without launching it.
 [
     swift_test(

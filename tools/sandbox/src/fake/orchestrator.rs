@@ -9,7 +9,8 @@
 //! to `stall-settled-<case>.json`; without the file it leaves the case unsettled. A batch resumes the
 //! conversation `--resume` names, and reports the size `fakes/orchestrator/tokens` holds. While
 //! `fakes/orchestrator/hold-owed` exists, the turn of a batch that owes a node an answer does not
-//! end, so Alondra keeps that question open.
+//! end, so Alondra keeps that question open. While a `HeldEndedRequests` lives, neither does the turn
+//! of a batch told that every task of a request ended, so Alondra does not close that request.
 use std::{
     io::{BufRead, Write},
     path::PathBuf,
@@ -26,6 +27,26 @@ use super::{
 use crate::sandbox::{hex, now_ms, random};
 
 const SERVER: &str = "alondra-orchestrator";
+const HOLD_ENDED: &str = "hold-ended";
+
+/// Keeps a request whose tasks all ended open, so a cancelled task of it can still be reopened.
+pub struct HeldEndedRequests(PathBuf);
+
+impl Drop for HeldEndedRequests {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_file(&self.0) {
+            eprintln!("the orchestrator stays held: {}: {error}", self.0.display());
+        }
+    }
+}
+
+impl Fakes {
+    pub fn hold_ended_requests(&self) -> Result<HeldEndedRequests> {
+        let marker = self.dir.join("orchestrator").join(HOLD_ENDED);
+        std::fs::write(&marker, "")?;
+        Ok(HeldEndedRequests(marker))
+    }
+}
 const TOOLS: [&str; 8] = ["tasks_in_progress", "node", "ask", "create_task", "launch", "close_request", "settle_suggestion", "settle_stall"];
 
 fn handle(fakes: &Fakes, args: &[String], prompt: &str) -> Result<Vec<(&'static str, Value, mcp::Reply)>> {
@@ -213,7 +234,9 @@ pub fn batch(fakes: &Fakes, args: &[String]) -> Result<i32> {
                 "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": id, "is_error": reply.refused, "content": reply.text}]},
             }))?;
         }
-        while prompt.contains("WHAT YOU OWE THE NODES NOW") && dir.join("hold-owed").exists() {
+        while prompt.contains("WHAT YOU OWE THE NODES NOW") && dir.join("hold-owed").exists()
+            || prompt.contains("has ended and the Request is still open") && dir.join(HOLD_ENDED).exists()
+        {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         send(json!({

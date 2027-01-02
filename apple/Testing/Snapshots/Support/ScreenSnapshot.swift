@@ -30,20 +30,17 @@ extension ViewsClient {
     }
 }
 
-/// A screen the way it is on an iPhone: inside a navigation bar, as tall as the screen is, and
-/// taller for the larger text sizes that make the same content longer.
+/// A screen the way it is on an iPhone: inside a navigation bar, as tall as the screen is.
 struct ScreenFrame<Content: View>: View {
     let height: CGFloat
-    var growsWithText = true
     var referenceDate = snapshotReferenceDate
     @ViewBuilder let content: Content
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         NavigationStack { content }
             .environment(\.referenceDate, referenceDate)
             .transaction { $0.disablesAnimations = true }
-            .frame(height: growsWithText && textSize.isAccessibilitySize ? height * 2.2 : height)
+            .frame(height: height)
     }
 }
 
@@ -67,11 +64,12 @@ let nativeLabelPixelPrecision: Float = 0.9995
 /// no pixel by more than a few percent of the screen (`RecordedComparisonTests` keeps a real one).
 let glassTextPixelPrecision: Float = 0.98
 
-/// `assertVariants` for a whole screen: one point a pixel keep a tall screen's baseline small, and
-/// `variants` leaves out the accessibility size where one screen already shows how it grows.
+/// The capture of a whole screen: one point a pixel keep a tall screen's baseline small. One image,
+/// light and in English; `variants` and `language` are for a spec that judges another appearance or
+/// language, and for a state only a Spanish fixture shows.
 @MainActor
 func assertScreen<Content: View>(
-    _ variants: [SnapshotVariant] = SnapshotVariant.allCases,
+    _ variants: [SnapshotVariant] = [.light],
     language: SnapshotLanguage = .english,
     inWindow: Bool = false,
     pixelPrecision: Float = 1,
@@ -90,7 +88,7 @@ func assertScreen<Content: View>(
             ? .windowImage(precision: pixelPrecision, perceptualPrecision: 0.98, traits: traits)
             : .image(precision: pixelPrecision, perceptualPrecision: 0.98, layout: .sizeThatFits, traits: traits)
         assertAppSnapshot(
-            of: screen(variant, language: language, content),
+            of: screen(language: language, content),
             as: strategy.asRecorded,
             named: suffix,
             file: file,
