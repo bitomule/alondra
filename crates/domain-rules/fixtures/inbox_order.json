@@ -20,7 +20,7 @@
           "kind": "answer_question",
           "enabled": true,
           "disabled_reason": null,
-          "expected_revision": 7,
+          "expected_revision": 6,
           "presentation_id": null,
           "expected_head": null
         },
@@ -28,7 +28,7 @@
           "kind": "request_clarification",
           "enabled": true,
           "disabled_reason": null,
-          "expected_revision": 7,
+          "expected_revision": 6,
           "presentation_id": null,
           "expected_head": null
         }
@@ -124,7 +124,7 @@
             "kind": "blocked_by_question",
             "need": "Keep the filter?"
           },
-          "expected_revision": 7,
+          "expected_revision": 5,
           "presentation_id": "d",
           "expected_head": null
         },
@@ -132,7 +132,7 @@
           "kind": "submit_feedback",
           "enabled": true,
           "disabled_reason": null,
-          "expected_revision": 7,
+          "expected_revision": 5,
           "presentation_id": "d",
           "expected_head": null
         },
@@ -144,7 +144,7 @@
             "kind": "blocked_by_question",
             "need": "Keep the filter?"
           },
-          "expected_revision": 7,
+          "expected_revision": 5,
           "presentation_id": "d",
           "expected_head": "head1",
           "pr_id": "pr"
@@ -153,7 +153,7 @@
           "kind": "request_clarification",
           "enabled": true,
           "disabled_reason": null,
-          "expected_revision": 7,
+          "expected_revision": 5,
           "presentation_id": null,
           "expected_head": null
         }

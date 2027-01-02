@@ -1201,7 +1201,7 @@ fn an_execution_runs_on_its_accounts_folder_and_is_bound_to_that_account() {
     let mut on_work = slice.launch_on("sdk-on-work", "work").expect("a registered account launches");
     slice.settle(&mut on_work);
     let capture: serde_json::Value = slice.hosts.native_capture();
-    assert_eq!(capture["env_value_sha256"]["CLAUDE_CONFIG_DIR"].as_str(), Some(sha256(folder.to_str().unwrap()).as_str()), "its own folder");
+    assert_eq!(capture["env_value_sha256"]["CLAUDE_CONFIG_DIR"].as_str(), Some(sha256(folder.join(".claude").to_str().unwrap()).as_str()), "its own folder");
     assert_eq!(slice.credential("sdk-on-work"), ("work".into(), 1));
     assert_eq!(slice.domain.read().state().tasks[&TaskId::from("sdk-on-work")].account.as_ref().map(AccountId::as_str), Some("work"));
     on_work.stop().unwrap();

@@ -107,7 +107,7 @@ public struct TasksBoard: Equatable, Sendable {
 
 public extension TasksBoard {
     /// `pages` carries the rows "show more" loaded after the first twenty of a section.
-    init(document: ViewDocument, pages: [String: TasksPage] = [:]) {
+    init(document: ViewDocument, pages: [String: SectionPage] = [:]) {
         func section(_ id: String) -> ViewSection? { document.sections.first { $0.id == id } }
         func rows(of section: ViewSection?) -> [Row] {
             (section?.items ?? []).compactMap { if case .row(let row) = $0 { row } else { nil } }
@@ -162,17 +162,6 @@ public extension TasksBoard {
             finished: ended(finished), cancelled: ended(cancelled),
             clearCompleted: clearing ? nil : clearCompleted, empty: empty
         )
-    }
-}
-
-/// Rows loaded by "show more" for one section, and the page after them if there is one.
-public struct TasksPage: Equatable, Sendable {
-    public var rows: [Row]
-    public var more: More?
-
-    public init(rows: [Row], more: More?) {
-        self.rows = rows
-        self.more = more
     }
 }
 

@@ -74,7 +74,7 @@ pub(super) fn new_request(key: &str, context: &RenderContext<'_>) -> Result<View
     let mut submit = common::action(
         Verb::NewRequest,
         "view",
-        context.domain.revision,
+        common::ANY_MOMENT,
         t!(context.lang, "Send Request", "Enviar solicitud"),
         Style::Primary,
     )
@@ -359,7 +359,7 @@ pub(super) fn orchestrator(key: &str, context: &RenderContext<'_>) -> View {
         view.sections.push(common::section("conversation", Some(t!(context.lang, "Orchestrator", "Orquestador").into()),
             vec![Item::Facts(super::Facts { items: orchestrator_facts(live, context.lang) })]));
     }
-    if let Some(mut message) = common::action(super::action_id::Verb::Msg, "view", context.domain.revision,
+    if let Some(mut message) = common::action(super::action_id::Verb::Msg, "view", common::ANY_MOMENT,
         t!(context.lang, "Message", "Mensaje"), super::Style::Primary) {
         message.input = super::Input::Text { placeholder: t!(context.lang, "Write to Alondra…", "Escribe a Alondra…").into(),
             required: true, multiline: true, secret: false };

@@ -17,8 +17,8 @@ public struct TasksFeature: Sendable {
         public var actions = ActionFeature.State.ios()
         public var expanded: Set<String> = []
         public var openChains: Set<String> = []
-        public var pages: [String: TasksPage] = [:]
-        public var pagesVersion: String?
+        public var pages: [String: SectionPage] = [:]
+        /// The sections whose next rows the person asked for.
         public var loadingMore: Set<String> = []
         public var pageLoads: [String: UUID] = [:]
         public var optimistic = Optimistic()
@@ -37,7 +37,7 @@ public struct TasksFeature: Sendable {
         case foldToggled(String)
         case chainToggled(String)
         case showMore(String)
-        case moreLoaded(String, request: UUID, ViewDocument)
+        case moreLoaded(String, request: UUID, SectionPage?)
         case moreFailed(String, request: UUID)
         case open(AlondraContract.Link)
         case clearCompleted
@@ -75,55 +75,34 @@ public struct TasksFeature: Sendable {
             case .screen(.loaded(let document)):
                 state.actions.dataEpoch = document.dataEpoch
                 state.optimistic.reconcile(document.version, dataEpoch: document.dataEpoch)
-                guard state.pagesVersion != document.version else { return .none }
-                state.pages = [:]
-                state.pagesVersion = nil
-                state.loadingMore = []
-                state.pageLoads = [:]
-                return .merge(state.expanded.sorted().map { .send(.showMore($0)) })
+                for id in Set(state.pageLoads.keys).subtracting(state.expanded) { stopReading(id, &state) }
+                let empty = state.pages.keys.filter { id in document.sections.first { $0.id == id }?.more == nil }
+                for id in empty { state.pages[id] = nil }
+                return .merge(state.expanded.sorted().map { id in
+                    state.pages[id] == nil && !state.loadingMore.contains(id) ? .send(.showMore(id)) : read(id, &state)
+                })
             case .foldToggled(let id):
                 guard state.expanded.insert(id).inserted else {
                     state.expanded.remove(id)
                     return .none
                 }
-                guard state.pages[id] == nil else { return .none }
-                return .send(.showMore(id))
+                return state.pages[id] == nil ? .send(.showMore(id)) : read(id, &state)
             case .chainToggled(let id):
                 if !state.openChains.insert(id).inserted { state.openChains.remove(id) }
                 return .none
             case .showMore(let id):
-                guard let board = state.board, state.loadingMore.insert(id).inserted,
-                      let more = board.folds.first(where: { $0.id == id })?.more
-                else { return .none }
-                let request = uuid()
-                state.pageLoads[id] = request
-                return .run { [viewsClient] send in
-                    do {
-                        guard case .document(let page) = try await viewsClient.load(ViewKey(rawValue: more.key), nil)
-                        else { return }
-                        await send(.moreLoaded(id, request: request, page))
-                    } catch is CancellationError {
-                        return
-                    } catch {
-                        await send(.moreFailed(id, request: request))
-                    }
-                }
-                .cancellable(id: CancelID.more(id))
-            case .moreLoaded(let id, let request, let document):
+                guard state.loadingMore.insert(id).inserted else { return .none }
+                return read(id, &state)
+            case .moreLoaded(let id, let request, let page):
                 guard state.pageLoads[id] == request else { return .none }
-                state.pageLoads[id] = nil
-                state.loadingMore.remove(id)
-                guard let section = document.sections.first(where: { $0.id == id }) else { return .none }
-                var page = state.pages[id] ?? TasksPage(rows: [], more: nil)
-                page.rows += section.items.compactMap { if case .row(let row) = $0 { row } else { nil } }
-                page.more = section.more
-                state.pages[id] = page
-                state.pagesVersion = state.screen.document?.version
+                stopReading(id, &state)
+                if let page { state.pages[id] = page }
                 return .none
             case .moreFailed(let id, let request):
                 guard state.pageLoads[id] == request else { return .none }
-                state.pageLoads[id] = nil
-                state.loadingMore.remove(id)
+                let asked = state.loadingMore.contains(id)
+                stopReading(id, &state)
+                guard asked else { return .none }
                 return .send(.delegate(.failed(String(localized: "Couldn’t load this from your Mac. Try again."))))
             case .open(let link):
                 return ScreenDelegate.opening(link).map { .send(.delegate($0)) } ?? .none
@@ -154,5 +133,32 @@ public struct TasksFeature: Sendable {
                 return .none
             }
         }
+    }
+
+    /// The rows on screen stay until the ones that take their place arrive, all at once.
+    private func read(_ id: String, _ state: inout State) -> Effect<Action> {
+        guard let document = state.screen.document, let section = document.sections.first(where: { $0.id == id }),
+              let read = SectionRead(section, list: document.version, holding: state.pages[id], wantingMore: state.loadingMore.contains(id))
+        else {
+            stopReading(id, &state)
+            return .none
+        }
+        let request = uuid()
+        state.pageLoads[id] = request
+        return .run { [viewsClient] send in
+            do {
+                await send(.moreLoaded(id, request: request, try await read(viewsClient)))
+            } catch is CancellationError {
+                return
+            } catch {
+                await send(.moreFailed(id, request: request))
+            }
+        }
+        .cancellable(id: CancelID.more(id))
+    }
+
+    private func stopReading(_ id: String, _ state: inout State) {
+        state.pageLoads[id] = nil
+        state.loadingMore.remove(id)
     }
 }

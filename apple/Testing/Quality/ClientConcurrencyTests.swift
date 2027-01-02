@@ -255,7 +255,6 @@ final class TasksPageConcurrencyTests: XCTestCase {
             state.screen.document = document
             state.screen.phase = .loaded
             state.actions.dataEpoch = document.dataEpoch
-            state.pagesVersion = document.version
             state.expanded = ["finished"]
             return state
         }
@@ -290,14 +289,11 @@ final class TasksPageConcurrencyTests: XCTestCase {
         XCTAssertEqual(store.state.tasks.loadingMore, ["finished"])
         await current.release()
         let section = try XCTUnwrap(newer.sections.first { $0.id == "finished" })
-        let rows = section.items.compactMap { item in
-            if case let .row(row) = item { return row }
-            return nil
-        }
+        let asked = try XCTUnwrap(first.sections.first { $0.id == "finished" }?.more?.key)
         await store.receive(\.tasks.moreLoaded) {
             $0.tasks.loadingMore = []
             $0.tasks.pageLoads = [:]
-            $0.tasks.pages = ["finished": TasksPage(rows: rows, more: section.more)]
+            $0.tasks.pages = ["finished": SectionPage(parts: [.init(key: asked, version: newer.version, items: section.items, more: section.more)], list: newer.version)]
         }
         await store.finish()
     }
@@ -311,7 +307,6 @@ final class TasksPageConcurrencyTests: XCTestCase {
         state.screen.document = first
         state.screen.phase = .loaded
         state.actions.dataEpoch = first.dataEpoch
-        state.pagesVersion = first.version
         state.expanded = ["finished"]
         let store = TestStore(initialState: state) { TasksFeature() } withDependencies: {
             $0.uuid = .incrementing
@@ -325,7 +320,6 @@ final class TasksPageConcurrencyTests: XCTestCase {
         await store.send(.foldToggled("finished")) { $0.expanded = [] }
         await store.send(.screen(.loaded(newer))) {
             $0.screen.document = newer
-            $0.pagesVersion = nil
             $0.loadingMore = []
             $0.pageLoads = [:]
         }
@@ -352,10 +346,7 @@ final class TasksPageConcurrencyTests: XCTestCase {
             object["sections"] = sections
         }
         let expectedSection = try XCTUnwrap(page.sections.first { $0.id == "finished" })
-        let expectedRows = expectedSection.items.compactMap { item in
-            if case let .row(row) = item { return row }
-            return nil
-        }
+        let asked = try XCTUnwrap(newer.sections.first { $0.id == "finished" }?.more?.key)
         let old = ResponseBarrier()
         let current = ResponseBarrier()
         let calls = LockIsolated(0)
@@ -363,7 +354,6 @@ final class TasksPageConcurrencyTests: XCTestCase {
         state.screen.document = first
         state.screen.phase = .loaded
         state.actions.dataEpoch = first.dataEpoch
-        state.pagesVersion = first.version
         state.expanded = ["finished"]
         let store = TestStore(initialState: state) { TasksFeature() } withDependencies: {
             $0.uuid = .incrementing
@@ -385,7 +375,6 @@ final class TasksPageConcurrencyTests: XCTestCase {
         await store.send(.foldToggled("finished")) { $0.expanded = [] }
         await store.send(.screen(.loaded(newer))) {
             $0.screen.document = newer
-            $0.pagesVersion = nil
             $0.loadingMore = []
             $0.pageLoads = [:]
         }
@@ -402,8 +391,7 @@ final class TasksPageConcurrencyTests: XCTestCase {
         await store.receive(\.moreLoaded) {
             $0.loadingMore = []
             $0.pageLoads = [:]
-            $0.pages = ["finished": TasksPage(rows: expectedRows, more: expectedSection.more)]
-            $0.pagesVersion = newer.version
+            $0.pages = ["finished": SectionPage(parts: [.init(key: asked, version: page.version, items: expectedSection.items, more: expectedSection.more)], list: newer.version)]
         }
         await store.finish()
         XCTAssertEqual(store.state.board?.finished.requests.map(\.id), ["r-3", "r-4", "r-9"])

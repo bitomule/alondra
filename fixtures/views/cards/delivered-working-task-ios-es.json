@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-1",
   "client": "ios",
-  "version": "v4e0ba540b2ec7a4b",
+  "version": "v8dcd0d28d6e0e9f0",
   "cursor": "cursor-1",
   "title": "Release the daemon with the memory pause fix",
   "status": {
@@ -226,7 +226,7 @@
               "resolves_card": false
             },
             {
-              "id": "set_priority:t-1@0",
+              "id": "set_priority:t-1@1",
               "label": "Prioridad",
               "style": "secondary",
               "role": "neutral",

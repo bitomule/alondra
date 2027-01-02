@@ -449,10 +449,10 @@ fn orchestrator_stopped(context: &RenderContext<'_>) -> bool {
 /// The button that starts the stopped batches again, on a request they have not split.
 fn retry_stopped(context: &RenderContext<'_>) -> Option<super::Action> {
     let run = context.live.orchestrator.as_ref().filter(|orchestrator| orchestrator.stopped)?.active_run_id.clone()?;
-    let mut action = common::action(Verb::OrchRetry, "orchestrator", context.domain.revision,
+    let mut action = common::action(Verb::OrchRetry, "orchestrator", common::ANY_MOMENT,
         t!(context.lang, "Try again", "Reintentar"), Style::Primary)?;
     action.key = Some("r".into());
-    action.id = super::action_id::ActionId::new(Verb::OrchRetry, "orchestrator", context.domain.revision, Some(run)).ok()?.to_string();
+    action.id = super::action_id::ActionId::new(Verb::OrchRetry, "orchestrator", common::ANY_MOMENT, Some(run)).ok()?.to_string();
     Some(action)
 }
 
@@ -879,9 +879,9 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         None => None,
     } };
     if let Some((verb, subject, extra, placeholder)) = addressee {
-        match super::action_id::ActionId::new(verb, subject, context.domain.revision, extra) {
+        match super::action_id::ActionId::new(verb, subject, common::ANY_MOMENT, extra) {
             Ok(id) => if let Some(mut message) = common::action(
-                verb, subject, context.domain.revision, t!(context.lang, "Message", "Mensaje"), Style::Secondary,
+                verb, subject, common::ANY_MOMENT, t!(context.lang, "Message", "Mensaje"), Style::Secondary,
             ) {
                 message.id = id.to_string();
                 message.key = (context.client == super::Client::Tui).then(|| "r".into());
@@ -1059,7 +1059,7 @@ pub(super) fn request(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
         if let Some(mut action) = common::action(
             Verb::Withdraw,
             id,
-            context.domain.revision,
+            tasks_of(&request.id, context).iter().map(|task| task.revision).max().unwrap_or(0),
             t!(context.lang, "Withdraw Request", "Retirar solicitud"),
             Style::Destructive,
         ) {

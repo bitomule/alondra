@@ -53,7 +53,7 @@ final class Answers {
                     guard let document = documents[key.rawValue] else { throw ViewsClientError.missingView }
                     return .document(document)
                 },
-                open: { _ in }, openScreen: { _, _ in }, closeScreen: { _ in },
+                open: { _ in }, current: { _ in nil }, openScreen: { _, _ in }, closeScreen: { _ in },
                 feed: { AsyncStream { $0.finish() } },
                 observe: { key in
                     AsyncThrowingStream { continuation in

@@ -130,7 +130,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Libera espacio en disco: solo quedan 1,0 GB",
-      "version": "v470feb1f5e9708ea",
+      "version": "v5b45dafef9cba16c",
       "view": "card"
     }
   },
@@ -283,7 +283,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Permite que Alondra use la red local de este Mac",
-      "version": "v8273edc3f9744889",
+      "version": "vc476a933ea37017c",
       "view": "card"
     }
   },
@@ -453,7 +453,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "El informe r-20261120-1a2b3c4d no se envía: report.repo cambió",
-      "version": "ve132f31b18e28f7a",
+      "version": "v62362dc27c526cf3",
       "view": "card"
     }
   },
@@ -606,7 +606,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Las tareas nuevas no arrancan: Alondra no tiene sitio para otro nodo",
-      "version": "v09a757dbb6114fc9",
+      "version": "v21417a93529826ba",
       "view": "card"
     }
   },
@@ -784,7 +784,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Inicia sesión en example: espera una tarea",
-      "version": "va8cf35ee2d60294b",
+      "version": "v728ea1f7258c5209",
       "view": "card"
     }
   },
@@ -919,7 +919,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Inicia sesión en Claude fuera de Alondra",
-      "version": "v2b6cc5a10c852e81",
+      "version": "v99e0b5f5ae5e0ff4",
       "view": "card"
     }
   },
@@ -1054,7 +1054,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "La API de Claude falla: una tarea espera",
-      "version": "v0267ab2fe9a5f131",
+      "version": "v1645546617dae331",
       "view": "card"
     }
   },
@@ -1183,7 +1183,7 @@
         "version": "vb0802e151be9daa4"
       },
       "title": "Se agotó el límite de uso de Claude: una tarea espera",
-      "version": "v8f4e949b648fdf60",
+      "version": "v73ef8df875cd36ba",
       "view": "card"
     }
   },
@@ -1336,7 +1336,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Alondra no pudo retomar su sesión",
-      "version": "v4ff603081294876a",
+      "version": "v97a014e0674885d2",
       "view": "card"
     }
   },
@@ -1512,7 +1512,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Claude no arranca ni en una sesión nueva",
-      "version": "v99e0e4358838ff09",
+      "version": "v297da0e9803a1816",
       "view": "card"
     }
   },
@@ -1684,7 +1684,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Su carpeta de trabajo se borró y no se pudo recrear",
-      "version": "v21d24a35d1d60ad1",
+      "version": "ve7c1c4745313f4ce",
       "view": "card"
     }
   },
@@ -1856,7 +1856,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No se pudo empezar una sesión nueva",
-      "version": "vb466012d6801a86f",
+      "version": "vbe621904117f6779",
       "view": "card"
     }
   },
@@ -2028,7 +2028,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca ni en una sesión nueva",
-      "version": "vb2d1683ae83557a3",
+      "version": "vc590a725be804aac",
       "view": "card"
     }
   },
@@ -2181,7 +2181,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Esta cuenta de Antigravity no deja a los nodos usar las herramientas de Alondra",
-      "version": "vd6d7c1b951159252",
+      "version": "v22382f24313df349",
       "view": "card"
     }
   },
@@ -2334,7 +2334,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Paró sin entregar ni preguntar: dile cómo seguir",
-      "version": "ve5a65f138ca09578",
+      "version": "vd918378473ee23e4",
       "view": "card"
     }
   },
@@ -2487,7 +2487,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Se interrumpió al cerrarse su sesión: dile cómo seguir",
-      "version": "vc16f88c6330b11e2",
+      "version": "vfcd4c6c95f5a0cb2",
       "view": "card"
     }
   },
@@ -2640,7 +2640,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Quizá no leyó tu mensaje: ¿se lo reenvío?",
-      "version": "v2f87375007e65a41",
+      "version": "va416ef7424e9288f",
       "view": "card"
     }
   },
@@ -2793,7 +2793,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Dejó de esperar tu decisión: dile cómo seguir",
-      "version": "v8ca7a7591713be27",
+      "version": "v30a47fa92a8b975d",
       "view": "card"
     }
   },
@@ -2946,7 +2946,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Claude no llegó a leer tu mensaje",
-      "version": "vc2301d9f383f686d",
+      "version": "v6cf34110f5bb6414",
       "view": "card"
     }
   },
@@ -3099,7 +3099,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Se ha parado sin decir nada",
-      "version": "v5d4514088369cd13",
+      "version": "v32bf4b8cc00dda09",
       "view": "card"
     }
   },
@@ -3256,7 +3256,7 @@
         "version": "v0f540eae96c07a9f"
       },
       "title": "Ya no hace falta que contestes",
-      "version": "v5bb0fde5c85f35ff",
+      "version": "v79ab030d8da6fb8c",
       "view": "card"
     }
   },
@@ -3427,7 +3427,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca",
-      "version": "v031f104e3782c894",
+      "version": "vc559e0444278e4e1",
       "view": "card"
     }
   },
@@ -3581,7 +3581,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Su plan de arranque no es válido",
-      "version": "v119756b9c667fae3",
+      "version": "vd55e6ccb26bea1b5",
       "view": "card"
     }
   },
@@ -3751,7 +3751,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Confía en app para que arranque",
-      "version": "v2ffa5dc76dffc69f",
+      "version": "vbabdf35a0f897822",
       "view": "card"
     }
   },
@@ -3903,7 +3903,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Relánzala o cancélala",
-      "version": "v02c8326d1c7528cf",
+      "version": "vcc4e2b6d662fb8fe",
       "view": "card"
     }
   },
@@ -4055,7 +4055,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "«Una tarea de la que depende» se canceló: ¿arrancar sin ella?",
-      "version": "vbb664a63b3de78bf",
+      "version": "v88852a2a17918349",
       "view": "card"
     }
   },
@@ -4226,7 +4226,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "La API de Claude corta una y otra vez su trabajo",
-      "version": "v2be2552a78dc46df",
+      "version": "v9eab9daa16984e91",
       "view": "card"
     }
   },
@@ -4397,7 +4397,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca en claude/claude-2",
-      "version": "vbd425c468e1652e4",
+      "version": "vbb0e0100539d7a81",
       "view": "card"
     }
   },
@@ -4567,7 +4567,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "El validador no arranca",
-      "version": "vc36f6f9e234301cf",
+      "version": "v727d6bb060ea47e4",
       "view": "card"
     }
   },
@@ -4750,7 +4750,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "El implementador no arranca",
-      "version": "vf1b3054767d08cf4",
+      "version": "vce928ccc4af66510",
       "view": "card"
     }
   },
@@ -4938,7 +4938,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "¿Ha terminado lo que quedaba tras el merge?",
-      "version": "v5e7e2a70653aa098",
+      "version": "vb47cc588f9dae1d4",
       "view": "card"
     }
   },
@@ -5120,7 +5120,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Alondra no puede cerrar su sesión",
-      "version": "v2998b495829a675d",
+      "version": "v6c4b53c9e8163139",
       "view": "card"
     }
   },
@@ -5302,7 +5302,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Su trabajo está fusionado: ¿la cierras o la retomas?",
-      "version": "vff4931b4da3fddf2",
+      "version": "v47ab439f640d696c",
       "view": "card"
     }
   },
@@ -5485,7 +5485,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Tiene cambios sin guardar en 1 fichero: ¿los borro?",
-      "version": "v9cc8e4e6693dd09c",
+      "version": "vff544531232e8e7a",
       "view": "card"
     }
   },
@@ -5673,7 +5673,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arrancó su ejecución programada",
-      "version": "v66b60ada153bf74e",
+      "version": "v53e1cb0cbdf5f695",
       "view": "card"
     }
   },
@@ -5855,7 +5855,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "El orquestador se cortó a medias: decide si lo repite",
-      "version": "v8f32ea888a969077",
+      "version": "v65c3cf968b233de9",
       "view": "card"
     }
   },
@@ -6008,7 +6008,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Alondra no consigue terminar de atender tus peticiones",
-      "version": "v25fdf42233c10d13",
+      "version": "vd2316b537589e221",
       "view": "card"
     }
   },
@@ -6171,7 +6171,7 @@
         "version": "v3fd356042e08b963"
       },
       "title": "Subida la versión 1.2 a TestFlight",
-      "version": "vfb34315a776611e5",
+      "version": "v7eeb6b664ac720ce",
       "view": "card"
     }
   },
@@ -6322,7 +6322,7 @@
         "version": "v3fd356042e08b963"
       },
       "title": "He creado la tarea de tu petición",
-      "version": "vd090c9ab8f86296c",
+      "version": "vebf4eb6c60f99785",
       "view": "card"
     }
   },
@@ -6475,7 +6475,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Tu petición no se ha convertido en tareas",
-      "version": "v05adaa3a4138b894",
+      "version": "vd6bd7e8b5a72be2a",
       "view": "card"
     }
   },
@@ -6628,7 +6628,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Inicia sesión en Claude fuera de Alondra",
-      "version": "v2f9d38edf4300abd",
+      "version": "vbca435f260d1a6cd",
       "view": "card"
     }
   },
@@ -6846,7 +6846,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Se ha parado varias veces y espera que elijas",
-      "version": "v148097c5c329dba3",
+      "version": "vc440aba83b06eeeb",
       "view": "card"
     }
   },
@@ -6999,7 +6999,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Una pregunta sigue sin respuesta",
-      "version": "v38a057342f75b8c2",
+      "version": "v4d78bb1b048740ab",
       "view": "card"
     }
   },
@@ -7152,7 +7152,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Unos planes esperan que se revisen",
-      "version": "v7841e38d6f857d12",
+      "version": "v8297735ea5784399",
       "view": "card"
     }
   },
@@ -7374,7 +7374,7 @@
         "version": "v1e50bcebda191222"
       },
       "title": "Ejecutar bazelisk test",
-      "version": "vc6af65d8da768b34",
+      "version": "v5b5a06a9ebd26a72",
       "view": "card"
     }
   },
@@ -7579,7 +7579,7 @@
         "version": "v1e50bcebda191222"
       },
       "title": "Borrar los cambios sin guardar de su carpeta",
-      "version": "v8858b43bf733793a",
+      "version": "v56d5fac524b9581d",
       "view": "card"
     }
   }

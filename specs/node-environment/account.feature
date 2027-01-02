@@ -30,7 +30,7 @@ Feature: A node keeps the account Alondra selected for it
 
     Examples:
       | provider    | variables                                                                                                                                                              |
-      | Claude      | "CLAUDE_CONFIG_DIR", "CLAUDE_HOME", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN" and "CLAUDE_CODE_OAUTH_TOKEN"                                                          |
+      | Claude      | "CLAUDE_CONFIG_DIR", "CLAUDE_HOME", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN" and "CLAUDE_CODE_OAUTH_TOKEN"                       |
       | Codex       | "CODEX_HOME", "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE" and "OPENAI_WORKLOAD_IDENTITY_CONTEXT" |
       | Antigravity | "GEMINI_HOME", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS" and "GOOGLE_CLOUD_PROJECT"                                                          |
 
@@ -52,3 +52,26 @@ Feature: A node keeps the account Alondra selected for it
       | Claude      | "OPENAI_API_KEY" and "GEMINI_API_KEY"    |
       | Codex       | "CLAUDE_CONFIG_DIR" and "GEMINI_API_KEY" |
       | Antigravity | "OPENAI_API_KEY" and "CODEX_HOME"        |
+
+  Scenario Outline: A node on an added Claude account names its folder by a path Claude Code protects
+    Rests on: an-added-account-is-named-by-a-protected-path
+    Given a Claude account "work" the user added, whose folder in Alondra's home <holds>
+    When a node starts on it
+    Then its "CLAUDE_CONFIG_DIR" and "CLAUDE_HOME" hold "accounts/work/.claude" of Alondra's home, a link to "accounts/work"
+    And its "CLAUDE_SECURESTORAGE_CONFIG_DIR" holds "accounts/work" of Alondra's home, the folder its sign-in is kept under
+
+    Examples:
+      | holds                                             |
+      | has no ".claude", as an earlier version left it   |
+      | already has the link a node before it started with |
+
+  Scenario: An account folder with a ".claude" of its own is named as it is
+    Given a Claude account "work" the user added, whose folder holds a ".claude" folder with files
+    When a node starts on it
+    Then its "CLAUDE_CONFIG_DIR" and "CLAUDE_HOME" hold "accounts/work" of Alondra's home
+    And that ".claude" folder keeps its files
+
+  Scenario: A node on the default Claude account names no folder
+    Given a Claude node on the default account, which is the user's own profile
+    When it starts
+    Then its environment holds exactly the variables the daemon's configuration gives every Claude node

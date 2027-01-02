@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:host-lost-t-9",
   "client": "tui",
-  "version": "v20b9d24d83f90b56",
+  "version": "v26f7a3f30b93820f",
   "cursor": "cursor-1",
   "title": "Its work folder was deleted and could not be recreated",
   "status": {

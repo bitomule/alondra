@@ -48,10 +48,10 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
     worker(fakes, args)
 }
 
-/// The account a start of the native Claude signs in with: its configuration folder's name, or
-/// `default` for Claude's own profile.
+/// The account a start of the native Claude signs in with: the name of the folder its sign-in is
+/// kept under, or `default` for Claude's own profile.
 pub(super) fn account() -> String {
-    std::env::var("CLAUDE_CONFIG_DIR").ok().and_then(|dir| Some(Path::new(&dir).file_name()?.to_string_lossy().into_owned())).unwrap_or_else(|| "default".into())
+    std::env::var("CLAUDE_SECURESTORAGE_CONFIG_DIR").or_else(|_| std::env::var("CLAUDE_CONFIG_DIR")).ok().and_then(|dir| Some(Path::new(&dir).file_name()?.to_string_lossy().into_owned())).unwrap_or_else(|| "default".into())
 }
 
 /// What the account has used, as Claude's usage endpoint answers it: `fakes/usage/<account>.json`

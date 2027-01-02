@@ -1801,6 +1801,16 @@ impl DomainState {
         }
         changed
     }
+    /// The last change to a Request's Tasks, which is what withdrawing or answering it depends on.
+    pub fn request_revision(&self, request: &RequestId) -> Revision {
+        self.tasks.values().filter(|task| &task.request_id == request).map(|task| task.revision).max().unwrap_or(0)
+    }
+
+    /// The last change to the ended Tasks still on the lists: clearing at it takes what they show.
+    pub fn ended_revision(&self) -> Revision {
+        self.tasks.values().filter(|task| task.state.terminal() && !task.archived).map(|task| task.revision).max().unwrap_or(0)
+    }
+
     /// The revision a command's expected_revision must reach: its Task for
     /// Task-directed commands, the Interaction for decisions on one, and the
     /// whole state for commands without a narrower subject.
@@ -1898,6 +1908,7 @@ impl DomainState {
             | Command::ResendUntakenInput { task_id, .. }
             | Command::RecordDroppedInput { task_id, .. }
             | Command::SetModel { task_id, .. }
+            | Command::SetPriority { task_id, .. }
             | Command::SetPermissionMode { task_id, .. }
             | Command::ReadMcpStatus { task_id }
             | Command::ReconnectMcp { task_id, .. }
@@ -1984,6 +1995,7 @@ impl DomainState {
             Command::CreateSchedule { .. } | Command::UpdateSchedule { .. } => Some(0),
             Command::BeginAccountLogin { .. } | Command::CancelAccountLogin { .. } | Command::RecordAccountLogin { .. } => Some(0),
             Command::SetAccountOrder { .. } | Command::SetModelProfile { .. } | Command::ReplaceAccountConfiguration { .. } | Command::RecordAccountCredential { .. } => Some(0),
+            Command::CloseRequest { request_id, .. } => Some(self.request_revision(request_id)),
             // Clearing takes only what the user saw at `seen`, so any snapshot may ask for it.
             Command::ClearCompleted { .. } => Some(0),
             // A setting of this Mac's, not of anything the client read: any snapshot may change it.

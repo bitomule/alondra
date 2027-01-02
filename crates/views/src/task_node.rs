@@ -22,7 +22,7 @@ pub(super) fn interrupt_action(id: &str, context: &RenderContext<'_>) -> Option<
         _ => common::working(id, context),
     };
     working.then_some(())?;
-    let mut action = common::action(Verb::Interrupt, id, context.domain.revision,
+    let mut action = common::action(Verb::Interrupt, id, common::ANY_MOMENT,
         t!(context.lang, "Interrupt", "Interrumpir"), Style::Secondary)?;
     action.key = (context.client == super::Client::Tui).then(|| "i".into());
     action.confirm = Some(Confirm { cancel: None,
@@ -35,7 +35,7 @@ pub(super) fn interrupt_action(id: &str, context: &RenderContext<'_>) -> Option<
 }
 
 fn force_stop_action(id: &str, context: &RenderContext<'_>) -> Option<super::Action> {
-    let mut action = common::action(Verb::ForceStop, id, context.domain.revision,
+    let mut action = common::action(Verb::ForceStop, id, common::ANY_MOMENT,
         t!(context.lang, "Force stop", "Forzar parada"), Style::Destructive)?;
     action.key = (context.client == super::Client::Tui).then(|| "i".into());
     action.stamp = Some(t!(context.lang, "Stopping…", "Parando…").into());
