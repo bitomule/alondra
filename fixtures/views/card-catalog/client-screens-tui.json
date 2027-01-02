@@ -237,7 +237,7 @@
       },
       "summary": "Codex 0.180.0 available",
       "title": "Programs",
-      "version": "v01e71826716e7336",
+      "version": "vf0d16671147d8fc2",
       "view": "programs"
     }
   },
@@ -450,7 +450,7 @@
         "version": "v1436268c54d02ddb"
       },
       "title": "Programs",
-      "version": "v28dba5f4a084b752",
+      "version": "va3480ac86089b7b2",
       "view": "programs"
     }
   },
@@ -494,7 +494,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -521,7 +521,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -594,7 +594,7 @@
         "version": "va2b4844d56f8a123"
       },
       "title": "Tasks",
-      "version": "va49fd9f0d2519de4",
+      "version": "v490a650b4a341efb",
       "view": "tasks"
     }
   },
@@ -811,7 +811,7 @@
       },
       "summary": "Updated automatically",
       "title": "Models and prices",
-      "version": "va9147cf2a7a55904",
+      "version": "v3e07b5f1dd48ed8a",
       "view": "model_prices"
     }
   },
@@ -1243,7 +1243,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "set_priority:t-1@0",
+                  "id": "set_priority:t-1@1",
                   "input": {
                     "kind": "none"
                   },
@@ -1335,7 +1335,7 @@
         "version": "v199d4dee7d6fb073"
       },
       "title": "Build a feature",
-      "version": "v4519e789146bcff9",
+      "version": "v6d70eab3dc055bf4",
       "view": "task"
     }
   },
@@ -1535,7 +1535,7 @@
         "version": "v1436268c54d02ddb"
       },
       "title": "Read the update",
-      "version": "ve89037298b3908ff",
+      "version": "v498cd031a32d27ae",
       "view": "card"
     }
   },
@@ -1728,7 +1728,7 @@
         "version": "vd67e0ea9b36d3c78"
       },
       "title": "Refund part of an order",
-      "version": "va36e1f0acacef550",
+      "version": "v2898df7203d7cddc",
       "view": "card"
     }
   },
@@ -3299,7 +3299,7 @@
         "version": "vd67e0ea9b36d3c78"
       },
       "title": "Refunds return the money",
-      "version": "vc5d97813369dcd95",
+      "version": "ve64514e5bb003cfb",
       "view": "delivery_spec"
     }
   },
@@ -3537,7 +3537,7 @@
         "version": "v1436268c54d02ddb"
       },
       "title": "Alondra reads GitHub more often when many pull requests are open",
-      "version": "v0f06e4785b9fda32",
+      "version": "vfe42daac1ca56c17",
       "view": "card"
     }
   },
@@ -3811,7 +3811,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "set_priority:t-1@0",
+                  "id": "set_priority:t-1@1",
                   "input": {
                     "kind": "none"
                   },
@@ -3915,7 +3915,7 @@
         "version": "v0bb42d01f0136808"
       },
       "title": "Partial refunds",
-      "version": "vdfb5fa7e6bbc8ffe",
+      "version": "vd50a91a8a3afe41a",
       "view": "task"
     }
   },
@@ -4157,7 +4157,7 @@
         "version": "v0bb42d01f0136808"
       },
       "title": "Specs of “Partial refunds”",
-      "version": "v7081c942ffb97356",
+      "version": "v21e0736b08b12404",
       "view": "task_specs"
     }
   },
@@ -5459,7 +5459,7 @@
         "version": "v0bb42d01f0136808"
       },
       "title": "Specs of “Partial refunds”",
-      "version": "v9e52f845a259e7c6",
+      "version": "v541273d573d9c458",
       "view": "task_specs"
     }
   },
@@ -7425,7 +7425,7 @@
         "version": "v0bb42d01f0136808"
       },
       "title": "Your edit of the specs of “Partial refunds”",
-      "version": "v577662560ddfbc43",
+      "version": "v188b1a09b781961e",
       "view": "task_specs"
     }
   },
@@ -7682,7 +7682,7 @@
         "version": "v0bb42d01f0136808"
       },
       "title": "Body 0",
-      "version": "v150eeaa9cb3521d6",
+      "version": "v9580caa2a44e0aed",
       "view": "card"
     }
   },
@@ -8089,7 +8089,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -8116,7 +8116,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -8185,7 +8185,7 @@
         "version": "v133d71ae9306a40e"
       },
       "title": "Tasks",
-      "version": "v08af8a4f3e577247",
+      "version": "v480de0bbebe3b46f",
       "view": "tasks"
     }
   },
@@ -8200,36 +8200,11 @@
       "protocol": 1,
       "sections": [
         {
-          "collapsed": false,
-          "id": "scheduled",
-          "items": [
-            {
-              "depth": 0,
-              "icon": "schedule",
-              "id": "schedules",
-              "link": {
-                "key": "schedules",
-                "kind": "view"
-              },
-              "struck": false,
-              "title": "Scheduled Tasks",
-              "type": "row"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "count": 0,
-          "id": "active",
-          "items": [],
-          "title": "Active"
-        },
-        {
           "actions": [
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -8319,33 +8294,6 @@
             }
           ],
           "title": "Delivered"
-        },
-        {
-          "actions": [
-            {
-              "attachments": false,
-              "enabled": true,
-              "id": "clear_completed:view@5",
-              "input": {
-                "kind": "none"
-              },
-              "key": "A",
-              "label": "Clear Completed",
-              "presentation": "button",
-              "resolves_card": true,
-              "role": "neutral",
-              "style": "secondary"
-            }
-          ],
-          "collapsed": true,
-          "count": 2,
-          "id": "cancelled",
-          "items": [],
-          "more": {
-            "key": "tasks?section=cancelled&after=0",
-            "remaining": 2
-          },
-          "title": "Cancelled"
         }
       ],
       "status": {
@@ -8394,7 +8342,7 @@
         "version": "v133d71ae9306a40e"
       },
       "title": "Tasks",
-      "version": "vbe1cc8311e2740f5",
+      "version": "vb65f655d1359faf3",
       "view": "tasks"
     }
   },
@@ -8409,63 +8357,11 @@
       "protocol": 1,
       "sections": [
         {
-          "collapsed": false,
-          "id": "scheduled",
-          "items": [
-            {
-              "depth": 0,
-              "icon": "schedule",
-              "id": "schedules",
-              "link": {
-                "key": "schedules",
-                "kind": "view"
-              },
-              "struck": false,
-              "title": "Scheduled Tasks",
-              "type": "row"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "count": 0,
-          "id": "active",
-          "items": [],
-          "title": "Active"
-        },
-        {
           "actions": [
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
-              "input": {
-                "kind": "none"
-              },
-              "key": "A",
-              "label": "Clear Completed",
-              "presentation": "button",
-              "resolves_card": true,
-              "role": "neutral",
-              "style": "secondary"
-            }
-          ],
-          "collapsed": true,
-          "count": 3,
-          "id": "finished",
-          "items": [],
-          "more": {
-            "key": "tasks?section=finished&after=0",
-            "remaining": 3
-          },
-          "title": "Delivered"
-        },
-        {
-          "actions": [
-            {
-              "attachments": false,
-              "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -8579,7 +8475,7 @@
         "version": "v133d71ae9306a40e"
       },
       "title": "Tasks",
-      "version": "v3b678dcaebc70b48",
+      "version": "v29f8db40e31fa04c",
       "view": "tasks"
     }
   },
@@ -8821,7 +8717,7 @@
       },
       "summary": "Codex 0.180.0 disponible",
       "title": "Programas",
-      "version": "v0eb597ede1e0d965",
+      "version": "v82d9f8afafc0cab8",
       "view": "programs"
     }
   },
@@ -9034,7 +8930,7 @@
         "version": "v1e50bcebda191222"
       },
       "title": "Programas",
-      "version": "v3c0df619feee8cd7",
+      "version": "vf8fc3fc47b9de21c",
       "view": "programs"
     }
   },
@@ -9078,7 +8974,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -9105,7 +9001,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -9178,7 +9074,7 @@
         "version": "vac6f06d699e0a8f1"
       },
       "title": "Tareas",
-      "version": "ve7d35723289acc64",
+      "version": "v43431725848100c4",
       "view": "tasks"
     }
   },
@@ -9395,7 +9291,7 @@
       },
       "summary": "Se actualizan solos",
       "title": "Modelos y precios",
-      "version": "v403b30ec73a1d321",
+      "version": "v6ec6002334a1c2bb",
       "view": "model_prices"
     }
   },
@@ -9827,7 +9723,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "set_priority:t-1@0",
+                  "id": "set_priority:t-1@1",
                   "input": {
                     "kind": "none"
                   },
@@ -9919,7 +9815,7 @@
         "version": "v597fab695bef1a98"
       },
       "title": "Build a feature",
-      "version": "v68a8842f3684a661",
+      "version": "vfee4098dd93c7a38",
       "view": "task"
     }
   },
@@ -10119,7 +10015,7 @@
         "version": "v1e50bcebda191222"
       },
       "title": "Read the update",
-      "version": "vd25b699041dd8f1c",
+      "version": "v998cae575b38b479",
       "view": "card"
     }
   },
@@ -10312,7 +10208,7 @@
         "version": "v3fd356042e08b963"
       },
       "title": "Devolver una parte de un pedido",
-      "version": "v8ae1c7d85f5aab62",
+      "version": "v07b70455c204eb65",
       "view": "card"
     }
   },
@@ -11883,7 +11779,7 @@
         "version": "v3fd356042e08b963"
       },
       "title": "Las devoluciones devuelven el dinero",
-      "version": "v98a762ff71d9f855",
+      "version": "vc167da78642bab3a",
       "view": "delivery_spec"
     }
   },
@@ -12121,7 +12017,7 @@
         "version": "v1e50bcebda191222"
       },
       "title": "Alondra lee GitHub más a menudo cuando hay muchas pull requests abiertas",
-      "version": "v642b59930c0c6483",
+      "version": "v0881308edcf0ba66",
       "view": "card"
     }
   },
@@ -12395,7 +12291,7 @@
                 {
                   "attachments": false,
                   "enabled": true,
-                  "id": "set_priority:t-1@0",
+                  "id": "set_priority:t-1@1",
                   "input": {
                     "kind": "none"
                   },
@@ -12499,7 +12395,7 @@
         "version": "vc0827ae8e6d12efa"
       },
       "title": "Partial refunds",
-      "version": "vbb1101f3b320ed1c",
+      "version": "ved7c4092a8044fb0",
       "view": "task"
     }
   },
@@ -12741,7 +12637,7 @@
         "version": "vc0827ae8e6d12efa"
       },
       "title": "Specs de «Partial refunds»",
-      "version": "v0d360407a8e8621e",
+      "version": "v62ac304dcf68461e",
       "view": "task_specs"
     }
   },
@@ -14043,7 +13939,7 @@
         "version": "vc0827ae8e6d12efa"
       },
       "title": "Specs de «Partial refunds»",
-      "version": "v4c9a685d9c4d5bbd",
+      "version": "vbec2e704e3d555c5",
       "view": "task_specs"
     }
   },
@@ -16009,7 +15905,7 @@
         "version": "vc0827ae8e6d12efa"
       },
       "title": "Tu edición de las specs de «Partial refunds»",
-      "version": "vd09bb1e205cf3d4d",
+      "version": "v19d0cfc59107325d",
       "view": "task_specs"
     }
   },
@@ -16266,7 +16162,7 @@
         "version": "vc0827ae8e6d12efa"
       },
       "title": "Body 0",
-      "version": "v4bb63d465c0e30da",
+      "version": "v6bb5d96ed954826c",
       "view": "card"
     }
   },
@@ -16673,7 +16569,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -16700,7 +16596,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -16769,7 +16665,7 @@
         "version": "v06a89b469331b7eb"
       },
       "title": "Tareas",
-      "version": "v64388257c2f283c8",
+      "version": "v6d104e1bb4c48bfd",
       "view": "tasks"
     }
   },
@@ -16784,36 +16680,11 @@
       "protocol": 1,
       "sections": [
         {
-          "collapsed": false,
-          "id": "scheduled",
-          "items": [
-            {
-              "depth": 0,
-              "icon": "schedule",
-              "id": "schedules",
-              "link": {
-                "key": "schedules",
-                "kind": "view"
-              },
-              "struck": false,
-              "title": "Tareas programadas",
-              "type": "row"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "count": 0,
-          "id": "active",
-          "items": [],
-          "title": "Activas"
-        },
-        {
           "actions": [
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -16903,33 +16774,6 @@
             }
           ],
           "title": "Entregadas"
-        },
-        {
-          "actions": [
-            {
-              "attachments": false,
-              "enabled": true,
-              "id": "clear_completed:view@5",
-              "input": {
-                "kind": "none"
-              },
-              "key": "A",
-              "label": "Limpiar completadas",
-              "presentation": "button",
-              "resolves_card": true,
-              "role": "neutral",
-              "style": "secondary"
-            }
-          ],
-          "collapsed": true,
-          "count": 2,
-          "id": "cancelled",
-          "items": [],
-          "more": {
-            "key": "tasks?section=cancelled&after=0",
-            "remaining": 2
-          },
-          "title": "Canceladas"
         }
       ],
       "status": {
@@ -16978,7 +16822,7 @@
         "version": "v06a89b469331b7eb"
       },
       "title": "Tareas",
-      "version": "v37af42ea4eb0adda",
+      "version": "ve2233f4bb13f3a79",
       "view": "tasks"
     }
   },
@@ -16993,63 +16837,11 @@
       "protocol": 1,
       "sections": [
         {
-          "collapsed": false,
-          "id": "scheduled",
-          "items": [
-            {
-              "depth": 0,
-              "icon": "schedule",
-              "id": "schedules",
-              "link": {
-                "key": "schedules",
-                "kind": "view"
-              },
-              "struck": false,
-              "title": "Tareas programadas",
-              "type": "row"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "count": 0,
-          "id": "active",
-          "items": [],
-          "title": "Activas"
-        },
-        {
           "actions": [
             {
               "attachments": false,
               "enabled": true,
-              "id": "clear_completed:view@5",
-              "input": {
-                "kind": "none"
-              },
-              "key": "A",
-              "label": "Limpiar completadas",
-              "presentation": "button",
-              "resolves_card": true,
-              "role": "neutral",
-              "style": "secondary"
-            }
-          ],
-          "collapsed": true,
-          "count": 3,
-          "id": "finished",
-          "items": [],
-          "more": {
-            "key": "tasks?section=finished&after=0",
-            "remaining": 3
-          },
-          "title": "Entregadas"
-        },
-        {
-          "actions": [
-            {
-              "attachments": false,
-              "enabled": true,
-              "id": "clear_completed:view@5",
+              "id": "clear_completed:view@1",
               "input": {
                 "kind": "none"
               },
@@ -17163,7 +16955,7 @@
         "version": "v06a89b469331b7eb"
       },
       "title": "Tareas",
-      "version": "vb183dd9a8d13155c",
+      "version": "v339bf541abaa9260",
       "view": "tasks"
     }
   }
