@@ -5,6 +5,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const BUDGET: usize = 761_856;
+/// The budget of the cases that need many pieces: dividing goes by its ratio to what is divided, so
+/// a tenth of both takes the same paths for a tenth of the work.
+const SMALL_BUDGET: usize = BUDGET / 10;
 
 fn status() -> Value {
     json!({"version": "v0", "summary": "", "badge": 0, "counts": [], "gauges": [], "orchestrator": {"text": "", "tone": "neutral"}})
@@ -44,9 +47,13 @@ fn links(view: &View) -> Vec<(String, String)> {
 }
 
 fn divided(view: View) -> Vec<View> {
-    let parts = divide(view, BUDGET, Lang::En);
+    divided_within(view, BUDGET)
+}
+
+fn divided_within(view: View, budget: usize) -> Vec<View> {
+    let parts = divide(view, budget, Lang::En);
     for part in &parts {
-        assert!(weight(part) <= BUDGET, "{} takes {}", part.key, weight(part));
+        assert!(weight(part) <= budget, "{} takes {}", part.key, weight(part));
         assert_eq!(part.version, screens::version(part), "{}", part.key);
     }
     parts
@@ -270,17 +277,18 @@ fn a_map_keeps_every_element_and_says_where_the_detail_of_the_heaviest_went() {
 
 /// An app starts from the summary of a map and goes down from it.
 fn reached(map: &crate::SpecMap) -> bool {
+    let ids: BTreeSet<&str> = map.nodes.iter().map(|node| node.id.as_str()).collect();
     map.nodes.iter().filter(|node| node.kind == MapKind::Summary).count() == 1
-        && map.nodes.iter().all(|node| node.kind == MapKind::Summary || node.parent.as_deref().is_some_and(|parent| map.node(parent).is_some()))
-        && map.node(&map.selected).is_some()
+        && map.nodes.iter().all(|node| node.kind == MapKind::Summary || node.parent.as_deref().is_some_and(|parent| ids.contains(parent)))
+        && ids.contains(map.selected.as_str())
 }
 
 // spec: view-protocol/large-cards/elements-of-a-map
 #[test]
 fn every_part_of_a_map_is_reached_from_its_summary() {
     let ids = |n: usize| format!("scenario:{n}");
-    for (count, detail) in [(12_000, 0), (3_000, 60), (4, 90_000)] {
-        let parts = divided(map("task_specs:t-1", (0..count).map(|n| element(n, detail)).collect()));
+    for (count, detail) in [(1_200, 0), (300, 60), (4, 9_000)] {
+        let parts = divided_within(map("task_specs:t-1", (0..count).map(|n| element(n, detail)).collect()), SMALL_BUDGET);
         assert!(parts.len() >= 3, "{count} elements in {}", parts.len());
         for part in &parts { assert!(reached(map_of(part)), "{count} elements: {}", part.key); }
         let shown: Vec<BTreeSet<&str>> = parts.iter().map(|part| map_of(part).nodes.iter().map(|node| node.id.as_str()).collect()).collect();
@@ -312,7 +320,7 @@ fn the_detail_of_one_element_larger_than_a_part_goes_on_in_the_next() {
 fn every_long_item_is_divided_without_losing_a_piece() {
     let piece = |n: usize| format!("piece-{n:05} {}", "of what it says ".repeat(4));
     let row = |id: &str, title: String, children: Vec<Value>| json!({"id": id, "icon": "check", "title": title, "depth": 0, "struck": false, "children": children});
-    let pieces = 14_000;
+    let pieces = 1_400;
     let kinds: Vec<(&str, Vec<Item>)> = vec![
         ("facts", vec![item(json!({"type": "facts", "items": (0..pieces).map(|n| json!({"label": "Point", "value": piece(n)})).collect::<Vec<_>>()}))]),
         ("checks", vec![item(json!({"type": "checks", "items": (0..pieces).map(|n| json!({"name": piece(n), "state": "pass"})).collect::<Vec<_>>()}))]),
@@ -323,9 +331,9 @@ fn every_long_item_is_divided_without_losing_a_piece() {
             "sections": [{"label": "Context", "text": (0..pieces).map(piece).collect::<Vec<_>>().join("\n\n")}, {"label": "Decision", "text": "Refund it"}]}))]),
     ];
     for (kind, items) in kinds {
-        for before in [0, 760_000, 1_500_000] {
+        for before in [0, 76_000, 150_000] {
             let sections = vec![section("content", None, vec![cut::plain("a ".repeat(before / 2))]), section("long", Some("Long"), items.clone())];
-            let parts = divided(screen("card:i-1", sections));
+            let parts = divided_within(screen("card:i-1", sections), SMALL_BUDGET);
             assert!(parts.len() >= 2, "{kind}");
             let said: Vec<String> = parts.iter().map(|part| serde_json::to_string(&part.sections).unwrap()).collect();
             let held: Vec<usize> = said.iter().flat_map(|text| text.match_indices("piece-").map(|(at, _)| text[at + 6..at + 11].parse::<usize>().unwrap())).collect();

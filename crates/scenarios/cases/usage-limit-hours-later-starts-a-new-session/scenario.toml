@@ -86,7 +86,7 @@ text = "Claude limit · goes on when the account has room"
 # held task until a reading of the account shows room.
 [[step]]
 do = "advance"
-by = "3h"
+by = "75m"
 
 [[step]]
 do = "checkpoint"
@@ -280,7 +280,7 @@ sessions = 1
 
 [[step]]
 do = "advance"
-by = "2h"
+by = "75m"
 
 [[step]]
 do = "rest"
@@ -336,7 +336,7 @@ task = "t2"
 
 [[step]]
 do = "advance"
-by = "2h"
+by = "75m"
 
 [[step]]
 do = "new_session_unstartable"

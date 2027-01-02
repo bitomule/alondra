@@ -172,7 +172,7 @@ ledger = "task"
 
 [[step]]
 do = "advance"
-by = "3m"
+by = "2m"
 
 [[step]]
 do = "rest"
