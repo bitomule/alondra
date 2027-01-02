@@ -92,6 +92,11 @@ public final class NetworkReachability: @unchecked Sendable {
         for target in lock.withLock({ Array(moveListeners.values) }) { target.yield() }
     }
 
+    /// Every `name` the system posts is a `hint()`, such as the phone being unlocked.
+    public func hint(on name: Notification.Name) {
+        NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in self?.hint() }
+    }
+
     /// Something reached this device from outside, such as a push.
     public func hint() {
         for target in lock.withLock({ Array(hintListeners.values) }) { target.yield() }

@@ -12,18 +12,28 @@ import Testing
 
 final class MemoryPairings: ApprovedPairingStore {
     private let value: Mutex<ApprovedPairingCollection>
+    private let locked = Mutex(false)
+    /// The phone is locked, so its Keychain answers nothing.
+    var isLocked: Bool {
+        get { locked.withLock { $0 } }
+        set { locked.withLock { $0 = newValue } }
+    }
     init(_ pairings: [ApprovedServicePairing]) throws {
         var collection = ApprovedPairingCollection()
         for pairing in pairings { try collection.upsert(pairing) }
         value = Mutex(collection)
     }
-    func loadCollection() throws -> ApprovedPairingCollection { value.withLock { $0 } }
-    func load() throws -> ApprovedServicePairing? { value.withLock { $0.selected } }
+    func loadCollection() throws -> ApprovedPairingCollection {
+        if isLocked { throw PairingStoreError.keychain(errSecInteractionNotAllowed) }
+        return value.withLock { $0 }
+    }
+    func load() throws -> ApprovedServicePairing? { try loadCollection().selected }
     func save(_ pairing: ApprovedServicePairing) throws { try value.withLock { try $0.upsert(pairing) } }
     func select(_ id: ApprovedPairingID) throws { try value.withLock { try $0.select(id) } }
     func restoreSelection(_ previous: ApprovedPairingID, ifSelected attempted: ApprovedPairingID) throws {}
     func delete() throws { value.withLock { $0 = ApprovedPairingCollection() } }
     func modify(_ change: (inout ApprovedPairingCollection) throws -> Void) throws {
+        if isLocked { throw PairingStoreError.keychain(errSecInteractionNotAllowed) }
         try value.withLock { current in
             var next = current
             try change(&next)

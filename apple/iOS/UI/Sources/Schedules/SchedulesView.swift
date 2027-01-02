@@ -33,7 +33,7 @@ public struct SchedulesView: View {
         }
         .refreshable { await store.send(.refresh).finish() }
         .task { await store.send(.task).finish() }
-        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
+        .onContentDrawn(store.screen.document) { store.send(.screen(.drawn)) }
         .actionDialogs(store.scope(state: \.actions, action: \.actions))
     }
 

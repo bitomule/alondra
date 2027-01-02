@@ -3,6 +3,7 @@
 # Categories: display, log, user-search, format, own-grammar, security-parse, or finding:<id> for a
 # case of the prose-decision audit still to fix. The list only shrinks: the
 # phase that fixes a finding removes its lines, and a line that no longer matches fails the test.
+apple/Data/Account/Sources/Composition/AccountSession.swift	let label = (error as? PairingStoreError).map { "PairingStoreError.\($0)" } ?? String(describing: type(of: error))	log	The name of the error's case or type, written in the connection log; nothing decides on it.
 apple/Data/Feed/Sources/ActionDeliveryError.swift	self = (kind.map { $0 == Self.outcomeUnknown } ?? (detail == Self.outcomeUnknown)) ? .retry : .final	own-grammar	daemons from before kind send only the code outcome_unknown in error
 crates/domain-model/src/checks.rs	let rest = body.strip_prefix(MERGE_FAILED)?;	own-grammar	one-time upgrade of hand-backs stored before merge_failure
 crates/domain-model/src/checks.rs	let reason = rest.split_once("): ")?.1;	own-grammar	one-time upgrade of hand-backs stored before merge_failure

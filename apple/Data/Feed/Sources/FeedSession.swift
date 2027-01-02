@@ -141,6 +141,17 @@ public actor FeedSession {
     /// The Mac may hold changes this device has not heard of: the next poll is answered at once.
     private var behind = false
     private var askingAtOnce = false
+    private var behindSince = ContinuousClock.now
+    /// When the Mac last answered a read of each open view. One it answered since this device fell
+    /// behind is read again only when the Mac names it as changed.
+    private var answeredAt: [String: ContinuousClock.Instant] = [:]
+    private struct Reading {
+        let id: UUID
+        var task: Task<Void, any Error>?
+    }
+    /// The open views being read for the poll. They outlive it: asking again what changed, as every
+    /// screen that opens does, does not cut them.
+    private var readings: [String: Reading] = [:]
     /// The last poll was refused for what this app announces, and no poll was answered since.
     private var announcementRefused = false
     /// The last poll got no answer, so what this device holds may be older than what the Mac has.
@@ -357,11 +368,15 @@ public actor FeedSession {
 
     private func finishLoad(_ request: LoadKey, id: UUID, result: Result<ViewFetch, any Error>, trace: RequestTrace) {
         let owned = loadOwners[request.key] == id
+        let shown = documents[request.key]
         completeLoad(request, id: id, result: result)
         if owned {
             // Learning what the Mac offers drops the first answer and asks again, so only one that was kept is content.
-            let kept = if case let .success(.document(document)) = result { documents[request.key]?.version == document.version } else { false }
-            openings.read(request.key, trace, brought: kept)
+            let held = documents[request.key]
+            let kept = if case let .success(.document(document)) = result { held?.version == document.version } else { false }
+            let unchanged = if case .success(.unchanged) = result { held != nil && held?.savedAt == nil } else { false }
+            openings.read(request.key, trace, brought: kept, current: kept || unchanged,
+                          redraws: held?.version != shown?.version || held?.dataEpoch != shown?.dataEpoch || held?.savedAt != shown?.savedAt)
         }
         runningLoadTasks.removeValue(forKey: id)
         runningPriorities.removeValue(forKey: id)
@@ -418,6 +433,7 @@ public actor FeedSession {
             }
             if case .success = accepted {
                 heardFromMac = true
+                if openKeys.contains(request.key) { answeredAt[request.key] = .now }
                 confirmedAt = now()
                 if Self.isTransientPicker(request.key) && !openKeys.contains(request.key) {
                     documents[request.key] = nil
@@ -439,6 +455,7 @@ public actor FeedSession {
             if let document = documents[request.key], request.known == document.version,
                document.dataEpoch == dataEpoch {
                 heardFromMac = true
+                if openKeys.contains(request.key) { answeredAt[request.key] = .now }
                 confirm([request.key])
                 if !feedOwnsCursor, cursorLoadOwner == id { cursor = newCursor }
                 publish(reset: false)
@@ -676,6 +693,8 @@ public actor FeedSession {
         guard leases.removeValue(forKey: lease.id) != nil else { return }
         guard !openKeys.contains(lease.key) else { return }
         let isBeingRead = inFlightLoads.keys.contains { $0.key == lease.key }
+        readings[lease.key] = nil
+        answeredAt[lease.key] = nil
         cancelLoads(lease.key)
         unreadable.remove(lease.key)
         if documents[lease.key] == nil || isBeingRead || Self.isTransientPicker(lease.key) {
@@ -729,6 +748,7 @@ public actor FeedSession {
     public func stop() {
         active = false
         recoveryWanted = nil; recoveryTask?.cancel()
+        cutReadings()
         for key in Set(inFlightLoads.keys.map(\.key)) { cancelLoads(key) }
         leases.removeAll(); forgetViews()
         loadOwners.removeAll(); loadLifetimes.removeAll()
@@ -804,7 +824,8 @@ public actor FeedSession {
     public func rest() async {
         guard active, !resting else { return }
         resting = true
-        behind = true
+        fallBehind()
+        cutReadings()
         probeOwed = probeTask != nil
         let ending = [feedTask, probeTask]
         generation &+= 1; feedTask = nil; probeTask = nil
@@ -892,12 +913,14 @@ public actor FeedSession {
             do {
                 let followedVersions = followedKeys.sorted().map { OpenViewVersion(key: $0, version: versions[$0] ?? "") }
                     .filter { !$0.version.isEmpty }
-                polled = Set(followedVersions.map(\.key))
+                let asked = Dictionary(uniqueKeysWithValues: followedVersions.map { ($0.key, $0.version) })
+                polled = Set(asked.keys)
                 let pollEpoch = epochGeneration
                 // After a failure or a reconnection the Mac answers at once, so the app knows it is back
                 // without waiting out a long poll; then the poll holds again until something changes.
-                let atOnce = behind || failures > 0
+                let atOnce = behind
                 askingAtOnce = atOnce
+                if atOnce { readWhatWasHeld(asked.keys.filter { openKeys.contains($0) }.sorted()) }
                 defer { if generation == current { askingAtOnce = false } }
                 let reply = try await transport.fetchChanges(client: client, lang: lang, wait: atOnce ? 0 : 50,
                                                              cursor: cursor, views: followedVersions, capabilities: capabilities)
@@ -927,8 +950,10 @@ public actor FeedSession {
                     publish(reset: true)
                     try await refresh(Array(openKeys).sorted(), generation: current)
                 } else if !reply.stale.isEmpty {
-                    let keys = reply.stale.filter { openKeys.contains($0) }.sorted()
-                    for key in reply.stale where closed.contains(key) { forget(key) }
+                    // One read beside the question already has another version, and the next question names that one.
+                    let changed = reply.stale.filter { versions[$0] == asked[$0] }
+                    let keys = changed.filter { openKeys.contains($0) }.sorted()
+                    for key in changed where closed.contains(key) { forget(key) }
                     // The rest are current even if one of these cannot be read.
                     if confirm(polled.subtracting(reply.stale)) { publish(reset: false); announceConfirmed(except: keys) }
                     if keys.isEmpty {
@@ -963,6 +988,7 @@ public actor FeedSession {
                 }
                 unanswered = true
                 guard Self.isTransient(error) else { return }
+                if !behind { fallBehind() }
                 failures += 1
                 do { try await retryDelay(failures) } catch { return }
             }
@@ -1051,25 +1077,61 @@ public actor FeedSession {
 
     private func enqueueRefresh(_ key: String, generation current: UInt64, into group: inout ThrowingTaskGroup<Void, any Error>) {
         guard !Task.isCancelled, generation == current, openKeys.contains(key), !group.isCancelled else { return }
-        let task = Task.immediate { try await self.refreshKey(key, generation: current) }
-        group.addTask {
-            try await withTaskCancellationHandler {
-                try await task.value
-                try Task.checkCancellation()
-            } onCancel: { task.cancel() }
+        let reading = reading(key, priority: .background)
+        group.addTask { try await Self.end(of: reading) }
+    }
+
+    /// Returns when `reading` ends, or as soon as who waits is cancelled, and never cuts it.
+    private static func end(of reading: Task<Void, any Error>) async throws {
+        let (ended, continuation) = AsyncStream<Void>.makeStream()
+        Task { _ = await reading.result; continuation.finish() }
+        for await _ in ended {}
+        try Task.checkCancellation()
+        try await reading.value
+    }
+
+    /// Reads the open views this device holds, each with the version it holds, without waiting for
+    /// the Mac to say which changed.
+    private func readWhatWasHeld(_ keys: [String]) {
+        for key in keys {
+            if let answered = answeredAt[key], answered >= behindSince { continue }
+            _ = reading(key, priority: .interactive)
         }
     }
 
-    private func refreshKey(_ key: String, generation current: UInt64) async throws {
-        guard !Task.isCancelled, generation == current, openKeys.contains(key) else { return }
+    private func fallBehind(at instant: ContinuousClock.Instant = .now) {
+        behind = true
+        behindSince = max(behindSince, instant)
+    }
+
+    private func cutReadings() {
+        for reading in readings.values { reading.task?.cancel() }
+        readings.removeAll()
+    }
+
+    private func reading(_ key: String, priority: LoadPriority) -> Task<Void, any Error> {
+        if let task = readings[key]?.task { return task }
+        let id = UUID()
+        readings[key] = Reading(id: id)
+        let task = Task.immediate {
+            defer { if readings[key]?.id == id { readings[key] = nil } }
+            try await read(key, priority: priority)
+        }
+        if readings[key]?.id == id { readings[key]?.task = task }
+        return task
+    }
+
+    private func read(_ key: String, priority: LoadPriority) async throws {
+        try Task.checkCancellation()
+        guard openKeys.contains(key) else { return }
         let wasMissing = versions[key] == nil
-        do { _ = try await load(key, known: versions[key], priority: .background) }
+        do { _ = try await load(key, known: versions[key], priority: priority) }
         catch FeedError.missingView { return }
         catch is CancellationError where !Task.isCancelled {
             // Its screen closed meanwhile: the others still have to be read.
             return
         } catch where FeedError.isUnreadable(error) {
-            guard generation == current, openKeys.contains(key) else { return }
+            guard !Task.isCancelled, openKeys.contains(key) else { return }
             unreadable.insert(key)
             documents[key] = nil; versions[key] = nil
             saved?.forget(key)
@@ -1077,7 +1139,7 @@ public actor FeedSession {
             publish(reset: false)
             return
         }
-        guard !Task.isCancelled, generation == current, openKeys.contains(key) else { return }
+        guard !Task.isCancelled, openKeys.contains(key) else { return }
         if wasMissing, documents[key] != nil { emit(.stale([key])) }
     }
 
@@ -1179,7 +1241,7 @@ public actor FeedSession {
     /// Opening a new view after an ended/failed feed starts a fresh poll for the current union. What
     /// is held is kept: the poll names the views that changed meanwhile, and only those are read.
     public func reconnect() {
-        behind = true
+        fallBehind()
         if case .learning(_, let task) = offer {
             task.cancel()
             offer = .unknown
@@ -1194,10 +1256,11 @@ public actor FeedSession {
         for continuation in reconnectionSubscribers.values { continuation.yield() }
     }
 
-    /// The connection to the Mac is back: ask what changed now, instead of when the poll that is
-    /// holding ends or the one that failed goes again.
-    public func catchUp() {
-        behind = true
+    /// The connection to the Mac is back since `opened`: ask what changed now, instead of when the
+    /// poll that is holding ends or the one that failed goes again. What it already answered over
+    /// this connection is not read again.
+    public func catchUp(since opened: ContinuousClock.Instant = .now) {
+        fallBehind(at: opened)
         if !askingAtOnce { restartFeed() }
     }
 

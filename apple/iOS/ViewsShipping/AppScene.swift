@@ -49,7 +49,9 @@ struct AppScene: View {
         }
         .onAppear { owner.store.send(.appeared) }
         .onDisappear(perform: leaveFront)
-        .onChange(of: phase, initial: true) { _, phase in
+        .onChange(of: phase, initial: true) { old, phase in
+            let isFirst = old == phase
+            if phase != .background, isFirst || old == .background { owner.appOpened() }
             switch phase {
             case .active:
                 owner.windowCameToFront(window)
