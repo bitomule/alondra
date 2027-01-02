@@ -137,7 +137,7 @@ filegroup(
         "macOS/Workspace/**/*.swift",
         "iOSLiveActivity/Views/*.swift",
         "iOSLiveActivity/Sources/*.swift",
-    ]) + ["//apple/Features:sources", "//apple/iOS/UI:sources"],
+    ]) + ["//apple/Design:sources", "//apple/Features:sources", "//apple/iOS/UI:sources"],
 )
 
 APP_SOURCES = [
@@ -153,7 +153,6 @@ APP_SOURCES = [
     "//apple/Data/Sync:sources",
     "//apple/Data/Transport:sources",
     "//apple/Demo:sources",
-    "//apple/Design:sources",
     "//apple/Mermaid:sources",
 ]
 

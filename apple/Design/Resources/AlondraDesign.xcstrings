@@ -17,6 +17,7 @@
     "List": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Lista"}}}},
     "This diagram can't be drawn here": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este diagrama no se puede dibujar aquí"}}}},
     "Show code": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ver código"}}}},
+    "now": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "ahora"}}}},
     "new": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "nuevo"}}}},
     "changed": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "cambiado"}}}},
     "removed": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "quitado"}}}},

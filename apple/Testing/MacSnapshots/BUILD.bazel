@@ -11,7 +11,10 @@ SHARED = [
 SPEC_SUITES = {
     "AlondraMacSpecMapTests": "MacSpecMapScreenTests",
     "AlondraMacSpecSheetSnapshotTests": "MacSpecSheetSnapshotTests",
+    "AlondraMacSpanishTests": "MacSpanishAgeTests",
 }
+
+SPANISH_SUITES = ["AlondraMacSpanishTests"]
 
 # The suites take over 300 seconds one after another on a busy Mac, so three targets run them side by side.
 # `AlondraMacSnapshotTests` takes every file the others leave: a new suite always runs.
@@ -55,7 +58,7 @@ SUITES = [
         name = name,
         timeout = "moderate",
         copts = STRICT_SWIFT_CONCURRENCY_COPTS,
-        args = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"],
+        args = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"] if name in SPANISH_SUITES else ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"],
         srcs = SHARED + sources + [
             "//apple/Testing/Snapshots:Support/AssertAppSnapshot.swift",
             "//apple/Testing/Fixtures:FixtureEdits.swift",

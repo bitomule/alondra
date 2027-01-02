@@ -35,7 +35,7 @@ public struct StepsEditorView: View {
             }
             Menu {
                 ForEach(StepsDraft.Keyword.allCases, id: \.self) { keyword in
-                    Button(keyword.label) { change { $0.add(keyword) } }
+                    Button { change { $0.add(keyword) } } label: { keyword.text }
                 }
             } label: {
                 Label { Text("Add a step", tableName: "AlondraDesign", bundle: #bundle) } icon: { Image(systemName: "plus") }
@@ -89,13 +89,13 @@ public struct StepsEditorView: View {
 }
 
 extension StepsDraft.Keyword {
-    var label: LocalizedStringKey {
+    var text: Text {
         switch self {
-        case .given: LocalizedStringKey("Given")
-        case .when: LocalizedStringKey("When")
-        case .then: LocalizedStringKey("Then")
-        case .and: LocalizedStringKey("And")
-        case .but: LocalizedStringKey("But")
+        case .given: Text("Given", tableName: "AlondraDesign", bundle: #bundle)
+        case .when: Text("When", tableName: "AlondraDesign", bundle: #bundle)
+        case .then: Text("Then", tableName: "AlondraDesign", bundle: #bundle)
+        case .and: Text("And", tableName: "AlondraDesign", bundle: #bundle)
+        case .but: Text("But", tableName: "AlondraDesign", bundle: #bundle)
         }
     }
 }
@@ -112,7 +112,7 @@ struct StepRowEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 Picker(selection: $row.keyword) {
-                    ForEach(StepsDraft.Keyword.allCases, id: \.self) { Text($0.label, tableName: "AlondraDesign", bundle: #bundle).tag($0) }
+                    ForEach(StepsDraft.Keyword.allCases, id: \.self) { $0.text.tag($0) }
                 } label: { Text("Lane", tableName: "AlondraDesign", bundle: #bundle) }
                 .pickerStyle(.menu).labelsHidden().tint(Palette.sky).fixedSize().frame(minHeight: 44)
                 Spacer(minLength: 0)

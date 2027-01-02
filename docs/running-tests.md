@@ -423,7 +423,8 @@ crate, and the two Apple tests that start the daemon are `apple-daemon-process`.
 `AlondraSnapshotTests` is a suite of three targets that run side by side. To record its baselines,
 `make snapshots-record` runs all three.
 
-The Mac's suites are three targets too, and `make mac-snapshots-record` runs them all.
+The Mac's suites are three targets too, plus `AlondraMacSpanishTests`, which runs with Spanish as the process
+language, and `make mac-snapshots-record` runs them all.
 
 ## Conversation scenarios
 
