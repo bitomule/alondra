@@ -987,7 +987,7 @@ final class TriageSnapshotTests: XCTestCase {
             }
             let row = try frame(line), header = try frame(XCTUnwrap(store.queueTitle))
             XCTAssertGreaterThanOrEqual(row.minY, header.maxY, "the line is not under the header")
-            XCTAssertLessThan(row.height, 48, "the line takes more than one row")
+            XCTAssertLessThan(row.height, UIFont.preferredFont(forTextStyle: .footnote).lineHeight * 1.5, "the line takes more than one row")
             let card = try XCTUnwrap(ScreenStores.cardState(question).card)
             for text in [card.title] + card.actions.prefix(2).map({ $0.label.replacingOccurrences(of: "★ ", with: "") }) {
                 let shown = try frame(text)
