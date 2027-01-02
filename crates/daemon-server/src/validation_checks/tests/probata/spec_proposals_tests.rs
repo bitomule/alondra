@@ -169,3 +169,48 @@ fn the_approved_files_are_the_ones_delivered() {
 
     assert_refused(spec_checks::delivery_refusal_with(&repo, &s, &TASK.into(), &[]).map_or(Ok(()), Err), "specs_differ", &[BILLING]);
 }
+
+fn keeping_decisions() -> Tree {
+    Tree(BTreeMap::new()).with("alondra.toml", &format!("{BY_PROBATA}\n[decisions]\nenabled = true\ndir = 'docs/decisions'\n"))
+        .with("specs/probata.toml", METHODS).with(DECISION, KEPT)
+}
+
+fn without_the_decision(mut tree: Tree) -> Tree {
+    tree.0.remove(DECISION);
+    tree
+}
+
+/// `main` keeps `DECISION` and the user approved the settings that keep no folder of decisions.
+fn approved_retiring_the_folder() -> (Repo, DomainState) {
+    let repo = Repo::new(keeping_decisions());
+    let mut s = authoring();
+    proposing(&repo, &mut s, "a", &[("alondra.toml", BY_PROBATA)], false).unwrap();
+    approve_plan(&mut s);
+    written(&mut s);
+    (repo, s)
+}
+
+// spec: spec-proposals/probata-proposals/approved-settings-that-retire-the-folder-of-decisions-let-its-files-be-deleted
+#[test]
+fn approved_settings_that_retire_the_folder_of_decisions_let_its_files_be_deleted() {
+    let (repo, s) = approved_retiring_the_folder();
+    repo.commit('1', without_the_decision(keeping_decisions().with("alondra.toml", BY_PROBATA)));
+
+    assert_eq!(delivered(&repo, &s), Ok(()));
+}
+
+// spec: spec-proposals/probata-proposals/a-decision-is-not-deleted-or-changed-without-an-approval-that-covers-it
+#[test]
+fn a_decision_is_not_deleted_or_changed_without_an_approval_that_covers_it() {
+    let unapproved = (Repo::new(keeping_decisions()), authoring());
+    let retired = keeping_decisions().with("alondra.toml", BY_PROBATA);
+    for ((repo, s), commit) in [
+        (unapproved, without_the_decision(retired.clone())),
+        (approved_retiring_the_folder(), without_the_decision(keeping_decisions())),
+        (approved_retiring_the_folder(), retired.with(DECISION, "Refunds are no longer kept\n")),
+    ] {
+        repo.commit('1', commit);
+
+        assert_refused(delivered(&repo, &s), "specs_differ", &[DECISION]);
+    }
+}

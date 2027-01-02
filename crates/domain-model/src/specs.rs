@@ -1265,7 +1265,8 @@ fn line_drift(path: &str, head: &dyn Files, base: &dyn Files, approved: Option<&
 
 /// The spec files `head` changed from `base` without the user's approval, and the approved ones
 /// it does not hold as approved. Reference prose and the ledger are never compared: the first is
-/// reviewed with the delivery, the second is written by the validation. `Err` when the settings
+/// reviewed with the delivery, the second is written by the validation. Nor is a decision `head`
+/// deletes from a folder its settings, held as approved, no longer keep. `Err` when the settings
 /// of `head` cannot be read.
 pub fn drift(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles) -> Result<Vec<SpecDrift>, SpecProblem> {
     drift_by_lines(head, base, allowed, &SpecFiles::new()).map(|(files, _)| files)
@@ -1308,6 +1309,11 @@ pub fn drift_by_lines(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles, b
                 }
             }
         }
+    }
+    if allowed.contains_key(SETTINGS_PATH) && !found.iter().any(|drift| drift.path == SETTINGS_PATH) {
+        found.retain(|drift| {
+            drift.approved || head.read(&drift.path).is_some() || dirs.guarded(&drift.path) || base_dirs.kind(&drift.path) != Some(SpecFileKind::Decision)
+        });
     }
     Ok((found, lines))
 }

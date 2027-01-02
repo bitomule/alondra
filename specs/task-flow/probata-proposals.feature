@@ -10,6 +10,10 @@ Feature: Specs of a Probata project are proposed and approved with the plan
   still holds an approved file there. That task may retire the file: propose it without text, which
   removes it once the user approves. Any other change outside the folders of specs stays refused.
 
+  Settings the user approved that keep no folder of decisions any more already say that its files
+  are no longer decisions: a delivery that holds those settings may delete them with no further
+  approval. Without that approval, or to change their text, the folder stays guarded.
+
   A lasting decision is a file of the "adr" folder of its component, beside its specs. The decision it
   replaces keeps its text: the new one names it, and Probata reads from that which one is in force.
 
@@ -133,3 +137,21 @@ Feature: Specs of a Probata project are proposed and approved with the plan
     Given the commit has "specs/billing/adr/refund-everything.md"
     When a decision that supersedes "billing/refund-everything" is accepted
     Then the new file names "refund-everything" as the one it supersedes, and the bytes of the old file are the same
+
+  Scenario: Approved settings that retire the folder of decisions let its files be deleted
+    Given "main" keeps its decisions in "docs/decisions", which holds "docs/decisions/keep-refunds.md"
+    And the user approved the plan with an "alondra.toml" that keeps no folder of decisions
+    When the agent delivers a commit with that "alondra.toml" and without "docs/decisions/keep-refunds.md"
+    Then the delivery is accepted
+
+  Scenario Outline: A decision is not deleted or changed without an approval that covers it
+    Given "main" keeps its decisions in "docs/decisions", which holds "docs/decisions/keep-refunds.md"
+    And the user approved <approved>
+    When the agent delivers a commit that <commit>
+    Then the delivery is refused with "specs_differ" naming "docs/decisions/keep-refunds.md"
+
+    Examples:
+      | approved                                                           | commit                                                                                                  |
+      | no change of "alondra.toml"                                        | holds an "alondra.toml" with no folder of decisions and deletes "docs/decisions/keep-refunds.md"        |
+      | the plan with an "alondra.toml" that keeps no folder of decisions  | holds the "alondra.toml" of "main" and deletes "docs/decisions/keep-refunds.md"                         |
+      | the plan with an "alondra.toml" that keeps no folder of decisions  | holds that "alondra.toml" and changes the text of "docs/decisions/keep-refunds.md"                      |
