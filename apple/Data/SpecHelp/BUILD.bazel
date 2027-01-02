@@ -3,7 +3,7 @@ load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
 load("@simpool//:simpool_ios_test_runner.bzl", "simpool_ios_test_runner")
 load("@simpool_env//:env.bzl", "SIMPOOL_TEST_ENV")
-load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
+load("//apple:swift.bzl", "APPLE_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 # What the Probata the apps carry says of the specs of a project. No screen uses it yet.
 swift_library(
@@ -32,6 +32,7 @@ swift_test(
     features = ["-no_warn_duplicate_libraries"],
     linkopts = ["-Wl,-fatal_warnings"],
     deps = TEST_DEPS,
+    target_compatible_with = APPLE_ONLY,
 )
 
 swift_library(
@@ -62,6 +63,7 @@ ios_unit_test(
     runner = ":iphone_runner",
     tags = ["probata-data-tests"],
     deps = [":AlondraSpecHelpiOSTestsLib"],
+    target_compatible_with = APPLE_ONLY,
 )
 
 filegroup(

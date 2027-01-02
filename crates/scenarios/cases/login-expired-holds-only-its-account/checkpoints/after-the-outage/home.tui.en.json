@@ -36,12 +36,12 @@
       {
         "id": "tasks",
         "label": "Tasks",
-        "value": 2
+        "value": 3
       },
       {
         "id": "working",
         "label": "working",
-        "value": 2
+        "value": 3
       },
       {
         "id": "needs_you",
@@ -113,10 +113,10 @@
       "text": "idle",
       "tone": "neutral"
     },
-    "summary": "2 tasks working",
+    "summary": "3 tasks working",
     "summary_parts": [
       {
-        "count": 2,
+        "count": 3,
         "id": "working",
         "one": "{count} task working",
         "other": "{count} tasks working"

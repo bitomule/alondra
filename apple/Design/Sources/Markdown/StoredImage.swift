@@ -3,28 +3,49 @@ import SwiftUI
 import Synchronization
 
 /// Reads a file the daemon stores, the way a card's attachment is read, and keeps the last ones it
-/// read: a document's images come back on screen as it scrolls.
+/// read and why the others failed: a document's images come back on screen as it scrolls.
 public final class StoredFiles: Sendable {
-    private static let kept = 24
-    private let load: @Sendable (Attachment) async throws -> Data
-    private let read = Mutex<[String: Data]>([:])
+    private struct Kept {
+        var read: [String: Data] = [:]
+        var failed: [String: CardAttachmentFiles.Failure] = [:]
+    }
 
-    public init(fetch: @escaping @Sendable (Attachment) async throws -> Data) {
+    private static let most = 24
+    private let load: @Sendable (Attachment) async throws -> Data
+    private let isGone: @Sendable (Error) -> Bool
+    private let kept = Mutex(Kept())
+
+    public init(fetch: @escaping @Sendable (Attachment) async throws -> Data,
+                isGone: @escaping @Sendable (Error) -> Bool = { _ in false }) {
         load = fetch
+        self.isGone = isGone
     }
 
     public func cached(_ attachment: Attachment) -> Data? {
-        read.withLock { $0[attachment.fetch] }
+        kept.withLock { $0.read[attachment.fetch] }
+    }
+
+    public func failure(_ attachment: Attachment) -> CardAttachmentFiles.Failure? {
+        kept.withLock { $0.failed[attachment.fetch] }
     }
 
     public func fetch(_ attachment: Attachment) async throws -> Data {
         if let data = cached(attachment) { return data }
-        let data = try await load(attachment)
-        read.withLock { read in
-            if read.count >= Self.kept { read.removeAll() }
-            read[attachment.fetch] = data
+        do {
+            let data = try await load(attachment)
+            kept.withLock { kept in
+                if kept.read.count >= Self.most { kept.read.removeAll() }
+                kept.read[attachment.fetch] = data
+                kept.failed[attachment.fetch] = nil
+            }
+            return data
+        } catch {
+            if !Task.isCancelled {
+                let failure: CardAttachmentFiles.Failure = isGone(error) ? .gone : .unreachable
+                kept.withLock { $0.failed[attachment.fetch] = failure }
+            }
+            throw error
         }
-        return data
     }
 }
 
@@ -52,21 +73,29 @@ public enum StoredImage {
     }
 }
 
-struct StoredImageView<Placeholder: View>: View {
+struct StoredImageView: View {
     let attachment: Attachment
     let files: StoredFiles
-    let placeholder: () -> Placeholder
+    let label: String
+    let alignment: HorizontalAlignment
     @State private var phase: Phase
+    @State private var attempt = 0
 
-    init(attachment: Attachment, files: StoredFiles, @ViewBuilder placeholder: @escaping () -> Placeholder) {
+    init(attachment: Attachment, files: StoredFiles, label: String, alignment: HorizontalAlignment) {
         self.attachment = attachment
         self.files = files
-        self.placeholder = placeholder
-        _phase = State(initialValue: files.cached(attachment).flatMap(Self.image).map { Phase.loaded($0.0, $0.1) } ?? .loading)
+        self.label = label
+        self.alignment = alignment
+        _phase = State(initialValue: Self.kept(attachment, in: files))
     }
 
     private enum Phase {
-        case loading, loaded(Image, CGSize), failed
+        case loading, loaded(Image, CGSize), failed(ImageFailure)
+    }
+
+    private struct Request: Equatable {
+        let fetch: String
+        let attempt: Int
     }
 
     var body: some View {
@@ -74,27 +103,39 @@ struct StoredImageView<Placeholder: View>: View {
             switch phase {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+                    .describedAsImage(label)
             case .loaded(let image, let size):
-                image.resizable().scaledToFit().frame(maxWidth: size.width, maxHeight: size.height)
-            case .failed:
-                placeholder()
+                image.resizable().scaledToFit()
+                    .frame(maxWidth: size.width, maxHeight: size.height, alignment: Alignment(horizontal: alignment, vertical: .center))
+                    .describedAsImage(label)
+            case .failed(let failure):
+                ImageFailureBox(label: label, failure: failure) {
+                    phase = .loading
+                    attempt += 1
+                }
             }
         }
-        .task(id: attachment.fetch) {
+        .task(id: Request(fetch: attachment.fetch, attempt: attempt)) {
             if case .loaded = phase { return }
-            guard let data = try? await files.fetch(attachment), let image = Self.image(data) else {
-                phase = .failed
-                return
+            do {
+                phase = Self.read(try await files.fetch(attachment))
+            } catch {
+                guard !Task.isCancelled else { return }
+                phase = .failed(.stored(files.failure(attachment) ?? .unreachable))
             }
-            phase = .loaded(image.0, image.1)
         }
     }
 
-    private static func image(_ data: Data) -> (Image, CGSize)? {
+    private static func kept(_ attachment: Attachment, in files: StoredFiles) -> Phase {
+        if let data = files.cached(attachment) { return read(data) }
+        return files.failure(attachment).map { .failed(.stored($0)) } ?? .loading
+    }
+
+    private static func read(_ data: Data) -> Phase {
         #if canImport(UIKit)
-        UIImage(data: data).map { (Image(uiImage: $0), $0.size) }
+        UIImage(data: data).map { .loaded(Image(uiImage: $0), $0.size) } ?? .failed(.unreadable)
         #else
-        NSImage(data: data).map { (Image(nsImage: $0), $0.size) }
+        NSImage(data: data).map { .loaded(Image(nsImage: $0), $0.size) } ?? .failed(.unreadable)
         #endif
     }
 }

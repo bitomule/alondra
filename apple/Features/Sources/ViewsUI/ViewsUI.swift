@@ -365,10 +365,10 @@ private struct MarkdownTable: View {
     }
     private var whole: some View {
         ViewThatFits(in: .horizontal) {
-            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+            Grid(alignment: rows.gridAlignment, horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(rows) { block in
                     if let row = block.tableRow {
-                        GridRow { ForEach(row.cells.indices, id: \.self) { column in Text(row.cells[column]).font(row.isHeader ? .subheadline.weight(.semibold) : .subheadline).multilineTextAlignment(textAlignment(row.alignment(of: column))).frame(maxWidth: 260, alignment: Alignment(horizontal: alignment(row.alignment(of: column)), vertical: .top)).padding(.horizontal, 8).padding(.vertical, 4) } }
+                        GridRow { ForEach(row.cells.indices, id: \.self) { column in TableCellContent(row.cells[column], alignment: row.alignment(of: column)).font(row.isHeader ? .subheadline.weight(.semibold) : .subheadline).multilineTextAlignment(textAlignment(row.alignment(of: column))).frame(maxWidth: 260, alignment: Alignment(horizontal: alignment(row.alignment(of: column)), vertical: .top)).padding(.horizontal, 8).padding(.vertical, 4) } }
                         if row.isHeader { Divider().gridCellUnsizedAxes(.horizontal) }
                     }
                 }
@@ -383,7 +383,7 @@ private struct MarkdownTable: View {
     private func alignment(_ alignment: MarkdownBlock.ColumnAlignment) -> HorizontalAlignment { switch alignment { case .leading: .leading; case .center: .center; case .trailing: .trailing } }
     private func textAlignment(_ alignment: MarkdownBlock.ColumnAlignment) -> TextAlignment { switch alignment { case .leading: .leading; case .center: .center; case .trailing: .trailing } }
     private func card(_ row: MarkdownBlock.TableRow) -> some View {
-        VStack(alignment: .leading, spacing: 8) { ForEach(row.cells.indices, id: \.self) { index in VStack(alignment: .leading, spacing: 2) { if let header = row.header[safe: index] { Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }; Text(row.cells[index]).font(.subheadline) } } }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(ViewPalette.night.opacity(0.5), in: .rect(cornerRadius: 12))
+        VStack(alignment: .leading, spacing: 8) { ForEach(row.cells.indices, id: \.self) { index in VStack(alignment: .leading, spacing: 2) { if let header = row.header[safe: index] { Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }; TableCellContent(row.cells[index]).font(.subheadline) } } }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(ViewPalette.night.opacity(0.5), in: .rect(cornerRadius: 12))
     }
 }
 private extension Array where Element == AttributedString { subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil } }

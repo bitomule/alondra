@@ -6,6 +6,7 @@ load("//bazel/rules:rust_sources.bzl", "production_sources")
 
 foundation_crate(
     name = "process_group",
+    target_compatible_with = ["@platforms//os:macos"],
     srcs = ["src/lib.rs", "src/owner.rs"],
     crate_name = "alondra_process_group",
     version = "0.1.0",
@@ -15,6 +16,7 @@ foundation_crate(
 
 low_opt_rust_test(
     name = "process_group_test",
+    target_compatible_with = ["@platforms//os:macos"],
     env = {"TEST_EXECS": "/bin/cat /bin/sh /bin/sleep /usr/bin/true"},
     size = "small",
     srcs = ["src/lib.rs", "src/owner.rs", "//crates:test_support.rs"],

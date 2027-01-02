@@ -223,3 +223,23 @@ async fn the_macs_git_counts_a_detached_head_and_a_nested_worktree_with_work_as_
     assert!(git(&dir, &["checkout", "-q", "--detach"]).status.success());
     assert!(!crate::worktree::own_work(&dir).await.unwrap().nothing());
 }
+
+// spec: task-close/orphan-worktrees/commits-the-local-default-branch-holds-do-not-keep-the-folder-of-an-ended-task
+#[tokio::test]
+async fn the_macs_git_releases_a_worktree_whose_commits_the_local_default_branch_holds() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = worktree::testing::task_worktree(root.path(), "t-old");
+    let repository = root.path().join("repo");
+    worktree::testing::git(&repository, &["branch", "-M", "main"]);
+    worktree::testing::git(&dir, &["commit", "-q", "--allow-empty", "-m", "c1"]);
+    let c1 = head(&dir);
+    worktree::testing::git(&repository, &["merge", "-q", "--ff-only", &c1]);
+    assert!(git(&repository, &["branch", "-r", "--contains", &c1]).stdout.is_empty(), "no remote has it");
+
+    let held = worktree::held(&dir, &[]).await.unwrap();
+    assert_eq!((held.files, held.commits), (0, 0));
+    let released = worktree::release_finished_worktree(&dir, None, false, false).await;
+    assert!(matches!(released, Ok(alondra_engine_ports::worktrees::TaskWorktree::Removed { .. })), "{released:?}");
+    assert!(!dir.exists());
+    assert!(git(&repository, &["merge-base", "--is-ancestor", &c1, "refs/heads/main"]).status.success());
+}

@@ -38,16 +38,13 @@ Feature: What Alondra tells its agents agrees with the tools and rules they have
       | the texts of the refusals of the node veto                                        |
       | the missions, messages and refusals Alondra's daemon writes for an agent          |
 
-  @agent
+  @bazel
   Scenario: The repository's instructions tell an agent from a person
-    Criteria: they say that an agent Alondra runs uses spec_validate, spec_run and record_validation
-    Criteria: they say that a person, or an agent outside Alondra, uses alondra spec validate and alondra spec run in the terminal, and probata judge for a judgment
-    Criteria: no line of them sends an agent Alondra runs to a command of the installed alondra
     Given the repository's AGENTS.md, docs/agents/closing.md and docs/running-tests.md
-    When an agent and a person read how to validate a change
+    When their text is searched
     Then they say that an agent Alondra runs uses spec_validate, spec_run and record_validation
     And they say that a person, or an agent outside Alondra, uses alondra spec validate and alondra spec run in the terminal, and probata judge for a judgment
-    And no line of them sends an agent Alondra runs to a command of the installed alondra
+    And the lines that send an agent Alondra runs to a command of the installed alondra are 0
 
   @id:auto-effort-follows-the-skill @bazel
   Scenario: With effort auto the orchestrator chooses the model by the rules of its skill
@@ -56,13 +53,10 @@ Feature: What Alondra tells its agents agrees with the tools and rules they have
     Then the note says to choose the model and effort of each task with the section "Choose the model and effort for each task" of its skill
     And the note names no model
 
-  @id:only-own-processes @agent
+  @id:only-own-processes @bazel
   Scenario: The node's skill keeps a node from stopping or deleting what is not its own
-    Criteria: it says to stop only a process the node started, by the PID or task id it holds, and never by name or by the port it listens on
-    Criteria: it says what to do when another process is in the way: use another port or folder, or ask
-    Criteria: it says to look at what a delete, reset or overwrite reaches before running it, and to leave alone work the node did not make
     Given the skill of a node
-    When it says how to stop a process or delete something on a Mac other agents share
+    When its text is searched
     Then it says to stop only a process the node started, by the PID or task id it holds, and never by name or by the port it listens on
     And it says what to do when another process is in the way: use another port or folder, or ask
     And it says to look at what a delete, reset or overwrite reaches before running it, and to leave alone work the node did not make

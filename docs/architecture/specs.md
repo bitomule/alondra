@@ -746,10 +746,16 @@ is never asked:
 
 | Check | What it is | Who records it |
 |---|---|---|
-| `check` | a test of a rule, `<component>/<rule> [<runner>]`, or of a machine event, `<component>/<Machine>/<event> [<runner>]` | the validator |
+| `check` | the run of every test of the project at the content of the commit, `complete` (or `<runner>` for a runner that declares `inputs`), and a test of a rule, `<component>/<rule> [<runner>]`, or of a machine event, `<component>/<Machine>/<event> [<runner>]`, that failed in it | `spec_run`, and the validator only for a test that does not prove its rule |
 | `judged` | a rule judged by an agent | the validator |
-| `composition` | the rules under a parent rule add up to it | the validator |
 | `person` | a rule only a person judges | the user, on the card the validator asks for with `ask` and `judges` |
+
+Since Probata 0.14 a rule with a test is valid when a file cites it and the complete run passed at
+the content of the commit; a test waiting for that run is not listed, the run is, and one failing test
+keeps every rule with a test unproved. No group of rules is reviewed: a parent rule is proved by its
+own checks and its children, and a composition an earlier version recorded counts for nothing.
+The complete run includes the Apple tests, so it is made on a Mac; the check of a pull request runs
+no test and requires that run in the ledger.
 
 The ledger lives outside every branch, so nothing is committed after validating and the delivery
 asks for two things more, once nothing else is left:

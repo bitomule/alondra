@@ -94,14 +94,11 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
     Then the result is presented when the ledger holds a pass of the test at its fingerprint
     And it is refused with "validation_pending" naming "billing/refund-what-is-left [unit]" and "spec_run" when it holds none
 
-  @id:the-guide-says-what-is-recorded @agent
+  @id:the-guide-says-what-is-recorded @bazel
   Scenario: The validator is told to read the tests of the work and record only a rejection
-    Criteria: they say to read each test the work adds or changes and compare it with its rule
-    Criteria: they say that a pass is never recorded, that a test that proves its rule needs no record, and that one that does not is recorded as "check" "unmet" with its reasoning
-    Criteria: they say that a test the round lists was rejected before and is judged again, "met" or "unmet" with its reasoning
-    Criteria: no line still tells the validator to record a test that passed in a project Probata reads
     Given the spec-validation skill, the description of "record_validation" and the text Alondra gives a validator when it starts
-    When a validator of a Probata project reads them
-    Then they say to read each test the work adds or changes, to record nothing of one that proves its rule and to reject one that does not with its reasoning
-    And they say that a test the round lists was rejected before and is judged again
-    And no line still tells it to record a test that passed
+    When their text is searched
+    Then they say to read each test the work adds or changes and compare it with its rule
+    And they say that a pass is never recorded, that a test that proves its rule needs no record, and that one that does not is recorded as "check" "unmet" with its reasoning
+    And they say that a test the round lists was rejected before and is judged again, "met" or "unmet" with its reasoning
+    And the lines that tell the validator to record a test that passed are 0

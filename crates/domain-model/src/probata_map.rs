@@ -65,7 +65,8 @@ pub struct ReopenedJudgment {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReopenedCheck {
-    /// Whether the scenarios of a spec add up to what it says.
+    /// Whether the scenarios of a spec add up to what it says: Probata 0.13 stopped asking it. Kept
+    /// so that maps stored before still read.
     Composition,
     Method {
         method: String,

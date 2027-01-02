@@ -315,8 +315,9 @@ pub enum Step {
     /// The sign-in of `account` expired: Claude says it is signed out, and every turn on it ends on
     /// `authentication_failed`. Other accounts go on.
     LoginExpired { #[serde(default = "Step::default_account")] account: String },
-    /// The user signed in to `account` again.
-    LoginRestored { #[serde(default = "Step::default_account")] account: String },
+    /// The user signed in to `account` again. With `recorded`, Claude also writes in the account's
+    /// folder when that session worked.
+    LoginRestored { #[serde(default = "Step::default_account")] account: String, #[serde(default)] recorded: bool },
     /// The weekly limit of `account` refuses every turn on it, and resets `resets_in` from now; its
     /// usage reading says its week is used up.
     WeeklyLimit { account: String, resets_in: String },
@@ -413,6 +414,11 @@ pub enum Step {
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
+    /// The phone keeps on its screen the home as it reads it now.
+    KeepHome,
+    /// The user presses `option` of the card whose id starts with `card` on the home the phone kept
+    /// (`keep_home`), and the daemon answers with `stamp`.
+    AnswerKept { card: String, option: String, stamp: String },
     /// The orchestrator tells the user something, as `publish_information` does: a card `card`
     /// with this title and body, under no request.
     Inform { card: String, title: String, body: String },

@@ -95,6 +95,11 @@ pub(super) enum Action {
     /// The host sends what it last sent again.
     FactsAgain(usize),
     Restart,
+    /// Something starts to hold the task's execution: its worktree moves, its session or account
+    /// changes, or a card waits for the user.
+    HoldsExecution(usize),
+    /// That ends, done or given up.
+    ReleasesExecution(usize),
     Slots(usize),
     MemoryTight(bool),
     DiskFull(bool),
@@ -256,6 +261,19 @@ pub(super) fn action() -> impl Strategy<Value = Action> {
         1 => any::<bool>().prop_map(Action::OrchestratorAnswers),
         3 => (1..=25 as Millis).prop_map(|minutes| Action::Clock(minutes * MINUTE)),
     ]
+}
+
+/// Histories whose tasks rest and are written to while something holds their execution, then stops.
+pub(super) fn history_with_execution_holds() -> impl Strategy<Value = History> {
+    let action = prop_oneof![
+        4 => action(),
+        3 => task().prop_map(Action::HoldsExecution),
+        2 => task().prop_map(Action::ReleasesExecution),
+        3 => task().prop_map(Action::Rests),
+        3 => task().prop_map(|task| Action::User(UserAct::Tell, task)),
+        1 => Just(Action::Restart),
+    ];
+    (script(), 1..=3usize, prop::collection::vec(action, 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
 }
 
 /// Histories whose nodes also hand Alondra commands to run and declare that they wait for other

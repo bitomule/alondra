@@ -48,15 +48,15 @@ impl ProbataReading {
         self.named(|check| matches!(check.kind, ProbataKind::Untested | ProbataKind::Unrun))
     }
 
-    /// The tests that hold no pass at their fingerprint.
+    /// The runs that are not green at the commit and the tests that failed in them or cannot run.
     pub fn not_passed(&self) -> Vec<String> {
-        self.named(|check| check.kind == ProbataKind::Test && check.owed())
+        self.named(|check| matches!(check.kind, ProbataKind::Run | ProbataKind::Test) && check.owed())
     }
 
-    /// The judgments and compositions owed that Probata gives no fingerprint, because something
-    /// they read is missing: nothing can be recorded for them.
+    /// The judgments owed that Probata gives no fingerprint, because something they read is
+    /// missing: nothing can be recorded for them.
     pub fn unrecordable(&self) -> Vec<String> {
-        self.named(|check| matches!(check.kind, ProbataKind::Judgment | ProbataKind::Composition) && check.owed() && check.fingerprint.is_none())
+        self.named(|check| check.kind == ProbataKind::Judgment && check.owed() && check.fingerprint.is_none())
     }
 
     pub fn shared_ledger(&self) -> SharedLedger {
@@ -85,9 +85,9 @@ pub struct ProbataChanges {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProbataCheck {
-    /// `component/rule [method]`, or `component/rule` for the composition of a parent rule.
+    /// `component/rule [method]`; for a run, `complete` or the runner it is apart for.
     pub subject: String,
-    /// The rule it checks, `component/rule`.
+    /// The rule it checks, `component/rule`; for a run, its subject.
     pub rule: String,
     pub kind: ProbataKind,
     pub state: ProbataState,
@@ -103,7 +103,10 @@ pub struct ProbataCheck {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProbataKind {
-    /// Tests a runner runs.
+    /// One run of every test of the project, or of the tests of a runner that declares its inputs:
+    /// every rule with a test in it is proved when it is green at the content of the commit.
+    Run,
+    /// A test that failed in its run, or cannot run.
     Test,
     /// A method of the rule no test names.
     Untested,
@@ -111,8 +114,6 @@ pub enum ProbataKind {
     Unrun,
     /// A judgment of an agent or a person.
     Judgment,
-    /// Whether the rules under a parent add up to it.
-    Composition,
     /// A reminder, which nothing waits for.
     Manual,
 }
@@ -123,21 +124,22 @@ pub enum ProbataState {
     Unmet,
     /// Nothing recorded at the fingerprint: never, for something else, or a run cut short.
     Pending,
+    /// A test proved once its run, which is owed in its place, is green.
+    Waiting,
 }
 
 impl ProbataCheck {
     /// Whether something still has to be validated before the work is delivered.
     pub fn owed(&self) -> bool {
-        self.kind != ProbataKind::Manual && self.state != ProbataState::Valid
+        self.kind != ProbataKind::Manual && !matches!(self.state, ProbataState::Valid | ProbataState::Waiting)
     }
 
     /// The validation Alondra records of it; a reminder has none.
     fn item(&self) -> Option<ValidationItem> {
         let kind = match self.kind {
-            ProbataKind::Test | ProbataKind::Untested | ProbataKind::Unrun => ValidationKind::Check,
+            ProbataKind::Run | ProbataKind::Test | ProbataKind::Untested | ProbataKind::Unrun => ValidationKind::Check,
             ProbataKind::Judgment if self.by_person => ValidationKind::Person,
             ProbataKind::Judgment => ValidationKind::Judged,
-            ProbataKind::Composition => ValidationKind::Composition,
             ProbataKind::Manual => return None,
         };
         Some(ValidationItem { subject: self.subject.clone(), kind, inputs: self.fingerprint.clone().unwrap_or_default() })

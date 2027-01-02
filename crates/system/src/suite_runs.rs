@@ -49,12 +49,17 @@ fn run(root: &Path, head: &str) -> Result<Ran, String> {
 fn failed_test(check: &str, detail: String) -> FailedTest {
     let why = if detail.starts_with("no answer within") || detail.contains("): the tests ran more than ") {
         Unmet::TimedOut
-    } else if names_a_check(check) {
+    } else if names_a_check(check) || names_a_test(check) {
         Unmet::Failed
     } else {
         Unmet::NotRun
     };
     FailedTest { check: check.replacen('[', " [", 1), why, detail }
+}
+
+/// Whether `named` is a test no rule cites, which the complete run names by its Bazel label.
+fn names_a_test(named: &str) -> bool {
+    named.starts_with("//") || named.starts_with('@')
 }
 
 /// Whether `named` is a check, `component/rule[method]`, and not the task of a runner that ended without

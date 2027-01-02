@@ -350,6 +350,8 @@ struct Context<'a> {
     reserved: std::net::TcpListener,
     /// How many nodes the user lets work at once, a setting every daemon of the case keeps.
     node_limit: Option<u32>,
+    /// The home the phone kept on its screen, as the case's last `keep_home` read it.
+    kept_home: Option<Value>,
     /// The provider of the Claude nodes, when the case runs any.
     claude: Option<ClaudeEdge>,
     mac: CalmMac,
@@ -496,6 +498,7 @@ async fn execute(
         config,
         reserved,
         node_limit: None,
+        kept_home: None,
         claude,
         mac,
         daemon: Some(daemon),
@@ -767,6 +770,14 @@ fn write_accounts(home: &Path, accounts: &[String], shared: bool, moving: bool) 
         settings.claude.push(ProviderAccount { id, name, enabled: true, billing: Default::default() });
     }
     std::fs::write(alondra_core::options::path_in(home), settings.to_toml()).map_err(|e| e.to_string())
+}
+
+/// What Claude writes in the folder of `account` when its session works: when it did.
+fn record_session(home: &Path, account: &str) -> Result<(), String> {
+    let id = alondra_core::accounts::AccountId::parse(account)?;
+    let record = alondra_core::claude_account::settings_file(alondra_core::accounts::folder(home, &id).as_deref(), home);
+    let worked = json!({"oauthAccount": {"emailAddress": format!("{account}@example.com"), "profileFetchedAt": alondra_core::now_millis()}});
+    std::fs::write(record, worked.to_string()).map_err(|e| e.to_string())
 }
 
 fn agent_of(task: &str) -> String {
@@ -1078,6 +1089,18 @@ impl Context<'_> {
             },
             Step::Press { presentation, action, text, screen } => self.press(index, presentation, action, text.as_deref(), screen.as_deref().unwrap_or("home")).await?,
             Step::Answer { card, option, text } => self.answer(index, card, option, text.as_deref()).await?,
+            Step::KeepHome => self.kept_home = Some(self.view("home", "ios", "es").await?),
+            Step::AnswerKept { card, option, stamp } => {
+                let view = self.kept_home.clone().ok_or_else(|| Self::failed(index, "the phone kept no home: keep_home comes first"))?;
+                let action = find_option(&view, card, option)
+                    .ok_or_else(|| ScenarioError::ActionMissing { presentation: card.clone(), action: option.clone(), view: checkpoint::render(&view) })?;
+                let (_, response) = self.post_action(index, &view, &action, json!({}), "ios", "es").await?;
+                let answered = response.json();
+                if response.status >= 300 || answered["outcome"] != "applied" || answered["stamp"] != stamp.as_str() {
+                    return Err(ScenarioError::ActionRefused { action: option.clone(), code: response.status, body: response.body });
+                }
+                self.settle().await?;
+            }
             Step::Inform { card, title, body } => {
                 self.command(index, orchestrator(), Command::PublishInformation {
                     attachments: Vec::new(), interaction_id: card.clone().into(), scope: Scope::Orchestrator { request_id: None },
@@ -1266,7 +1289,13 @@ impl Context<'_> {
             }
             Step::ProviderUp => self.edge(index)?.set_outage(None),
             Step::LoginExpired { account } => self.edge(index)?.set_signed_in(account, false),
-            Step::LoginRestored { account } => self.edge(index)?.set_signed_in(account, true),
+            Step::LoginRestored { account, recorded } => {
+                self.edge(index)?.set_signed_in(account, true);
+                if *recorded {
+                    record_session(&self.config.home, account).map_err(|why| Self::failed(index, why))?;
+                    self.settle().await?;
+                }
+            }
             Step::WeeklyLimit { account, resets_in } => {
                 let resets_at = alondra_core::now_millis() + i64::try_from(parse_duration(resets_in)?.as_millis()).unwrap_or(i64::MAX);
                 self.edge(index)?.set_weekly_limit(account, Some(resets_at));
@@ -1896,7 +1925,6 @@ impl Context<'_> {
         use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict};
         let Some(top) = self.worktrees.get(task).filter(|top| reads_probata(top)) else { return Ok(()) };
         let kind = match kind {
-            ValidationKind::Composition => RecordKind::Composition,
             ValidationKind::Judged => RecordKind::Judged,
             _ => return Ok(()),
         };

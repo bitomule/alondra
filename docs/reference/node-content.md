@@ -19,3 +19,7 @@ Links of a card's text open only the web and mail; any other link is plain text.
 and the copies Alondra stores load by themselves. An image on another server shows a box with its
 name and server and loads when the user presses it, because loading it tells that server who
 opened the card and when.
+
+An image in a table is drawn in its cell. When an image cannot be loaded, its place shows its name
+and why: the Mac did not answer, with Retry; the Mac no longer holds the file; or its server did not
+give it.

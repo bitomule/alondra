@@ -990,6 +990,8 @@ code = ["crates/machine-model/src/lib.rs"]
 truth = ["memory"]
 ```
 
+- Runs the gate's own turn permits (`Permits`, M-ENGINE-33) and holds of an execution; `turn_permit_tests` checks that no
+  history leaves a turn let go on with nobody carrying it.
 - Models, with the real domain: deliveries, questions to the user and to the orchestrator, permissions, background work, PR, empty turns, host death and stop, late and repeated facts (deduplicated by the model's own cursor, `crates/agent-application/src/lib.rs::facts`), restarts, slots, memory, disk, usage, account move, priority, cleanup.
 - **Does not model** (0 occurrences in `lib.rs`): interrupt and `ForceStop`, `ReopenTask`, `HostReleased/Retaken`, `InputDropped`, `InputHeld`, `Unprompted` turns, compaction (since #507 only the replay of an older `Compacted` record can produce it, see M-LIFE-1), held plan review (`SettlePlanReview`), Codex, `RecordClaudeHold`, `DecisionAborted`, work after the merge (`DeclarePostMergeWork`), merge authorization. Nor tasks created with unstarted dependencies except `history_with_a_dependency`, which checks neither block nor counter (see F-LIFE-1). Only `world::history_with_commands_and_waits`, `world::history_with_slot_changes` and `world::history_with_checks_and_roles` drive `RunCommands` and `WaitForTasks`; only the last finishes the checks of pull requests, writes approved specs and changes the agent of a task in stages, and its property is that no task stands still with nobody on it. `KNOWN_GAPS` is empty (`crates/machine-model/src/tests.rs::KNOWN_GAPS`), and the doc says "no known gaps" while admitting that it reimplements the gate and the host owner.
 - **Since #516** (at `68770a298`): the model's orchestrator ends a handled turn every ten minutes of its clock unless the usage limit holds it, and reads every reminder (`orchestrator_inbox::owed(&state, &|_| true)`, `machine-model/src/lib.rs` `turn_ended`). It never models an orchestrator that cannot end a turn handled (failing launches, an ambiguous batch), so the gap of F-ORCH-3 is outside what it checks.
@@ -2202,8 +2204,8 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   `Saved` (`Saved`), `crates/engine-ports/src/admission.rs::Pauses` (`Pauses`).
 - **Source of truth, split over four places**:
   - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `granting` (the turns a look gives a slot whose
-    `GrantSlot` the domain has not recorded yet), `going` (the turns told to go on, with what each goes on with, that
-    have not reached their node), `over` (the tasks the last
+    `GrantSlot` the domain has not recorded yet), `permits` (M-ENGINE-33: the turns told to go on that have not
+    reached their node, each with its carrier), `over` (the tasks the last
     look saw at work over the limit, which give their slot back at their next pause), `refused`, `told`,
     `telling` (the sessions whose owed word to carry on a caller is telling now, outside the lock);
   - the domain's `slot_since` of each task: it owns a slot since that revision, until it ends or waits for another
@@ -2227,7 +2229,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Waiting (turn) | the task is in the queue (M-LIFE-22), also when a command of the task waits to start and nothing of it holds a slot (`DomainState::commands_wait_for_slot`), even while its node closes (`DomainState::node_closes`), whose turns wait for no slot; a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `gate_governs_in`) |
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `granting ∋ task`, then the task owns its slot |
-| Turn told to go on | `going[task] ⊇ slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) |
+| Turn told to go on | `permits[task] = Carried`, covering `slot_waiters` (a command that waits to start is a waiter, `command:<run>:<index>`) (M-ENGINE-33) |
 | At work | `at_work ∋ key` (return), or the task is in `working_tasks` |
 
 - **Events**: `ask`, `may_take_turn`, `pass_at` (every `TICK` = 10 s, on `poke`, or on any domain change),
@@ -2245,13 +2247,14 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Turn waiting [owns its slot, its host rested (`needs_a_host`), no admitted return] | something is told to the task (`take_if_unowned`) | Turn waiting | no host starts: `waits_for_slot` says it waits, whether or not a look recorded a hold yet, and the next look decides on the Mac's room |
 | not in the queue [the task goes on with no word of the gate, as work after its merge: `crates/domain-model/src/node_machine.rs::goes_on_without_the_gate`] | its card or stall case is answered (`crates/engine-sdk/src/sdk_owner.rs::answered_without_the_gate`) | not in the queue | no look would bring it a host, so whoever answers has one take its session over (`take_if_unowned`) |
-| Granted | `GrantSlot` recorded | Told to go on | the task owns the slot and leaves the queue (M-LIFE-22) |
+| Granted | `GrantSlot` recorded [nothing holds its execution] | Told to go on | the task owns the slot and leaves the queue (M-LIFE-22); a permit names its carrier (M-ENGINE-33) |
+| Turn waiting [no host, and something holds its execution (`ExecutionHold`)] | a look of the gate | Turn waiting | no permit; the hold pokes the gate when it ends |
 | Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: the task owns a slot, or a command of it runs; if its host rested, only when `room_for_a_host` finds room] | Told to go on | `go`, without the queue and without counting the task twice |
 | Turn waiting [owns no slot, its pull requests merged and the user wrote to it since: `goes_on_without_a_slot`] | `grant_turns` / `may_take_turn` [if its host rested, only when `room_for_a_host` finds room] | Told to go on | `go`, without the queue and without counting the task; a command of it waits until that turn ends, and then for a slot |
 | Told to go on (command) | `may_run_commands` | out | the command starts (`crates/command-runs/src/runs.rs::Runs::reconcile`); `go_on` bumps the `turn` watch, which wakes the command loop |
 | (owns a slot, over the limit) | `return_slots` in `pass_at`, `ask` or `may_take_turn` [`at_a_pause`: its turn ended and no command of it runs] | (owns none) | `ReturnSlots`; what it goes on with next waits for its turn |
 | Told to go on | [domain stops waiting, or more waits than it was told] | out | `grant_turns` |
-| Told to go on | `owner_ended` | out | the owner reads as ended in the same hold of the mutex (`ends`), so a turn let go on after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
+| Told to go on | `owner_ended` (the carrier ended without handing the input) | Turn waiting | the owner reads as ended in the same hold of the mutex (`ends`), so a turn let go on after it is the next owner's (`crates/engine-admission/src/admission.rs`) |
 | Return admitted | `carries_slot_over` [≤ `IN_FLIGHT`] | Taken | (`crates/engine-ports/src/admission.rs`) |
 
 - **Rejected**: returned as a typed `Err(Hold)`. A return that the domain rejects stays in `refused` with the
@@ -2262,7 +2265,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - enforced: one slot per task, with its age, because both are the one state of M-LIFE-22;
   - assumed: "a reservation has no timer" (doc), which does not hold (F-ENGINE-1).
 - **Persistence and restart**:
-  - lost: `admitted`, `granting`, `going`, `over`, `asking`, `at_work`, `refused`, `telling` (the first look finds
+  - lost: `admitted`, `granting`, `permits`, `over`, `asking`, `at_work`, `refused`, `telling` (the first look finds
     `over` again);
   - survive: `held`, `resumed`, `owed`, and the slot each task owns, its host and the time its turn waits since
     (domain, M-LIFE-22);
@@ -2353,6 +2356,9 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 - **Kind**: composite, implicit. **Defined in**: `Owners` (`crates/engine-sdk/src/sdk_owner.rs::Owners`), `Driver` (`Driver`),
   `Owner` (`Owner`) and the owner generation in the store (`crates/store-sqlite/src/owner.rs::adopt`;
   `reserve_owner` does a compare-and-swap). Also the folder's `host.lock` and the `stopped-by-alondra` mark.
+- **Turns**: `take_if_unowned` answers with a carrier (`Owner`, or `Takeover`: a launch, retake or transition under
+  way) or with the `ExecutionHold` that keeps a host from taking the turn (M-ENGINE-33). A launch or retake that
+  ends with no owner calls `owner_ended`, and the end of each hold pokes the gate.
 - **States per task**:
 
 | State | Encoding |
@@ -3855,6 +3861,28 @@ where = "crates/daemon-server/src/model_data.rs"
 decides = "pace"
 ```
 
+### M-ENGINE-33 · Turn permit (`TurnPermit`)
+
+```toml state-machine
+id = "M-ENGINE-33"
+code = ["crates/engine-admission/src/turn_permit.rs::TurnPermit", "crates/engine-ports/src/hosts.rs::ExecutionHold"]
+truth = ["memory"]
+```
+
+- **Kind**: explicit, per task, in memory. A restart starts with none.
+- **States**: `Waiting`, and `Carried { by: Owner | Takeover }`. There is no permit without a carrier.
+
+| From | Event [guard] | To |
+|---|---|---|
+| Waiting | the gate lets the turn go on [nothing holds the execution] | Carried |
+| Waiting | the gate lets the turn go on [held] | Waiting |
+| Carried | the carrier ends without handing the input (`owner_ended`) | Waiting |
+| Carried | the node reads the input, or the turn is withdrawn (the task ends or stops waiting) | Waiting (no entry) |
+
+- **Holds** (`ExecutionHold`, closed list, each with what ends it): a move of the worktree, a change of session, a change
+  of account, a card that asks the user, not enough disk, Alondra still starting, nothing for a host to take. A task
+  that has a host, or whose node goes on, is never held.
+
 ### M-ENGINE-11 · Machine incident (explicit: `Option<Incident>` + `step_with_disk_measurement`)
 
 ```toml state-machine
@@ -4442,7 +4470,7 @@ follows describes the machine as it was audited.
 
 ```toml state-machine
 id = "M-ENGINE-28"
-code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule", "crates/domain-model/src/provider_access.rs::account_to_go_on"]
+code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/provider_access.rs::session_worked", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule", "crates/domain-model/src/provider_access.rs::account_to_go_on"]
 truth = ["derived"]
 ```
 
@@ -4464,6 +4492,16 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   `probe_provider` (command `ProbeClaudeAccess`) resumes the oldest held task of a wait and withdraws its
   card; `claude_answered` resumes every task the same wait held once the model answers (for Codex only the task
   that answered); the user's answer to the card resumes that task (`settle_claude_card`).
+- **One wait per signed-out account**: a sign-in card groups with every other of its account, whichever
+  credential each names (`waits_with_its_account`, `sign_in_holds`), so Waiting for You lists one and one push
+  announces them; an outage and a usage limit still need the account's current credential.
+- **Ways out of a sign-in**: the user's answer; the model answering on the account; the account seen signed in after
+  its credential changed (`release_stale_sign_ins`), which also frees a task whose card is withdrawn or already
+  answered; and `session_worked` (command `RecordSessionWorked`): the account's program wrote in its folder, after the
+  card was raised, that its session works (`crates/daemon-engine/src/sign_in_records.rs::ended_waits`: Claude Code's
+  `oauthAccount.profileFetchedAt` in `.claude.json`, Codex's `last_refresh` in `auth.json`; Antigravity writes none).
+  `follow` watches that file only while a task waits for the account and asks for an account check when it changes; no
+  timer reads it.
 - **Probe schedule** (memory only, lost on restart): one wait per (provider, hold, account). An outage is probed
   every `OUTAGE_PROBE` = 2 min, subject to M-ENGINE-31's shared provider budget. Claude and Codex first need
   a successful unauthenticated HEAD connectivity check; an HTTP 4xx still proves transport connectivity,
@@ -7898,7 +7936,7 @@ variants = ["Unchecked", "SignedIn", "SignedOut", "Unavailable", "Disabled", "Po
 
 - **Kind**: derived, snapshot. **Defined in**: `crates/core/src/accounts.rs::changed` (`AccountState`: `Unchecked | SignedIn | SignedOut | Unavailable | Disabled | PolicyRefused`), `changed` (`AccountsConfig::changed`); produced in `crates/daemon-engine/src/accounts.rs::observe` (Claude), `check_current` (`check_current`, Codex) and `probe_current_codex`.
 - **Source of truth**: `options.toml` (`enabled`, order, policy) plus the native probe. The domain stores the snapshot (`RecordAccounts`) and each probe replaces it whole.
-- **Transitions**: `PolicyRefused` is entered by `RecordAccountPolicyRefused` (a provider refusing the account's native policy before any work) and by an Antigravity turn that ended without Alondra's tools (`AntigravityStatus::tools_blocked`, M-LIFE-25), from `SignedIn`/`Unchecked`; `SignedOut` is also entered when Google refuses an Antigravity account's own key during a turn (`AntigravityStatus::key_refused`), and no probe leaves it: only another key, the user's «I signed in» or a turn the model answers does; `record_accounts` (`claude_access.rs`) keeps it while a probe reports `SignedIn`/`Unchecked` with the same identity and billing, and any other fact (another identity or billing, signed out, unavailable, turned off then on again) closes it; no timer does. Otherwise any state to any other on each probe; `Disabled` if `enabled=false`; `Unavailable` if the probe fails (`refused_alone`, `record_accounts`); `Unchecked` at startup or on re-enable (`claude_access.rs`).
+- **Transitions**: `PolicyRefused` is entered by `RecordAccountPolicyRefused` (a provider refusing the account's native policy before any work) and by an Antigravity turn that ended without Alondra's tools (`AntigravityStatus::tools_blocked`, M-LIFE-25), from `SignedIn`/`Unchecked`; `SignedOut` is also entered when Google refuses an Antigravity account's own key during a turn (`AntigravityStatus::key_refused`), and no probe leaves it: only another key, the user's «I signed in», a turn the model answers or a session the account's program records after the waits began (`RecordSessionWorked`, M-ENGINE-28) does; `record_accounts` (`claude_access.rs`) keeps it while a probe reports `SignedIn`/`Unchecked` with the same identity and billing, and any other fact (another identity or billing, signed out, unavailable, turned off then on again) closes it; no timer does. Otherwise any state to any other on each probe; `Disabled` if `enabled=false`; `Unavailable` if the probe fails (`refused_alone`, `record_accounts`); `Unchecked` at startup or on re-enable (`claude_access.rs`).
 - **Concurrency (fence)**: the probe commit compares `accounts`, configuration versions and `options.toml` with the snapshot taken before (`commit_probe`, `hold_on_claude`); if they changed, `stale_probe` and it is repeated. It does not include usage (`account_usage`), on purpose: readings are ordered by measurement time in `record` (F-PROV-1, fixed).
 - **Selection over these states** (`select_for_node_with_tools`, `crates/daemon-engine/src/accounts.rs`): the distribution counts a `SignedOut` account that keeps its work (`keeps_work_signed_out`, `crates/core/src/usage.rs`: subscription billing and a last usage reading with neither the session nor the week used up; never measured or used up, it holds nothing). When the account the distribution chooses, or the preferred one (the account of the task's conversation, or of the orchestrator's), is `SignedOut`, the choice refuses with `account_signed_out` and the work waits on it, with no card and no move to another account or provider. When the chosen account was signed in again (`sign_ins > 0`) and its model catalog is not read yet (`record_accounts` clears it on that transition), the choice refuses with `account_check_in_progress` and nudges the account check, which reads accounts and catalogs together; the work starts there once the catalog is recorded. Both codes are waits in admission, auto launch and a change of role (`WAITS_FOR_ACCOUNT`), and an orchestrator tool refused with `account_signed_out` is settled with no effect (`TOOL_REFUSALS`); no timer ends them, the next probe or Claude answer does.
 - **Missing**: outside Antigravity, no native error of a node (401, "login expired") changes the state; that is the scope of the expired provider login work.

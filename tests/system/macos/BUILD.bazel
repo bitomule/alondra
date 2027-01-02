@@ -1,3 +1,4 @@
+# implements: ci
 load("//bazel/rules:tree.bzl", "repo_tree")
 # The CLI gate's local daemon checks against this checkout's binaries; the Tart gate runs the
 # same checks on the published package.
@@ -24,6 +25,7 @@ sh_test(
 
 sh_test(
     name = "build_from_source_test",
+    target_compatible_with = ["@platforms//os:macos"],
     srcs = ["build_from_source_test.py"],
     data = ["build_from_source.sh"],
     timeout = "moderate",

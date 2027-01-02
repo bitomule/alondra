@@ -2,7 +2,7 @@ load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_application", "ios_ui_test")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 load("@simpool_env//:env.bzl", "SIMPOOL_TEST_ENV")
-load("//apple:swift.bzl", "IOS_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
+load("//apple:swift.bzl", "APPLE_ONLY", "IOS_ONLY", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
 # Waiting for You with two «Do» cards and the production reducers; it lists every answer it sends.
 swift_library(
@@ -59,6 +59,7 @@ ios_ui_test(
     runner = "//apple/Testing/Snapshots:iphone_17_pro_runner",
     test_host = ":TriageTouchHost",
     deps = [":TriageTouchUITestsLib"],
+    target_compatible_with = APPLE_ONLY,
 )
 
 repo_tree()

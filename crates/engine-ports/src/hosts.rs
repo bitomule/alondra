@@ -42,6 +42,50 @@ pub struct Reopening(pub Box<dyn Any + Send>);
 
 pub type Launched<'a> = Pin<Box<dyn Future<Output = Result<serde_json::Value, DomainError>> + Send + 'a>>;
 
+/// Who takes what waits to a task's node.
+// implements: turn-permit
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Carrier {
+    /// The owner of the task's host, or Alondra for a command it runs itself.
+    Owner,
+    /// The takeover, or the change, that starts a host.
+    Takeover,
+}
+
+/// What holds a task's execution, so that no host starts for it. Each ends with a fact that makes
+/// the gate look again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExecutionHold {
+    WorktreeMove,
+    SessionChange,
+    AccountChange,
+    Card,
+    DiskSpace,
+    DaemonStart,
+    NothingToTake,
+}
+
+impl ExecutionHold {
+    pub fn ends_when(self) -> &'static str {
+        match self {
+            Self::WorktreeMove => "the move of its worktree ends or fails",
+            Self::SessionChange => "the change of its session ends or is given up",
+            Self::AccountChange => "the change of its account ends or is undone",
+            Self::Card => "its card is settled",
+            Self::DiskSpace => "the disk has room again",
+            Self::DaemonStart => "this start of Alondra takes its hosts over",
+            Self::NothingToTake => "the task has something a host can take",
+        }
+    }
+}
+
+/// The answer to a request for a host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Claim {
+    Taken(Carrier),
+    Held(ExecutionHold),
+}
+
 /// What the rest of the engine asks of the owner of the SDK hosts. Each call names the runtime
 /// whose hosts it asks about: their owners live there.
 pub trait SdkHosts: Send + Sync {
@@ -61,8 +105,10 @@ pub trait SdkHosts: Send + Sync {
     fn requeue(&self, runtime: &dyn Runtime, task: &TaskId);
     /// Stops what `agent`'s host runs for a pause, keeping its task.
     fn halt(&self, runtime: &dyn Runtime, task: TaskId, agent: AgentId);
-    /// Takes over `task` if no owner runs its host.
-    fn take_if_unowned(&self, runtime: &dyn Runtime, task: &TaskId);
+    /// Takes over `task` if no owner runs its host, and says who carries what it goes on with.
+    fn take_if_unowned(&self, runtime: &dyn Runtime, task: &TaskId) -> Claim;
+    /// What keeps `task`, which no owner runs, from getting a host now.
+    fn execution_hold(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<ExecutionHold>;
     /// Closes the hosts of nodes that ended.
     fn close_hosts_of_ended_nodes(&self, runtime: &dyn Runtime, state: &DomainState);
     /// Takes over again the tasks that waited for room on the disk.

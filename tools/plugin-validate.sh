@@ -1,4 +1,5 @@
 #!/bin/sh
+# implements: outside-world
 # Checks that the Claude Code on PATH accepts the node plugin (`claude plugin validate`, judged by its
 # exit status), on a copy of the plugin and with a throwaway Claude config: no session, sign-in or network.
 # Usage: tools/plugin-validate.sh <plugin/.claude-plugin/plugin.json>
@@ -10,7 +11,6 @@ if [ -z "$work" ]; then
     work=$(mktemp -d "${TMPDIR:-/tmp}/plugin-validate.XXXXXX")
     trap 'rm -rf "$work"' EXIT
 fi
-rm -rf "$work/plugin" "$work/claude"
 cp -RL "$source_dir" "$work/plugin"
 command -v claude >/dev/null || { echo "Claude Code (claude) is not on PATH" >&2; exit 1; }
 HOME="$work" CLAUDE_CONFIG_DIR="$work/claude" claude plugin validate "$work/plugin"

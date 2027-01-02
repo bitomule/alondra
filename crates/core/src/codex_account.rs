@@ -109,12 +109,28 @@ pub fn parse_rate_limits(value: &Value, plan: Option<String>) -> Result<UsageRea
     Ok(reading)
 }
 
+/// When the session of the account whose `auth.json` holds `bytes` last worked: Codex writes there
+/// the instant it signed in or renewed the session, as RFC 3339. The credentials beside it are not read.
+pub fn session_worked_at(bytes: &[u8]) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Credentials { last_refresh: Option<String> }
+    serde_json::from_slice::<Credentials>(bytes).ok()?.last_refresh
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::accounts::{AccountKey, Provider};
     use serde_json::json;
 
+
+    #[test]
+    fn the_credentials_of_an_account_say_when_its_session_last_worked() {
+        assert_eq!(session_worked_at(br#"{"tokens":{"id_token":"x"},"last_refresh":"2026-12-31T14:08:05.123456Z"}"#).as_deref(), Some("2026-12-31T14:08:05.123456Z"));
+        for silent in ["{}", r#"{"last_refresh":null}"#, "not json", ""] {
+            assert_eq!(session_worked_at(silent.as_bytes()), None, "{silent}");
+        }
+    }
 
     #[test]
     fn rate_limit_windows_keep_native_durations_and_partial_reads_preserve_other_dimensions() {
