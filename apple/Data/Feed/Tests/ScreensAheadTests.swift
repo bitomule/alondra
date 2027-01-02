@@ -72,7 +72,7 @@ struct ScreensAheadTests {
         #expect(first.last == "task:opened")
         await mac.answer("task:t1")
         while await session.askingAhead["task:t1"] != nil { await Task.yield() }
-        #expect(await mac.reads.count == 3, "nothing else leaves while the user waits")
+        #expect(await Set(session.askingAhead.keys) == ["task:t2"], "nothing else leaves while the user waits")
 
         await mac.answerAll()
         _ = try await opening.value
