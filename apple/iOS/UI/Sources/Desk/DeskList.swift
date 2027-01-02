@@ -43,7 +43,7 @@ public struct DeskList: View {
         .refreshable { await tasks.send(.refresh).finish() }
         .task { await triage.send(.task).finish() }
         .task { await tasks.send(.task).finish() }
-        .onContentDrawn(store.triage.screen.document != nil) { triage.send(.screen(.drawn)) }
+        .onContentDrawn(store.triage.screen.document) { triage.send(.screen(.drawn)) }
         .onDisappear { if store.triage.listsQueue { triage.send(.disappeared) } }
         .actionDialogs(tasks.scope(state: \.actions, action: \.actions))
         .accessibilityIdentifier("desk.list")

@@ -767,6 +767,40 @@ struct IrohCarrierTests {
         #expect(f.dialer.dials == 0)
     }
 
+    enum Ending: CaseIterable, Sendable { case answered, dialUnanswered, helloUnanswered }
+
+    // spec: phone-connection/measurements/every-attempt-to-connect-leaves-the-time-of-each-part
+    @Test(arguments: Ending.allCases)
+    func everyAttemptLeavesTheTimeOfEachPartAndWhyItFailed(_ ending: Ending) async throws {
+        let f = try await Fixture(attemptTimeouts: [ending == .answered ? .seconds(4) : .milliseconds(50)])
+        let attempts = Mutex<[IrohAttempt]>([])
+        await f.carrier.observeAttempts { attempt in attempts.withLock { $0.append(attempt) } }
+        switch ending {
+        case .answered: break
+        case .dialUnanswered: f.dialer.stickFor(1)
+        case .helloUnanswered: await f.mac.holdHellos()
+        }
+        await f.carrier.start()
+        try await waitUntil { attempts.withLock { !$0.isEmpty } }
+        await f.mac.releaseHellos()
+        await f.carrier.shutdown()
+
+        let first = try #require(attempts.withLock { $0.first })
+        switch ending {
+        case .answered:
+            #expect(first.failure == nil)
+            #expect(first.route == .irohRelay)
+            #expect(first.parts == [.findMac: .milliseconds(20), .dial: .milliseconds(30), .hello: .milliseconds(110)])
+            #expect(first.duration == .milliseconds(160))
+        case .dialUnanswered:
+            #expect(first.failure == .dialTimeout)
+            #expect(Set(first.parts.keys) == [.findMac, .dial])
+        case .helloUnanswered:
+            #expect(first.failure == .helloTimeout)
+            #expect(Set(first.parts.keys) == [.findMac, .dial, .hello])
+        }
+    }
+
     // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
     @Test func aReadLeavesTheTimeOfEachPartAndOnlyTheOneThatWaitedHasThoseOfTheConnection() async throws {
         let f = try await Fixture()

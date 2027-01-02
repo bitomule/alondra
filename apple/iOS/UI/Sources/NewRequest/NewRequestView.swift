@@ -41,7 +41,7 @@ public struct NewRequestView: View {
                 .presentationDetents([.medium, .large])
         }
         .task { await store.send(.task).finish() }
-        .onContentDrawn(store.screen.document != nil) { store.send(.screen(.drawn)) }
+        .onContentDrawn(store.screen.document) { store.send(.screen(.drawn)) }
     }
 
     private var editor: some View {
