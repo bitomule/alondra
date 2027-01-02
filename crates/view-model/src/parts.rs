@@ -7,7 +7,7 @@ use crate::text::{t, tf, Lang};
 use crate::{Action, Card, Fact, Facts, Item, Link, MapBlock, MapKind, Section, Tone, View};
 use alondra_domain_model::clip;
 use serde::Serialize;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 
 mod cut;
 #[cfg(test)]
@@ -298,11 +298,15 @@ fn point_on(items: &mut Vec<Item>, later: &[(usize, &[Item])], key: &str, total:
     let Some((next, _)) = later.first() else { return };
     let mut shown = BTreeSet::new();
     let elsewhere = |shown: &BTreeSet<String>| later.iter().find(|(_, items)| held(items).any(|id| !shown.contains(id))).map(|(number, _)| *number);
+    let mut goes_on: HashMap<&str, usize> = HashMap::new();
+    for (number, items) in later {
+        for id in held(items) { goes_on.entry(id).or_insert(*number); }
+    }
     let notice = |number: usize, text: String| MapBlock::Notice { text, tone: Tone::Info, link: part_key(key, number).map(|key| Link::View { key }) };
     for map in items.iter_mut().filter_map(|item| match item { Item::SpecMap(map) => Some(map), _ => None }) {
         shown.extend(map.nodes.iter().map(|node| node.id.clone()));
         for node in &mut map.nodes {
-            if let Some(number) = later.iter().find(|(_, items)| held(items).any(|id| id == node.id)).map(|(number, _)| *number) {
+            if let Some(&number) = goes_on.get(node.id.as_str()) {
                 let part = name(number, total, lang);
                 node.blocks.push(notice(number, tf!(lang, "The detail of this element is in “{part}”.", "El detalle de este elemento está en «{part}».")));
             }

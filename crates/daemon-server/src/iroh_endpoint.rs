@@ -1,4 +1,5 @@
 // implements: direct-connection
+// implements: direct-connection/restart
 //! The iroh endpoint: a paired device keeps one QUIC connection to this Mac, through the iroh
 //! relay or directly, and sends each encrypted envelope on its own stream. The connection serves
 //! nothing until its first stream proves, with the device key paired here, that the connecting
@@ -8,6 +9,7 @@
 use crate::iroh_admission::{Admission, Limits, Slot};
 use crate::locks::Poisonable as _;
 use crate::service::{DirectRefusal, IrohStanding, Service};
+use crate::start_times::StartTimes;
 use alondra_e2e::Envelope;
 use anyhow::{Context, Result, anyhow};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -184,27 +186,77 @@ pub(crate) async fn bind(key: SecretKey, config: &IrohConfig) -> Result<Endpoint
     Ok(builder.bind().await?)
 }
 
+/// What the endpoint starts with: this Mac's key, its settings and the iroh relay it already knows.
+pub(crate) struct Identity {
+    pub(crate) key: SecretKey,
+    pub(crate) config: IrohConfig,
+    pub(crate) relay: Option<RelayUrl>,
+}
+
+/// The endpoint bound and on its iroh relay, which serves nobody yet: a connection that arrives
+/// waits for `run`.
+pub struct Bound {
+    endpoint: Endpoint,
+    port_fixed: bool,
+    relay: Option<RelayUrl>,
+}
+
+impl Bound {
+    async fn new(identity: Identity, times: Arc<StartTimes>) -> Option<Self> {
+        let Identity { key, config, relay } = identity;
+        let (endpoint, port_fixed) = bind_preferring_port(&key, &config).await?;
+        log!("iroh endpoint {} on {:?}", endpoint.id(), endpoint.bound_sockets());
+        update(|status| {
+            status.endpoint = Some(endpoint.id().to_string());
+            status.relay_configured = config.relay_configured();
+        });
+        if let Some(url) = relay.clone() {
+            join_relay(&endpoint, url).await;
+        }
+        tokio::spawn(report_relay(endpoint.clone(), times));
+        Some(Self { endpoint, port_fixed, relay })
+    }
+}
+
+/// The endpoint the devices of the service at `home` dial.
+pub fn mac_endpoint(home: &Path) -> Result<iroh::EndpointId> {
+    Ok(crate::service::iroh_identity(home)?.context("the service has no iroh endpoint")?.key.public())
+}
+
+/// Binds the endpoint of the service at `home` while the daemon still opens its data, so the
+/// devices reach the Mac as soon as there is something to answer. None without one, or when it
+/// cannot be bound: `run` then binds its own.
+pub async fn bind_early(home: std::path::PathBuf, times: Arc<StartTimes>) -> Option<Bound> {
+    match crate::service::iroh_identity(&home) {
+        Ok(identity) => Bound::new(identity?, times).await,
+        Err(error) => {
+            log!("the iroh endpoint waits for the service: {error:#}");
+            None
+        }
+    }
+}
+
 /// Serves the endpoint for as long as the daemon runs, binding again after a failure.
-pub async fn run(service: Arc<Service>) {
+pub async fn run(service: Arc<Service>, early: Option<Bound>, times: Arc<StartTimes>) {
     let config = service.iroh_config().clone();
-    let (endpoint, port_fixed) = loop {
-        if let Some(bound) = bind_preferring_port(service.iroh_key(), &config).await {
+    let mut bound = early.filter(|bound| bound.endpoint.id() == service.iroh_key().public());
+    let Bound { endpoint, port_fixed, relay } = loop {
+        if let Some(bound) = bound.take() {
             break bound;
         }
-        alondra_core::clock::sleep(RETRY).await;
+        let identity = Identity { key: service.iroh_key().clone(), config: config.clone(), relay: None };
+        bound = Bound::new(identity, times.clone()).await;
+        if bound.is_none() {
+            alondra_core::clock::sleep(RETRY).await;
+        }
     };
-    log!("iroh endpoint {} on {:?}", endpoint.id(), endpoint.bound_sockets());
-    update(|status| {
-        status.endpoint = Some(endpoint.id().to_string());
-        status.relay_configured = config.relay_configured();
-    });
     let portmapper = if config.portmapper { PortmapperConfig::default() } else { PortmapperConfig::Disabled };
-    tokio::spawn(follow_relay(endpoint.clone(), service.clone(), config));
-    tokio::spawn(report_relay(endpoint.clone()));
+    tokio::spawn(follow_relay(endpoint.clone(), service.clone(), config, relay));
     tokio::spawn(publish_addresses(endpoint.clone(), service.clone()));
     let watched = endpoint.clone();
     tokio::spawn(async move { crate::reachability::watch(watched, port_fixed, &portmapper).await });
-    serve(endpoint, service).await;
+    times.prepared();
+    serve_within(endpoint, service, Limits::default(), times).await;
 }
 
 /// Binds the configured port; when the default one is taken, any free one. The flag says whether
@@ -236,25 +288,46 @@ where
     }
 }
 
-/// Accepts connections until the endpoint closes.
-pub(crate) async fn serve(endpoint: Endpoint, service: Arc<Service>) {
-    serve_within(endpoint, service, Limits::default()).await;
-}
-
-/// `serve` with other limits: a test that needs the Mac to wait for a hello that comes late on a
-/// busy machine, to give up on one that never comes, or a smaller pool, chooses them.
-pub(crate) async fn serve_within(endpoint: Endpoint, service: Arc<Service>, limits: Limits) {
+/// Accepts connections until the endpoint closes. A test that needs the Mac to wait for a hello
+/// that comes late on a busy machine, to give up on one that never comes, or a smaller pool,
+/// chooses other `limits`.
+pub(crate) async fn serve_within(endpoint: Endpoint, service: Arc<Service>, limits: Limits, times: Arc<StartTimes>) {
     let admission = Admission::new(limits);
     while let Some(incoming) = endpoint.accept().await {
-        let (service, admission) = (service.clone(), admission.clone());
+        let (service, admission, times) = (service.clone(), admission.clone(), times.clone());
         tokio::spawn(async move {
+            let arriving = alondra_core::clock::instant();
             let arrived = incoming.remote_addr();
             let connection = match incoming.await {
                 Ok(connection) => connection,
                 Err(error) => return log_refused_handshake(&arrived, &error),
             };
-            serve_connection(&service, &admission, connection).await;
+            let handshake = alondra_core::clock::since(arriving);
+            serve_connection(&service, &admission, connection, handshake, times).await;
         });
+    }
+}
+
+/// The parts of a new connection, until the answer to its first request tells them in one line.
+struct Opening {
+    handshake: Duration,
+    hello: Duration,
+    greeted: alondra_core::clock::Instant,
+    start: Arc<StartTimes>,
+}
+
+impl Opening {
+    fn answered(self, device_id: &str, route: crate::app_requests::Route, asked: alondra_core::clock::Instant) {
+        let answer = alondra_core::clock::since(asked);
+        self.start.log(format!(
+            "iroh connection answered its first request: device={device_id} route={} handshake_ms={} hello_ms={} until_request_ms={} answer_ms={}",
+            route.label(),
+            self.handshake.as_millis(),
+            self.hello.as_millis(),
+            asked.saturating_duration_since(self.greeted).as_millis(),
+            answer.as_millis(),
+        ));
+        self.start.answered(answer);
     }
 }
 
@@ -303,7 +376,7 @@ struct Admitted {
     _slot: Slot,
 }
 
-async fn serve_connection(service: &Arc<Service>, admission: &Arc<Admission>, connection: Connection) {
+async fn serve_connection(service: &Arc<Service>, admission: &Arc<Admission>, connection: Connection, handshake: Duration, start: Arc<StartTimes>) {
     let opened_at = alondra_core::clock::instant();
     log!("iroh connection opened from {} over {}", connection.remote_id().fmt_short(), crate::app_requests::Route::of(&connection).label());
     let greeting = admission.greet(&connection);
@@ -330,6 +403,7 @@ async fn serve_connection(service: &Arc<Service>, admission: &Arc<Admission>, co
         return connection.close(VarInt::from_u32(close::UNAUTHORIZED), b"revoked");
     }
     let opened = alondra_core::clock::instant();
+    let mut opening = Some(Opening { handshake, hello: opened.saturating_duration_since(opened_at), greeted: opened, start });
     let followed = tokio::spawn(crate::reachability::follow(connection.clone()));
     let ended = loop {
         let (send, recv) = match connection.accept_bi().await {
@@ -337,7 +411,13 @@ async fn serve_connection(service: &Arc<Service>, admission: &Arc<Admission>, co
             Err(error) => break how_it_ended(&error),
         };
         let (service, device_id, connection) = (service.clone(), device_id.clone(), connection.clone());
-        tokio::spawn(async move { serve_stream(&service, &device_id, &connection, send, recv).await });
+        let (opening, asked) = (opening.take(), alondra_core::clock::instant());
+        tokio::spawn(async move {
+            serve_stream(&service, &device_id, &connection, send, recv).await;
+            if let Some(opening) = opening {
+                opening.answered(&device_id, crate::app_requests::Route::of(&connection), asked);
+            }
+        });
     };
     drop(admitted);
     if let Ok(crate::reachability::Followed { best: Some(kind), bytes }) = followed.await {
@@ -508,8 +588,8 @@ fn refusal_with(code: &str, detail: Option<String>, extra: serde_json::Value) ->
 }
 
 /// Keeps the endpoint on the configured iroh relay, or on the one the Alondra relay announces: at a
-/// start, the one it announced to the last run until it answers.
-pub(crate) async fn follow_relay(endpoint: Endpoint, service: Arc<Service>, config: IrohConfig) {
+/// start, the one it announced to the last run until it answers. `joined` is the one it is already on.
+pub(crate) async fn follow_relay(endpoint: Endpoint, service: Arc<Service>, config: IrohConfig, joined: Option<RelayUrl>) {
     let fixed = match config.fixed_relay() {
         Ok(fixed) => fixed,
         Err(error) => return log!("iroh relay not used: {error:#}"),
@@ -518,10 +598,13 @@ pub(crate) async fn follow_relay(endpoint: Endpoint, service: Arc<Service>, conf
         return;
     }
     if let Some(url) = fixed {
-        return use_relay(&endpoint, &service, None, Some(url)).await;
+        return use_relay(&endpoint, &service, joined, Some(url)).await;
     }
     let mut announced = service.iroh_relay_announced();
-    let mut current: Option<RelayUrl> = None;
+    if let Some(url) = &joined {
+        tell_relay(&service, Some(url));
+    }
+    let mut current = joined;
     loop {
         let next = announced.borrow_and_update().clone();
         match next.as_deref().map(relay_url).transpose() {
@@ -539,16 +622,29 @@ pub(crate) async fn follow_relay(endpoint: Endpoint, service: Arc<Service>, conf
 }
 
 async fn use_relay(endpoint: &Endpoint, service: &Service, previous: Option<RelayUrl>, named: Option<RelayUrl>) {
+    tell_relay(service, named.as_ref());
+    if previous == named {
+        return;
+    }
     if let Some(previous) = previous {
         endpoint.remove_relay(&previous).await;
     }
-    let shown = named.as_ref().map(ToString::to_string);
-    log!("iroh endpoint uses {}", shown.as_ref().map_or_else(|| "no relay".to_owned(), |url| format!("relay {url}")));
+    match named {
+        Some(url) => join_relay(endpoint, url).await,
+        None => log!("iroh endpoint uses no relay"),
+    }
+}
+
+async fn join_relay(endpoint: &Endpoint, url: RelayUrl) {
+    log!("iroh endpoint uses relay {url}");
+    endpoint.insert_relay(url.clone(), Arc::new(RelayConfig::from(url))).await;
+}
+
+/// The devices are told to reach this Mac through `named` from now on.
+fn tell_relay(service: &Service, named: Option<&RelayUrl>) {
+    let shown = named.map(ToString::to_string);
     update(|status| status.relay = shown.clone());
     service.set_iroh_dial(|dial| dial.relay = shown);
-    if let Some(url) = named {
-        endpoint.insert_relay(url.clone(), Arc::new(RelayConfig::from(url))).await;
-    }
 }
 
 /// Keeps the direct addresses devices are told to dial this endpoint at up to date.
@@ -582,7 +678,7 @@ pub(crate) fn relay_change<'a>(last: Option<&RelayReading>, connected: bool, ref
     }
 }
 
-async fn report_relay(endpoint: Endpoint) {
+async fn report_relay(endpoint: Endpoint, times: Arc<StartTimes>) {
     let mut watcher = endpoint.home_relay_status();
     let mut last: Option<RelayReading> = None;
     loop {
@@ -592,7 +688,10 @@ async fn report_relay(endpoint: Endpoint) {
             let (connected, refusal) = now.clone().unwrap_or((false, None));
             match relay_change(last.as_ref(), connected, refusal.as_deref()) {
                 Some(RelayChange::Refused(reason)) => log!("iroh relay refused this Mac: {reason}"),
-                Some(RelayChange::Connected) => log!("iroh relay connected"),
+                Some(RelayChange::Connected) => {
+                    times.relay_connected();
+                    log!("iroh relay connected");
+                }
                 Some(RelayChange::Lost) => log!("iroh relay lost"),
                 None => {}
             }

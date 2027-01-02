@@ -65,6 +65,12 @@ impl Phone {
         Ok(serde_json::to_vec(&envelope)?)
     }
 
+    /// What the phone says first on a connection from its iroh endpoint to the Mac's.
+    pub fn hello(&self, own: &[u8; 32], mac: &[u8; 32]) -> Result<Vec<u8>> {
+        let signature = alondra_e2e::sign_iroh_hello(&self.signing, MAC_ID, &self.id, own, mac)?;
+        Ok(serde_json::to_vec(&json!({"device_id": self.id, "signature": signature}))?)
+    }
+
     /// What the Mac answered, read as the app reads it.
     pub fn open(&self, answer: &[u8]) -> Result<serde_json::Value> {
         let answer: Envelope = serde_json::from_slice(answer)?;

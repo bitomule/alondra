@@ -228,7 +228,7 @@ impl Journal for DomainStore {
     }
     fn fix_estimates(&mut self) -> Result<usize> { DomainStore::fix_estimates(self, &crate::estimates::current_price) }
     fn used_models(&self) -> Result<std::collections::BTreeSet<(alondra_core::accounts::Provider, String)>> { DomainStore::used_models(self) }
-    fn task_started_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::task_started_times(self) }
+    fn task_steps_since(&self, after: Revision) -> Result<Vec<alondra_engine_ports::journal::TaskStepTime>> { DomainStore::task_steps_since(self, after) }
     fn task_state_times(&self) -> Result<std::collections::BTreeMap<TaskId, i64>> { DomainStore::task_state_times(self) }
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool> { DomainStore::task_was_launched(self, task_id) }
     fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>> { DomainStore::task_worktree(self, task_id) }

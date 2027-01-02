@@ -133,6 +133,45 @@ async fn a_screen_is_answered_while_as_many_nodes_as_are_answered_at_a_time_read
     f.screens_answer("the nodes read").await;
 }
 
+// spec: app-serving/screens/screens-asked-for-at-once-do-not-wait-for-each-other
+#[tokio::test]
+async fn a_screen_is_answered_while_three_others_are_being_read() {
+    let f = Fixture::asking(&["card-1"]);
+    let mut releases = Vec::new();
+    for _ in 0..3 {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let (started, reading) = tokio::sync::oneshot::channel();
+        let (domain, turns) = (f.domain.clone(), f.domain.kernel().screen_work.clone());
+        tokio::spawn(async move {
+            turns.run(move || {
+                let _read = domain.live_read();
+                started.send(()).unwrap();
+                let _ = held.recv();
+            }).await
+        });
+        reading.await.unwrap();
+        releases.push(release);
+    }
+    let home = f.screen("home-meanwhile", "home").await;
+    assert_eq!(home["status"], 200, "{home}");
+}
+
+// spec: app-serving/screens/the-threads-that-answer-the-apps-go-before-the-builds
+#[tokio::test]
+async fn a_screen_is_read_and_drawn_on_threads_that_go_before_the_builds() {
+    use alondra_foundation::thread_priority::{Priority, current};
+    use alondra_store_sqlite::AsSqlite as _;
+    let f = Fixture::asking(&["card-1"]);
+    let (read, turns) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+    f.domain.kernel().reads.lock().unwrap().sqlite_mut().on_live_read({ let read = read.clone(); move |_| read.lock().unwrap().push(current()) });
+    f.domain.kernel().screen_work.on_start({ let turns = turns.clone(); move || turns.lock().unwrap().push(current()) });
+    assert_eq!(f.screen("home", "home").await["status"], 200);
+    for (work, threads, least) in [("reading the database", read.lock().unwrap(), 1), ("the turns to read and to draw", turns.lock().unwrap(), 2)] {
+        assert!(threads.len() >= least, "{work}: {threads:?}");
+        assert!(threads.iter().all(|priority| *priority == Priority::UserInitiated), "{work}: {threads:?}");
+    }
+}
+
 // spec: app-serving/screens/a-screen-shows-what-was-last-stored-when-it-was-asked-for
 #[tokio::test]
 async fn a_card_answered_from_the_phone_is_gone_from_the_home_it_asks_for_next() {

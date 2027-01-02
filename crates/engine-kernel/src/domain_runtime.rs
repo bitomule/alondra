@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::watch;
 
+/// How many screens are read or drawn at a time, each on a reader of its own.
+const SCREENS_AT_ONCE: usize = 4;
+
 pub struct DomainRuntime {
     pub screen_work: crate::blocking_work::BlockingWork,
     pub read_work: crate::blocking_work::BlockingWork,
@@ -27,6 +30,12 @@ pub struct DomainRuntime {
     /// holds `store`, so a screen never waits for the writer. A holder that panics leaves it
     /// whole, so it is recovered: the next read ends the transaction it left open.
     pub reads: RuntimeMutex<Box<dyn Journal>>,
+    /// More of them, for the screens read while `reads` is taken: as many in all as screens have
+    /// turns, so none waits for another.
+    more_reads: Vec<RuntimeMutex<Box<dyn Journal>>>,
+    /// The one that only tells whether anything was committed: what it says of two moments can be
+    /// compared, which two readers' cannot. Nothing slow is read through it.
+    marks: RuntimeMutex<Box<dyn Journal>>,
     /// The same for Alondra's own work and the nodes, so no screen waits for theirs either.
     pub own_reads: RuntimeMutex<Box<dyn Journal>>,
     /// The last committed state and the read index built from it. Readers take them without the
@@ -101,6 +110,9 @@ impl alondra_engine_ports::Runtime for DomainRuntime {
 
     fn live_read(&self) -> crate::domain_store::ReadTransaction<'_> {
         DomainRuntime::live_read(self)
+    }
+    fn mark_read(&self) -> crate::domain_store::ReadTransaction<'_> {
+        DomainRuntime::mark_read(self)
     }
     fn own_read(&self) -> crate::domain_store::ReadTransaction<'_> {
         DomainRuntime::own_read(self)
@@ -372,6 +384,8 @@ impl DomainRuntime {
     ) -> Result<Self> {
         let mut store = files.open(database, decisions)?;
         let reads = files.open_readonly(database)?;
+        let more_reads = (1..SCREENS_AT_ONCE).map(|_| files.open_readonly(database).map(RuntimeMutex::new)).collect::<Result<_>>()?;
+        let marks = files.open_readonly(database)?;
         let own_reads = files.open_readonly(database)?;
         store.recover_settings(home)?;
         let options = crate::options::options_at(home).unwrap_or_default();
@@ -391,7 +405,7 @@ impl DomainRuntime {
         let (schedule_changed, _) = watch::channel(state.revision);
         let authority = capabilities::load(home, &state)?;
         let runtime = Self {
-            screen_work: crate::blocking_work::BlockingWork::new(2),
+            screen_work: crate::blocking_work::BlockingWork::for_a_person(SCREENS_AT_ONCE),
             read_work: crate::blocking_work::BlockingWork::new(2),
             producer_work: crate::blocking_work::BlockingWork::new(2),
             external_work: crate::blocking_work::BlockingWork::new(2),
@@ -399,6 +413,8 @@ impl DomainRuntime {
             home: home.to_path_buf(),
             store: RuntimeMutex::new(store),
             reads: RuntimeMutex::new(reads),
+            more_reads,
+            marks: RuntimeMutex::new(marks),
             own_reads: RuntimeMutex::new(own_reads),
             snapshot: RwLock::new(Arc::new(ReadSnapshot::build(state))),
             snapshot_changed: watch::channel(0).0,
@@ -495,7 +511,12 @@ impl DomainRuntime {
     /// A read of the committed store that never waits for the writer: what is read through it
     /// is one commit's state.
     pub fn live_read(&self) -> crate::domain_store::ReadTransaction<'_> {
-        crate::domain_store::ReadTransaction::begin(self.reads.lock_or_recover("the screens' reader"))
+        let free = std::iter::once(&self.reads).chain(&self.more_reads).find_map(RuntimeMutex::try_lock);
+        crate::domain_store::ReadTransaction::begin(free.unwrap_or_else(|| self.reads.lock_or_recover("the screens' reader")))
+    }
+    /// The reader whose cursors and marks of two moments can be compared. Hold it only to ask it.
+    pub fn mark_read(&self) -> crate::domain_store::ReadTransaction<'_> {
+        crate::domain_store::ReadTransaction::begin(self.marks.lock_or_recover("the reader of marks"))
     }
     /// `live_read` for Alondra's own work, on a reader the screens never wait for.
     pub fn own_read(&self) -> crate::domain_store::ReadTransaction<'_> {
