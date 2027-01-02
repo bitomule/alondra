@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "va999a9a2d7e0592f",
+  "version": "vef4696f7373a1308",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -140,7 +140,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_rename:default@6~codex",
+              "id": "account_rename:default@0~codex",
               "label": "Renombrar",
               "style": "secondary",
               "role": "neutral",
@@ -156,7 +156,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_models:default@6~codex",
+              "id": "account_models:default@0~codex",
               "label": "Actualizar modelos",
               "style": "secondary",
               "role": "neutral",
@@ -174,7 +174,7 @@
       "style": "list",
       "actions": [
         {
-          "id": "account_check:accounts@6",
+          "id": "account_check:accounts@0",
           "label": "Comprobar cuentas",
           "style": "secondary",
           "role": "neutral",
@@ -203,7 +203,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "provider_connect:claude@6",
+              "id": "provider_connect:claude@0",
               "label": "Conectar",
               "style": "primary",
               "role": "advance",
@@ -229,7 +229,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_add:codex@6",
+              "id": "account_add:codex@0",
               "label": "Añadir",
               "style": "primary",
               "role": "advance",
@@ -257,7 +257,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "provider_connect:antigravity@6",
+              "id": "provider_connect:antigravity@0",
               "label": "Conectar",
               "style": "primary",
               "role": "advance",

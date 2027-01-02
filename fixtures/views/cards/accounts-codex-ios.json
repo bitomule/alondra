@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "vcff9244ec58d9f3c",
+  "version": "v1141f83a6dfc87d5",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -140,7 +140,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_rename:default@6~codex",
+              "id": "account_rename:default@0~codex",
               "label": "Rename",
               "style": "secondary",
               "role": "neutral",
@@ -156,7 +156,7 @@
               "resolves_card": false
             },
             {
-              "id": "account_models:default@6~codex",
+              "id": "account_models:default@0~codex",
               "label": "Refresh models",
               "style": "secondary",
               "role": "neutral",
@@ -174,7 +174,7 @@
       "style": "list",
       "actions": [
         {
-          "id": "account_check:accounts@6",
+          "id": "account_check:accounts@0",
           "label": "Check accounts",
           "style": "secondary",
           "role": "neutral",
@@ -203,7 +203,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "provider_connect:claude@6",
+              "id": "provider_connect:claude@0",
               "label": "Connect",
               "style": "primary",
               "role": "advance",
@@ -229,7 +229,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "account_add:codex@6",
+              "id": "account_add:codex@0",
               "label": "Add",
               "style": "primary",
               "role": "advance",
@@ -257,7 +257,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "provider_connect:antigravity@6",
+              "id": "provider_connect:antigravity@0",
               "label": "Connect",
               "style": "primary",
               "role": "advance",

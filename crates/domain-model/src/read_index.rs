@@ -1255,7 +1255,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The item of a notice the index before listed, when nothing it is made of changed: the
-    /// notice, its task, what holds it and what it holds. Only its buttons move to this revision.
+    /// notice, its task, what holds it and what it holds.
     fn notice_kept(&self, i: &Interaction, blocked_by: &[InteractionId], blocks: &[InteractionId], holds_kept: bool) -> Option<InboxItem> {
         let (earlier, before) = self.before?;
         let state = self.state;
@@ -1275,9 +1275,7 @@ impl<'a> Builder<'a> {
         if !same_task || !earlier.interactions.holds(&i.id, i) || !prior.pending || prior.blocked_by != blocked_by || prior.blocks != blocks {
             return None;
         }
-        let mut item = prior.clone();
-        item.available_actions.iter_mut().for_each(|action| action.expected_revision = state.revision);
-        Some(item)
+        Some(prior.clone())
     }
 
     fn nodes(&self, index: &mut ReadIndex, mut waiting: HashMap<AgentId, Vec<InteractionId>>, moved: &Moved<'_>, unsettled: &Unsettled<'_>) {

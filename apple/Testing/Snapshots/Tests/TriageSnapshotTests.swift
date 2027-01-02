@@ -541,7 +541,7 @@ final class TriageSnapshotTests: XCTestCase {
             let card = try XCTUnwrap(document.sections.flatMap(\.items).compactMap { item -> Card? in
                 if case .card(let card) = item { card } else { nil }
             }.first)
-            XCTAssertEqual(card.actions.compactMap(\.id), ["detach_pr:github.com/example/repo#12@6"])
+            XCTAssertEqual(card.actions.compactMap(\.id), ["detach_pr:github.com/example/repo#12@1"])
             XCTAssertTrue(card.more.isEmpty)
             XCTAssertNil(card.reply)
             let store = try single(document, spanish: spanish)

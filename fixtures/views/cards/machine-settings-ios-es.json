@@ -4,7 +4,7 @@
   "view": "machine",
   "key": "machine",
   "client": "ios",
-  "version": "vdd5d2ef10572b0fc",
+  "version": "v25628973a2eac39c",
   "cursor": "cursor-1",
   "title": "Máquina",
   "status": {
@@ -113,7 +113,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "set_merge_method:merge_method@6",
+              "id": "set_merge_method:merge_method@0",
               "label": "Merge de las PR",
               "style": "secondary",
               "role": "neutral",
@@ -167,7 +167,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "set_branch_update:branch_update@6",
+              "id": "set_branch_update:branch_update@0",
               "label": "Actualizar la rama de un PR con main",
               "style": "secondary",
               "role": "neutral",
@@ -212,7 +212,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "set_limit:limit@6",
+              "id": "set_limit:limit@0",
               "label": "Nodos a la vez",
               "style": "secondary",
               "role": "neutral",
@@ -350,7 +350,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "remove_rule:rule-3@6",
+              "id": "remove_rule:rule-3@0",
               "label": "Quitar",
               "style": "destructive",
               "role": "risk",
@@ -375,7 +375,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "remove_rule:rule-4@6",
+              "id": "remove_rule:rule-4@0",
               "label": "Quitar",
               "style": "destructive",
               "role": "risk",

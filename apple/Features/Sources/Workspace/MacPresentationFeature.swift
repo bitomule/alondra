@@ -14,17 +14,6 @@ public enum MacContent: Equatable, Sendable {
 
 /// Per-window navigation and disclosure state. The service graph remains the sole
 /// owner of snapshots, drafts and mutations.
-/// The rows of a folded section, fetched when it is opened, and the page after them if there is one.
-public struct SectionPage: Equatable, Sendable {
-    public var items: [ViewItem]
-    public var more: More?
-
-    public init(items: [ViewItem], more: More?) {
-        self.items = items
-        self.more = more
-    }
-}
-
 @Reducer
 public struct MacPresentationFeature: Sendable {
     public init() {}
@@ -47,6 +36,8 @@ public struct MacPresentationFeature: Sendable {
         /// Folded sections of the detail view the user opened, and the rows they were sent when opened.
         public var openSections: Set<String> = []
         public var sectionPages: [String: SectionPage] = [:]
+        /// The sections whose next rows the user asked for.
+        var sectionsWantingMore: Set<String> = []
         public var selectedViewKey: String?
         /// Cards that arrived while another card was selected and have not been opened yet, in the sidebar's order.
         public var arrivals: [String] = []
@@ -156,8 +147,9 @@ public struct MacPresentationFeature: Sendable {
         case viewLoaded(String, ViewFetch)
         case viewFailed(String, String)
         case sectionToggled(ViewSection)
-        case sectionMore(String, key: String)
-        case sectionLoaded(String, ViewFetch, appending: Bool)
+        case sectionMore(String)
+        case sectionLoaded(String, of: String, SectionPage?)
+        case sectionFailed(String, of: String, String)
         /// The selected card no longer waits for the user: it is never shown, and the window says why.
         case settled(String)
         case beginViewAction(AlondraContract.Action, target: String? = nil)
@@ -208,7 +200,7 @@ public struct MacPresentationFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.mcpSignIn) var mcpSignIn
     @Dependency(\.viewsClient) var viewsClient
-    private enum CancelID: Hashable { case search, picker, undelivered, returned, replacement(String), confirmation(String), specEdit(String) }
+    private enum CancelID: Hashable { case search, picker, undelivered, returned, replacement(String), confirmation(String), specEdit(String), section(String) }
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
@@ -510,21 +502,26 @@ public struct MacPresentationFeature: Sendable {
                 state.detailDocument = state.specs.flatMap { $0.key.rawValue == key ? $0.document : nil }
                 state.openSections = []
                 state.sectionPages = [:]
+                state.sectionsWantingMore = []
                 return loadAndOpenView(key, visibleKeys: visibleViewKeys(state), carried: Self.carried(key, in: state.sidebarDocument))
             case .sectionToggled(let section):
                 guard state.openSections.insert(section.id).inserted else {
                     state.openSections.remove(section.id)
                     return .none
                 }
-                guard state.sectionPages[section.id] == nil, section.items.isEmpty, let more = section.more else { return .none }
-                return loadSection(section.id, key: more.key, appending: false)
-            case let .sectionMore(id, key):
-                return loadSection(id, key: key, appending: true)
-            case let .sectionLoaded(id, fetch, appending):
-                guard case let .document(document) = fetch,
-                      let loaded = document.sections.first(where: { $0.id == id }) else { return .none }
-                let before = appending ? state.sectionPages[id]?.items ?? [] : []
-                state.sectionPages[id] = SectionPage(items: before + loaded.items, more: loaded.more)
+                return readSection(section, &state)
+            case .sectionMore(let id):
+                guard let section = state.detailDocument?.sections.first(where: { $0.id == id }),
+                      state.sectionsWantingMore.insert(id).inserted else { return .none }
+                return readSection(section, &state)
+            case let .sectionLoaded(id, key, page):
+                guard key == state.detailDocument?.key else { return .none }
+                state.sectionsWantingMore.remove(id)
+                if let page { state.sectionPages[id] = page }
+            case let .sectionFailed(id, key, message):
+                guard key == state.detailDocument?.key else { return .none }
+                let asked = state.sectionsWantingMore.remove(id) != nil || state.sectionPages[id] == nil
+                if asked { state.viewError = message }
             case .appeared:
                 return .merge(loadAndOpenView("sidebar", visibleKeys: visibleViewKeys(state)), watchUndelivered(), watchReturned())
             case let .answerReturned(answer):
@@ -617,10 +614,9 @@ public struct MacPresentationFeature: Sendable {
                         return closeSettled(key, why: why, &state)
                     }
                     if key == state.selectedViewKey {
-                        let reopen = state.detailDocument?.version == document.version ? [] : document.sections.filter {
-                            state.openSections.contains($0.id) && state.sectionPages[$0.id] != nil
-                        }
+                        let isNew = state.detailDocument?.version != document.version
                         state.detailDocument = document
+                        let sections = isNew ? document.sections.filter { state.openSections.contains($0.id) }.map { readSection($0, &state) } : []
                         let specs = state.specs.follow(document, client: .mac).map(Action.specs)
                         state.$specEdits.withLock { $0.reconcile(document.version) }
                         if state.activeForm != nil,
@@ -642,9 +638,7 @@ public struct MacPresentationFeature: Sendable {
                             })
                             if let edited = edited ?? updated.initialValues["substitution_was_edited"] { state.actionFeature.fields["substitution_was_edited"] = edited }
                         }
-                        return .merge(reopen.compactMap { section in
-                            section.more.map { loadSection(section.id, key: $0.key, appending: false) }
-                        } + [specs])
+                        return .merge(sections + [specs])
                     }
                 } else { state.viewError = nil }
             case let .viewFailed(_, message): state.viewError = message
@@ -897,12 +891,24 @@ public struct MacPresentationFeature: Sendable {
         state.selectedViewKey.map { loadView($0, known: state.detailDocument?.version) } ?? .none
     }
 
-    private func loadSection(_ id: String, key: String, appending: Bool) -> Effect<Action> {
-        .run { [viewsClient] send in
-            do {
-                await send(.sectionLoaded(id, try await viewsClient.load(ViewKey(rawValue: key), nil), appending: appending))
-            } catch { await send(.viewFailed(key, ScreenFeature.State.failure(for: error))) }
+    /// The rows of a section that came folded without them. The ones on screen stay until the ones
+    /// that take their place arrive, all at once.
+    private func readSection(_ section: ViewSection, _ state: inout State) -> Effect<Action> {
+        let id = section.id
+        guard let document = state.detailDocument, section.items.isEmpty, section.more != nil else {
+            state.sectionPages[id] = nil
+            state.sectionsWantingMore.remove(id)
+            return .cancel(id: CancelID.section(id))
         }
+        guard let read = SectionRead(section, list: document.version, holding: state.sectionPages[id],
+                                     wantingMore: state.sectionsWantingMore.contains(id)) else {
+            state.sectionsWantingMore.remove(id)
+            return .none
+        }
+        return .run { [viewsClient, key = document.key] send in
+            do { await send(.sectionLoaded(id, of: key, try await read(viewsClient))) }
+            catch { await send(.sectionFailed(id, of: key, ScreenFeature.State.failure(for: error))) }
+        }.cancellable(id: CancelID.section(id), cancelInFlight: true)
     }
 
     private func loadPicker(query: String) -> Effect<Action> {
@@ -923,8 +929,15 @@ public struct MacPresentationFeature: Sendable {
                           .run { [viewsClient] _ in await viewsClient.openScreen("mac-presentation", visibleKeys) })
         }
         return .run { [viewsClient] send in
+            let viewKey = ViewKey(rawValue: key)
+            if await viewsClient.current(viewKey) != nil {
+                await viewsClient.openScreen("mac-presentation", visibleKeys)
+                if let document = await viewsClient.current(viewKey) {
+                    return await send(.viewLoaded(key, .document(document)))
+                }
+            }
             do {
-                let result = try await viewsClient.load(ViewKey(rawValue: key), nil)
+                let result = try await viewsClient.load(viewKey, nil)
                 await viewsClient.openScreen("mac-presentation", visibleKeys)
                 await send(.viewLoaded(key, result))
             } catch { await send(.viewFailed(key, ScreenFeature.State.failure(for: error))) }

@@ -4,7 +4,7 @@
   "view": "machine",
   "key": "machine",
   "client": "ios",
-  "version": "v0a45337415b208d3",
+  "version": "v07c1e0f2ce653e3b",
   "cursor": "cursor-1",
   "title": "Machine",
   "status": {
@@ -113,7 +113,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "set_merge_method:merge_method@6",
+              "id": "set_merge_method:merge_method@0",
               "label": "PR merges",
               "style": "secondary",
               "role": "neutral",
@@ -167,7 +167,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "set_branch_update:branch_update@6",
+              "id": "set_branch_update:branch_update@0",
               "label": "Update a PR's branch with main",
               "style": "secondary",
               "role": "neutral",
@@ -212,7 +212,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "set_limit:limit@6",
+              "id": "set_limit:limit@0",
               "label": "Nodes at once",
               "style": "secondary",
               "role": "neutral",
@@ -350,7 +350,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "remove_rule:rule-3@6",
+              "id": "remove_rule:rule-3@0",
               "label": "Remove",
               "style": "destructive",
               "role": "risk",
@@ -375,7 +375,7 @@
           "struck": false,
           "actions": [
             {
-              "id": "remove_rule:rule-4@6",
+              "id": "remove_rule:rule-4@0",
               "label": "Remove",
               "style": "destructive",
               "role": "risk",

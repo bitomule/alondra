@@ -181,12 +181,13 @@ impl DomainState {
         if let Some(check) = BUTTON_CHECK.get() {
             check(self, &actor, &envelope, error.as_ref());
         }
+        let expected_revision = self.subject_revision(&envelope.command).unwrap_or(self.revision);
         AvailableAction {
             kind: kind.into(),
             enabled: error.is_none(),
             refusal: error.as_ref().map(DomainError::why),
             disabled_reason: error.map(|e| e.code),
-            expected_revision: self.revision,
+            expected_revision,
             presentation_id: presentation,
             expected_head: head,
             pr_id,
@@ -480,7 +481,7 @@ impl DomainState {
                     enabled: read_by.is_empty(),
                     disabled_reason: (!read_by.is_empty()).then(|| "already_read".into()),
                     refusal: None,
-                    expected_revision: self.revision,
+                    expected_revision: i.revision,
                     presentation_id: None,
                     expected_head: None, pr_id: None,
                 }],
@@ -512,7 +513,7 @@ impl DomainState {
                         enabled,
                         disabled_reason: reason,
                         refusal: None,
-                        expected_revision: self.revision,
+                        expected_revision: i.revision,
                         presentation_id: None,
                         expected_head: None, pr_id: None,
                     }],
@@ -632,7 +633,7 @@ impl DomainState {
             enabled: open,
             disabled_reason: (!open).then(|| "invalid_action_for_kind".into()),
             refusal: None,
-            expected_revision: self.revision,
+            expected_revision: i.revision,
             presentation_id: None,
             expected_head: None, pr_id: None,
         })

@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:github.com/bitomule/alondra#17",
   "client": "ios",
-  "version": "v50fd96bd5c20034f",
+  "version": "v8af151c6840cc74e",
   "cursor": "cursor-1",
   "title": "Review the result · alondra#17",
   "status": {
@@ -77,7 +77,7 @@
             "summary": "1 punto"
           },
           "reply": {
-            "id": "changes:github.com/bitomule/alondra#17@9~11111111",
+            "id": "changes:github.com/bitomule/alondra#17@8~11111111",
             "label": "Pedir cambios",
             "style": "secondary",
             "role": "neutral",

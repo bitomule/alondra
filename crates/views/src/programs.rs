@@ -37,7 +37,7 @@ fn program_items(context: &RenderContext<'_>, shown: &ProgramRow) -> Vec<Item> {
             ProgramAction::Retry => (Verb::ProgramUpdate, updates::retry_button(lang), Style::Primary),
             ProgramAction::Cancel => (Verb::ProgramCancel, updates::cancel_button(lang), Style::Secondary),
         };
-        row.actions.extend(common::action(verb, id, context.domain.revision, label, style));
+        row.actions.extend(common::action(verb, id, common::ANY_MOMENT, label, style));
     }
     let ended = shown.finished_minutes_ago.map(|minutes| match minutes {
         ..1 => t!(lang, "just now", "ahora mismo").into(),
@@ -62,7 +62,7 @@ fn automatic_section(context: &RenderContext<'_>, programs: &ProgramsSnapshot) -
         elapsed: None,
     });
     let label = if on { t!(lang, "Turn off", "Desactivar") } else { t!(lang, "Turn on", "Activar") };
-    if let Some(mut action) = common::action(Verb::ProgramsAutomatic, "view", context.domain.revision, label, Style::Secondary) {
+    if let Some(mut action) = common::action(Verb::ProgramsAutomatic, "view", common::ANY_MOMENT, label, Style::Secondary) {
         action.option_id = Some(if on { "off" } else { "on" }.into());
         switch.actions.push(action);
     }
@@ -77,7 +77,7 @@ fn check_section(context: &RenderContext<'_>, programs: &ProgramsSnapshot) -> su
     };
     let mut row = plain_row("check", t!(lang, "Last check", "Última comprobación").into(), Some(checked));
     let label = if programs.checking { t!(lang, "Checking…", "Comprobando…") } else { updates::check_now_button(lang) };
-    if let Some(mut action) = common::action(Verb::ProgramsCheck, "view", context.domain.revision, label, Style::Secondary) {
+    if let Some(mut action) = common::action(Verb::ProgramsCheck, "view", common::ANY_MOMENT, label, Style::Secondary) {
         action.enabled = !programs.checking;
         row.actions.push(action);
     }

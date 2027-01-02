@@ -3126,6 +3126,60 @@ fn revision_checks_are_per_subject_and_invalidation_dates_decisions() {
     );
 }
 
+#[test]
+fn a_button_drawn_earlier_works_until_its_own_subject_changes() {
+    let mut s = fixture();
+    let press = |s: &DomainState, at: Revision, command: Command| {
+        s.clone().execute(&user(), &CommandEnvelope {
+            protocol_version: 2, data_epoch: s.data_epoch.clone(), command_id: "press".into(), expected_revision: at, command,
+        }).map_err(|error| error.code)
+    };
+    let request = |id: &str| Command::CreateRequest { request_id: id.into(), body: "More".into(), auto_merge: false, maintenance: false, message: false };
+    let task = |id: &str, request: &str| Command::CreateTask {
+        priority: Default::default(), plan_items: None, continues: None, task_id: id.into(), request_id: request.into(), title: "More".into(),
+        agent_id: None, review_prs: false, dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")),
+    };
+    let raise = Command::SetPriority { task_id: "t".into(), priority: TaskPriority::High };
+    let withdraw = Command::CloseRequest { covered_by: vec![], outcome: None, request_id: "later".into(), answer: None,
+        withdrawn: true, title: None, headline: None, folded_into: None };
+    exec(&mut s, user(), request("later")).unwrap();
+    let (task_drawn, request_drawn) = (s.tasks[&"t".into()].revision, s.request_revision(&"later".into()));
+
+    exec(&mut s, user(), request("elsewhere")).unwrap();
+    press(&s, task_drawn, raise.clone()).unwrap();
+    press(&s, request_drawn, withdraw.clone()).unwrap();
+
+    exec(&mut s, orchestrator(), task("t-later", "later")).unwrap();
+    assert_eq!(press(&s, request_drawn, withdraw).unwrap_err(), "stale_revision");
+    exec(&mut s, user(), Command::SetPriority { task_id: "t".into(), priority: TaskPriority::Low }).unwrap();
+    assert_eq!(press(&s, task_drawn, raise).unwrap_err(), "stale_revision");
+}
+
+#[test]
+fn clearing_takes_the_ended_work_the_list_showed_and_leaves_what_ended_later() {
+    let mut s = fixture();
+    let owner = s.tasks[&"t".into()].request_id.clone();
+    for id in ["shown", "later"] {
+        exec(&mut s, orchestrator(), Command::CreateTask {
+            priority: Default::default(), plan_items: None, continues: None, task_id: id.into(), request_id: owner.clone(),
+            title: id.into(), agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
+            launch: Some(LaunchPlan::new("node", "/tmp")),
+        }).unwrap();
+    }
+    let cancel = |s: &mut DomainState, id: &str| {
+        exec(s, user(), Command::CancelTask { task_id: id.into(), reason: None }).unwrap();
+        receipt(s, id);
+    };
+    cancel(&mut s, "shown");
+    let drawn = s.ended_revision();
+    exec(&mut s, user(), Command::SetPriority { task_id: "t".into(), priority: TaskPriority::High }).unwrap();
+    assert_eq!(s.ended_revision(), drawn, "what happens to open work leaves the button as it was");
+    cancel(&mut s, "later");
+    exec(&mut s, user(), Command::ClearCompleted { seen: drawn }).unwrap();
+    assert!(s.tasks[&"shown".into()].archived);
+    assert!(!s.tasks[&"later".into()].archived);
+}
+
 struct Ids {
     task: &'static str,
     agent: &'static str,

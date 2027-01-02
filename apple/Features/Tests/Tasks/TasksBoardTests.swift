@@ -166,7 +166,7 @@ final class TasksBoardTests: XCTestCase {
         let rows = page.sections.first { $0.id == "finished" }?.items.compactMap { item -> Row? in
             if case .row(let row) = item { row } else { nil }
         } ?? []
-        let board = TasksBoard(document: try Fixtures.document("tasks-ios"), pages: ["finished": TasksPage(rows: rows, more: nil)])
+        let board = TasksBoard(document: try Fixtures.document("tasks-ios"), pages: ["finished": SectionPage(rows: rows, more: nil)])
 
         XCTAssertFalse(rows.isEmpty)
         XCTAssertNil(board.finished.requests.first { $0.id == "r-answer" }, "its answer is on its card in the inbox")
@@ -203,7 +203,7 @@ final class TasksBoardTests: XCTestCase {
             }.last
         )
         let more = try ContractCodec.decode(More.self, from: Data(#"{"key":"tasks?section=finished&after=40","remaining":2}"#.utf8))
-        let page = TasksPage(rows: [next], more: more)
+        let page = SectionPage(rows: [next], more: more)
 
         let board = TasksBoard(document: document, pages: ["finished": page])
 
