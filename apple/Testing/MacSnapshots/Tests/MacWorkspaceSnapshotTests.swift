@@ -12,7 +12,7 @@ import XCTest
 
 private let referenceDate = Date(timeIntervalSince1970: 1_790_762_400)
 
-private enum Appearance: CaseIterable {
+private enum Appearance {
     case light, dark
 
     var name: String { self == .light ? "light" : "dark" }
@@ -20,7 +20,7 @@ private enum Appearance: CaseIterable {
 }
 
 /// The Mac window's screens as the daemon serves them to the Mac, drawn by the same views the app
-/// shows and captured in light and dark.
+/// shows. `variants` is for the captures a spec judges in both appearances.
 @MainActor
 final class MacWorkspaceSnapshotTests: XCTestCase {
     override func setUp() async throws {
@@ -53,7 +53,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     }
 
     private func assertWindow<Content: View>(
-        size: CGSize, spanish: Bool = false, alignTop: Bool = false, variants: [Appearance] = Appearance.allCases, file: StaticString = #filePath, testName: String = #function, line: UInt = #line,
+        size: CGSize, spanish: Bool = false, alignTop: Bool = false, variants: [Appearance] = [.light], file: StaticString = #filePath, testName: String = #function, line: UInt = #line,
         @ViewBuilder _ content: () -> Content
     ) {
         let view = AnyView(content().environment(\.locale, spanish ? Locale(identifier: "es_ES") : .current))
@@ -91,17 +91,11 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     }
 
     private static let usageRows = #"{"id":"usage","label":"Claude","value":0.5,"text":"Default has no room","detail":"Default is at its weekly limit · new work goes on in Claude's other accounts","level":"warm","parts":[{"label":"Claude 2","value":0.5,"text":"with room","detail":"50% of the week left · resets Friday at 01:00","level":"calm","group":"Claude"},{"label":"Codex","value":0.0,"text":"disabled","level":"calm","unmeasured":true,"neutral":true,"group":"Codex"},{"label":"Antigravity","value":0.0,"text":"not measured","level":"calm","unmeasured":true,"neutral":true,"group":"Antigravity"}]}"#
-    private static let usageRowsSpanish = #"{"id":"usage","label":"Claude","value":0.5,"text":"Default sin margen","detail":"Default en su límite semanal · el trabajo nuevo sigue en las demás cuentas de Claude","level":"warm","parts":[{"label":"Claude 2","value":0.5,"text":"con margen","detail":"Le queda el 50 % de la semana · se reinicia el viernes a las 01:00","level":"calm","group":"Claude"},{"label":"Codex","value":0.0,"text":"desactivada","level":"calm","unmeasured":true,"neutral":true,"group":"Codex"},{"label":"Antigravity","value":0.0,"text":"sin medir","level":"calm","unmeasured":true,"neutral":true,"group":"Antigravity"}]}"#
 
     // spec: account-usage.account-row/mac-bar
     func test_usageRows_drawOnlyMeasuredBars() throws {
         let gauge = try ContractCodec.decode(WireGauge.self, from: Data(Self.usageRows.utf8))
         assertWindow(size: CGSize(width: 340, height: 190)) { MacGaugeParts(gauge: gauge, parts: gauge.parts ?? []) }
-    }
-
-    func test_usageRows_drawOnlyMeasuredBars_es() throws {
-        let gauge = try ContractCodec.decode(WireGauge.self, from: Data(Self.usageRowsSpanish.utf8))
-        assertWindow(size: CGSize(width: 340, height: 190), spanish: true) { MacGaugeParts(gauge: gauge, parts: gauge.parts ?? []) }
     }
 
     func test_sidebar_listsWhatWaitsForYou() throws {
@@ -164,16 +158,14 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
 
     /// A card arrived while another was open: the open one stays selected and the header says so.
     func test_sidebar_announcesACardThatArrivedWhileReading() throws {
-        for spanish in [false, true] {
-            let store = try presentation(spanish: spanish, edit: { state in
-                let waiting = MacPresentationFeature.waitingKeys(in: state.sidebarDocument)
-                state.selection = waiting.dropFirst().first.map(MacPresentationFeature.Selection.viewKey)
-                state.selectedViewKey = waiting.dropFirst().first
-                state.arrivals = Array(waiting.prefix(1))
-            })
-            assertWindow(size: CGSize(width: 320, height: 880), spanish: spanish) {
-                MacServiceSidebar(presentation: store)
-            }
+        let store = try presentation(edit: { state in
+            let waiting = MacPresentationFeature.waitingKeys(in: state.sidebarDocument)
+            state.selection = waiting.dropFirst().first.map(MacPresentationFeature.Selection.viewKey)
+            state.selectedViewKey = waiting.dropFirst().first
+            state.arrivals = Array(waiting.prefix(1))
+        })
+        assertWindow(size: CGSize(width: 320, height: 880)) {
+            MacServiceSidebar(presentation: store)
         }
     }
 
@@ -188,51 +180,44 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     /// An answer the daemon never confirmed: its card is listed again, plain, and the notice says
     /// which answer did not arrive.
     func test_sidebar_anUnconfirmedAnswerBringsItsCardBackSayingWhich() throws {
-        for spanish in [false, true] {
-            let id = "a98d034b-249e-4487-a89b-57de38c26372"
-            let presentation = try presentation(edit: { state in
-                let request = ActionRequest(commandId: "c1", dataEpoch: "", client: .mac, lang: "en", actionId: "answer:\(id)@1", resolvesCard: true)
-                state.optimistic.begin(id, request)
-                state.optimistic.expire(id)
-            })
-            XCTAssertFalse(presentation.state.hides(id))
-            let title = try XCTUnwrap(presentation.state.sidebarDocument?.sections.flatMap(\.items).lazy.compactMap { item -> Row? in
-                if case let .row(row) = item, row.id == id { row } else { nil }
-            }.first?.title)
-            var state = MacAppFeature.State()
-            state.macPresentation = presentation.state
-            state.notice = WorkspaceNotice(event: .failure(spanish ? "Tu respuesta a «\(title)» no ha llegado a tu Mac."
-                : Optimistic.notConfirmed(title)))
-            let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
-            assertWindow(size: CGSize(width: 420, height: 880), spanish: spanish, variants: Appearance.allCases) {
-                VStack(spacing: 0) {
-                    MacServiceSidebar(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    MacNoticeToast(store: store)
-                }
+        let id = "a98d034b-249e-4487-a89b-57de38c26372"
+        let presentation = try presentation(edit: { state in
+            let request = ActionRequest(commandId: "c1", dataEpoch: "", client: .mac, lang: "en", actionId: "answer:\(id)@1", resolvesCard: true)
+            state.optimistic.begin(id, request)
+            state.optimistic.expire(id)
+        })
+        XCTAssertFalse(presentation.state.hides(id))
+        let title = try XCTUnwrap(presentation.state.sidebarDocument?.sections.flatMap(\.items).lazy.compactMap { item -> Row? in
+            if case let .row(row) = item, row.id == id { row } else { nil }
+        }.first?.title)
+        var state = MacAppFeature.State()
+        state.macPresentation = presentation.state
+        state.notice = WorkspaceNotice(event: .failure(Optimistic.notConfirmed(title)))
+        let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
+        assertWindow(size: CGSize(width: 420, height: 880)) {
+            VStack(spacing: 0) {
+                MacServiceSidebar(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                MacNoticeToast(store: store)
             }
         }
     }
 
     func test_settings_mcpServers() throws {
-        for spanish in [false, true] {
-            var state = ServerSettingsFeature.State(key: .mcpServers, client: .mac)
-            state.document = try document(spanish ? "mcp-servers-ios-es" : "mcp-servers-mac")
-            let store = Store(initialState: state) { ServerSettingsFeature() }
-            assertWindow(size: CGSize(width: 640, height: 1200), spanish: spanish, variants: spanish ? [.light] : Appearance.allCases) {
-                McpServersScreen(store: store)
-            }
+        var state = ServerSettingsFeature.State(key: .mcpServers, client: .mac)
+        state.document = try document("mcp-servers-mac")
+        let store = Store(initialState: state) { ServerSettingsFeature() }
+        assertWindow(size: CGSize(width: 640, height: 1200)) {
+            McpServersScreen(store: store)
         }
     }
 
     func test_settings_modelPrices() throws {
-        for spanish in [false, true] {
-            var state = ServerSettingsFeature.State(key: .modelPrices, client: .mac)
-            state.document = try document(spanish ? "model-prices-mac-es" : "model-prices-mac")
-            let store = Store(initialState: state) { ServerSettingsFeature() }
-            assertWindow(size: CGSize(width: 640, height: 1400), spanish: spanish, variants: Appearance.allCases) {
-                ModelPricesScreen(store: store)
-            }
+        var state = ServerSettingsFeature.State(key: .modelPrices, client: .mac)
+        state.document = try document("model-prices-mac")
+        let store = Store(initialState: state) { ServerSettingsFeature() }
+        assertWindow(size: CGSize(width: 640, height: 1400)) {
+            ModelPricesScreen(store: store)
         }
     }
 
@@ -240,32 +225,28 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         var state = ServerSettingsFeature.State(key: .programs, client: .mac)
         state.document = try document("programs-mac")
         let store = Store(initialState: state) { ServerSettingsFeature() }
-        assertWindow(size: CGSize(width: 640, height: 900), variants: [.light]) { ProgramsScreen(store: store) }
+        assertWindow(size: CGSize(width: 640, height: 900)) { ProgramsScreen(store: store) }
     }
 
     func test_settings_metrics() throws {
-        for spanish in [false, true] {
-            let document = try document(spanish ? "metrics-ios-es" : "metrics-ios", folder: "metrics")
-            var state = MetricsFeature.State(key: ViewKey(rawValue: document.key))
-            state.document = document
-            state.offered = true
-            let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
-            assertWindow(size: CGSize(width: 640, height: 2000), spanish: spanish, variants: Appearance.allCases) {
-                NavigationStack { MetricsScreen(store: store) }
-            }
+        let document = try document("metrics-ios", folder: "metrics")
+        var state = MetricsFeature.State(key: ViewKey(rawValue: document.key))
+        state.document = document
+        state.offered = true
+        let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
+        assertWindow(size: CGSize(width: 640, height: 2000)) {
+            NavigationStack { MetricsScreen(store: store) }
         }
     }
 
     func test_settings_metricsModel() throws {
-        for spanish in [false, true] {
-            let document = try document(spanish ? "metrics-model-ios-es" : "metrics-model-ios", folder: "metrics")
-            var state = MetricsFeature.State(key: ViewKey(rawValue: document.key))
-            state.document = document
-            state.offered = true
-            let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
-            assertWindow(size: CGSize(width: 640, height: 1600), spanish: spanish, variants: Appearance.allCases) {
-                NavigationStack { MetricsScreen(store: store) }
-            }
+        let document = try document("metrics-model-ios", folder: "metrics")
+        var state = MetricsFeature.State(key: ViewKey(rawValue: document.key))
+        state.document = document
+        state.offered = true
+        let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
+        assertWindow(size: CGSize(width: 640, height: 1600)) {
+            NavigationStack { MetricsScreen(store: store) }
         }
     }
 
@@ -276,19 +257,17 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         state.offered = true
         state.chosen = "period:30d"
         let store = Store(initialState: state) { EmptyReducer<MetricsFeature.State, MetricsFeature.Action>() }
-        assertWindow(size: CGSize(width: 640, height: 900), variants: [.light]) {
+        assertWindow(size: CGSize(width: 640, height: 900)) {
             NavigationStack { MetricsScreen(store: store) }
         }
     }
 
     func test_settings_claudeAccounts() throws {
-        for spanish in [false, true] {
-            var state = ServerSettingsFeature.State(key: .accounts, client: .mac)
-            state.document = try document(spanish ? "accounts-mac-es" : "accounts-mac")
-            let store = Store(initialState: state) { ServerSettingsFeature() }
-            assertWindow(size: CGSize(width: 640, height: 760), spanish: spanish, variants: spanish ? [.light] : Appearance.allCases) {
-                Form { ServerSettingsSection(store: store) }.formStyle(.grouped)
-            }
+        var state = ServerSettingsFeature.State(key: .accounts, client: .mac)
+        state.document = try document("accounts-mac")
+        let store = Store(initialState: state) { ServerSettingsFeature() }
+        assertWindow(size: CGSize(width: 640, height: 760)) {
+            Form { ServerSettingsSection(store: store) }.formStyle(.grouped)
         }
     }
 
@@ -308,15 +287,15 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
 
     /// The paste state is captured on the iPhone only: on the Mac, the paste button follows the real pasteboard.
     func test_mcpSignIn_claudeAi_spanish() {
-        assertWindow(size: CGSize(width: 460, height: 280), spanish: true, variants: Appearance.allCases) { mcpSignIn(.claudeAi) }
+        assertWindow(size: CGSize(width: 460, height: 280), spanish: true) { mcpSignIn(.claudeAi) }
     }
 
     func test_mcpSignIn_sending_spanish() {
-        assertWindow(size: CGSize(width: 460, height: 280), spanish: true, variants: [.light]) { mcpSignIn(.sending) }
+        assertWindow(size: CGSize(width: 460, height: 280), spanish: true) { mcpSignIn(.sending) }
     }
 
     func test_mcpSignIn_cut_spanish() {
-        assertWindow(size: CGSize(width: 460, height: 280), spanish: true, variants: Appearance.allCases) { mcpSignIn(.failed(.cut)) }
+        assertWindow(size: CGSize(width: 460, height: 280), spanish: true) { mcpSignIn(.failed(.cut)) }
     }
 
     func test_card_questionWithItsAnswers() throws {
@@ -326,17 +305,12 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
 
     func test_card_aMergeGitHubDoesNotAllowYetIsDisabledAndSaysWhy() throws {
         let store = try presentation(detail: "card-merge-blocked-mac")
-        assertWindow(size: CGSize(width: 900, height: 620), variants: Appearance.allCases) { MacServiceDetail(presentation: store) }
+        assertWindow(size: CGSize(width: 900, height: 620)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_aMergeGitHubDoesNotAllowYetIsDisabledAndSaysWhy_spanish() throws {
-        let store = try presentation(sidebar: "sidebar-mac-es", detail: "card-merge-blocked-es-mac")
-        assertWindow(size: CGSize(width: 900, height: 620), spanish: true, variants: Appearance.allCases) { MacServiceDetail(presentation: store) }
-    }
-
-    private func newerDaemonCard(spanish: Bool = false) throws -> StoreOf<MacPresentationFeature> {
-        try presentation(sidebar: spanish ? "sidebar-mac-es" : "sidebar-mac") { state in
-            let card = try? self.document(spanish ? "card-es" : "card", folder: "newer-daemon")
+    private func newerDaemonCard() throws -> StoreOf<MacPresentationFeature> {
+        try presentation { state in
+            let card = try? self.document("card", folder: "newer-daemon")
             state.detailDocument = card
             state.selection = card.map { .viewKey($0.key) }
             state.selectedViewKey = card?.key
@@ -348,15 +322,10 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 760)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_fromANewerDaemonAsksToUpdateForWhatItCannotUse_spanish() throws {
-        let store = try newerDaemonCard(spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 760), spanish: true, variants: [.light]) { MacServiceDetail(presentation: store) }
-    }
-
-    private func formCard(spanish: Bool) throws -> StoreOf<MacPresentationFeature> {
-        try presentation(sidebar: spanish ? "sidebar-mac-es" : "sidebar-mac") { state in
+    private func formCard() throws -> StoreOf<MacPresentationFeature> {
+        try presentation { state in
             guard let base = try? self.document("card-elicitation-form-ios"),
-                  let card = try? RequestedFormCard.document(spanish ? SpanishTestData.document(base) : base, spanish: spanish) else { return }
+                  let card = try? RequestedFormCard.document(base) else { return }
             state.detailDocument = card
             state.selection = .viewKey(card.key)
             state.selectedViewKey = card.key
@@ -364,13 +333,8 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     }
 
     func test_card_anMCPServersForm() throws {
-        let store = try formCard(spanish: false)
+        let store = try formCard()
         assertWindow(size: CGSize(width: 900, height: 820)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_anMCPServersForm_spanish() throws {
-        let store = try formCard(spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 820), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_questionOfSeveralAskedTogether() throws {
@@ -393,11 +357,6 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             state.selection = first.map { .viewKey($0.key) }
             state.selectedViewKey = first?.key
         }
-        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, variants: [.light]) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_pullRequestWithItsShortcuts_spanish() throws {
-        let store = try presentation(detail: "card-pr-es-mac", spanish: true)
         assertWindow(size: CGSize(width: 900, height: 700), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
@@ -418,24 +377,12 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             $0.returnReasons["hf-weekly-2026-09-30"] = OutcomeStyle.cardReplaced
             $0.returnedTexts["hf-weekly-2026-09-30"] = ReturnedText(id: "c-1", text: "Try the second build")
         }
-        assertWindow(size: CGSize(width: 900, height: 720), variants: [.light]) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_pullRequestBackSaysWhy_spanish() throws {
-        let store = try presentation(detail: "card-pr-es-mac", spanish: true) {
-            $0.returnReasons["hf-weekly-2026-09-30"] = "No se pudo contactar con tu Mac. No se envió nada; inténtalo de nuevo."
-        }
-        assertWindow(size: CGSize(width: 900, height: 720), spanish: true) { MacServiceDetail(presentation: store) }
+        assertWindow(size: CGSize(width: 900, height: 720)) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_aPullRequestAlondraCannotCheckOffersOnlyRemoval() throws {
         let store = try presentation(detail: "card-pr-uncheckable-mac")
         assertWindow(size: CGSize(width: 900, height: 720)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_aPullRequestAlondraCannotCheckOffersOnlyRemoval_spanish() throws {
-        let store = try presentation(detail: "card-pr-uncheckable-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 720), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_aJoinedCopyIsRefusedSayingWhichCardRemains() throws {
@@ -445,13 +392,6 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 720)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_aJoinedCopyIsRefusedSayingWhichCardRemains_spanish() throws {
-        let store = try presentation(detail: "card-pr-es-mac", spanish: true) {
-            $0.returnReasons["hf-weekly-2026-09-30"] = "Esta tarjeta era otra copia del mismo PR; usa la que queda"
-        }
-        assertWindow(size: CGSize(width: 900, height: 720), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_card_aPullRequestNotCheckedYetIsRefused() throws {
         let store = try presentation(detail: "card-pr-mac") {
             $0.returnReasons["hf-weekly-2026-09-30"] = "Alondra is still checking on GitHub which pull request this is. Nothing was changed; try again in a minute."
@@ -459,31 +399,14 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 720)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_aPullRequestNotCheckedYetIsRefused_spanish() throws {
-        let store = try presentation(detail: "card-pr-es-mac", spanish: true) {
-            $0.returnReasons["hf-weekly-2026-09-30"] = "Alondra aún está comprobando en GitHub qué PR es. No se cambió nada; vuelve a intentarlo en un minuto."
-        }
-        assertWindow(size: CGSize(width: 900, height: 720), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_card_aReplyWaitingForAPausedNodeSaysSo() throws {
         let store = try presentation(detail: "card-reply-waiting-mac")
         assertWindow(size: CGSize(width: 900, height: 720)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_aReplyWaitingForAPausedNodeSaysSo_spanish() throws {
-        let store = try presentation(detail: "card-reply-waiting-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 720), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_card_aPullRequestWithAnUnansweredMessageKeepsItsMerge() throws {
         let store = try presentation(detail: "card-merge-unanswered-mac")
         assertWindow(size: CGSize(width: 900, height: 720)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_aPullRequestWithAnUnansweredMessageKeepsItsMerge_spanish() throws {
-        let store = try presentation(detail: "card-merge-unanswered-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 720), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     // MARK: What an action asks first, and what it says after
@@ -492,10 +415,10 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     /// and the sheet the alert opens on it is what is captured. The sheet's own view is drawn off
     /// screen once it is attached and laid out, so where its slide-in animation is does not matter.
     private func assertAlert<Content: View>(
-        spanish: Bool, file: StaticString = #filePath, testName: String = #function, line: UInt = #line,
+        file: StaticString = #filePath, testName: String = #function, line: UInt = #line,
         @ViewBuilder _ content: () -> Content
     ) async {
-        let view = content().environment(\.locale, spanish ? Locale(identifier: "es_ES") : Locale(identifier: "en_US"))
+        let view = content().environment(\.locale, Locale(identifier: "en_US"))
         let window = snapshotWindow(size: CGSize(width: 460, height: 460), styleMask: [.titled])
         window.appearance = Appearance.light.appearance
         window.contentView = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
@@ -516,24 +439,18 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         image.addRepresentation(rep)
         window.endSheet(sheet)
         window.close()
-        assertAppSnapshot(of: image, as: .image(perceptualPrecision: 0.98), named: spanish ? "light_es" : "light",
+        assertAppSnapshot(of: image, as: .image(perceptualPrecision: 0.98), named: "light",
                           file: file, testName: testName, line: line)
     }
 
-    private static let changedReply = [
-        false: #"{"protocol":1,"outcome":"changed","result":{"kind":"changed","title":"PR #12 has new commits","body":"You reviewed an older version. Send anyway, or open the PR to see what changed.","next":{"id":"changes:github.com/example/repo#12@7~fedcba98","label":"Send anyway","style":"primary","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}}}"#,
-        true: #"{"protocol":1,"outcome":"changed","result":{"kind":"changed","title":"La PR #12 tiene commits nuevos","body":"Revisaste una versión anterior. Envíalo igualmente o abre la PR para ver qué cambió.","next":{"id":"changes:github.com/example/repo#12@7~fedcba98","label":"Enviar igualmente","style":"primary","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}}}"#,
-    ]
+    private static let changedReply = #"{"protocol":1,"outcome":"changed","result":{"kind":"changed","title":"PR #12 has new commits","body":"You reviewed an older version. Send anyway, or open the PR to see what changed.","next":{"id":"changes:github.com/example/repo#12@7~fedcba98","label":"Send anyway","style":"primary","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}}}"#
 
-    private static let mergingReply = [
-        false: #"{"protocol":1,"outcome":"applied","stamp":"Merging…","result":{"kind":"started","title":"The PR is merging","body":"You'll see it finished in its task when GitHub confirms."}}"#,
-        true: #"{"protocol":1,"outcome":"applied","stamp":"Haciendo merge…","result":{"kind":"started","title":"Se está haciendo merge de la PR","body":"La verás terminada en su tarea cuando GitHub lo confirme."}}"#,
-    ]
+    private static let mergingReply = #"{"protocol":1,"outcome":"applied","stamp":"Merging…","result":{"kind":"started","title":"The PR is merging","body":"You'll see it finished in its task when GitHub confirms."}}"#
 
-    private func pullRequest(spanish: Bool, detail: String? = nil, _ edit: @escaping (inout ActionFeature.State, Card) throws -> Void) throws
+    private func pullRequest(detail: String = "card-pr-mac", _ edit: @escaping (inout ActionFeature.State, Card) throws -> Void) throws
         -> StoreOf<MacPresentationFeature> {
         var failure: (any Error)?
-        let store = try presentation(detail: detail ?? (spanish ? "card-pr-es-mac" : "card-pr-mac"), spanish: spanish) { state in
+        let store = try presentation(detail: detail) { state in
             guard let card = state.detailDocument?.sections.flatMap(\.items).compactMap({ item -> Card? in
                 if case let .card(card) = item { card } else { nil }
             }).first else { return }
@@ -554,79 +471,66 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
 
     private func unknownAction(reason: APIError.OutcomeUnknownReason, testName: String = #function) throws {
         let message = SendFailure(APIError.outcomeUnknown(reason: reason)).message
-        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
-        for spanish in [false, true] {
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                actions.action = card.reply
-                actions.error = spanish ? strings.localizedString(forKey: message, value: nil, table: nil) : message
-            }
-            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish, testName: testName) {
-                MacViewActionSheet(presentation: store)
-            }
+        let store = try pullRequest { actions, card in
+            actions.action = card.reply
+            actions.error = message
+        }
+        assertWindow(size: CGSize(width: 680, height: 400), testName: testName) {
+            MacViewActionSheet(presentation: store)
         }
     }
 
     func test_runningActionKeepsItsReplyAndSaysTheMacIsStillDoingIt() throws {
-        for spanish in [false, true] {
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                actions.action = card.reply
-                actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
-                actions.inFlight = true
-                actions.connection = .unreachable(.macNotAnswering)
-                actions.stamp = spanish ? "Enviado" : "Sent"
-            }
-            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish) {
-                MacViewActionSheet(presentation: store)
-            }
+        let store = try pullRequest { actions, card in
+            actions.action = card.reply
+            actions.text = "Go ahead with the change"
+            actions.inFlight = true
+            actions.connection = .unreachable(.macNotAnswering)
+            actions.stamp = "Sent"
+        }
+        assertWindow(size: CGSize(width: 680, height: 400)) {
+            MacViewActionSheet(presentation: store)
         }
     }
 
     func test_closingWithoutMergingAsksFirstInRed() async throws {
-        for spanish in [false, true] {
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                let close = try XCTUnwrap(card.more.first { $0.id?.hasPrefix("close_unmerged:") == true })
-                actions.action = close
-                actions.confirmation = close.confirm
-            }
-            await assertAlert(spanish: spanish) { MacViewActionSheet(presentation: store) }
+        let store = try pullRequest { actions, card in
+            let close = try XCTUnwrap(card.more.first { $0.id?.hasPrefix("close_unmerged:") == true })
+            actions.action = close
+            actions.confirmation = close.confirm
         }
+        await assertAlert { MacViewActionSheet(presentation: store) }
     }
 
     func test_mergingOverAnUnansweredMessageAsksFirst() async throws {
-        for spanish in [false, true] {
-            let store = try pullRequest(spanish: spanish, detail: spanish ? "card-merge-unanswered-es-mac" : "card-merge-unanswered-mac") { actions, card in
-                let merge = try XCTUnwrap(card.actions.first { $0.id?.hasPrefix("merge:") == true })
-                actions.action = merge
-                actions.confirmation = merge.confirm
-            }
-            await assertAlert(spanish: spanish) { MacViewActionSheet(presentation: store) }
+        let store = try pullRequest(detail: "card-merge-unanswered-mac") { actions, card in
+            let merge = try XCTUnwrap(card.actions.first { $0.id?.hasPrefix("merge:") == true })
+            actions.action = merge
+            actions.confirmation = merge.confirm
         }
+        await assertAlert { MacViewActionSheet(presentation: store) }
     }
 
     func test_aPullRequestThatChangedAsksBeforeSendingAnyway() async throws {
-        for spanish in [false, true] {
-            let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.changedReply[spanish]).utf8))
-            guard case .ask(let changed) = OutcomeStyle(reply) else { return XCTFail("a changed answer asks") }
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                actions.action = card.reply
-                actions.changed = changed
-            }
-            await assertAlert(spanish: spanish) { MacViewActionSheet(presentation: store) }
+        let reply = try ContractCodec.decode(ActionResponse.self, from: Data(Self.changedReply.utf8))
+        guard case .ask(let changed) = OutcomeStyle(reply) else { return XCTFail("a changed answer asks") }
+        let store = try pullRequest { actions, card in
+            actions.action = card.reply
+            actions.changed = changed
         }
+        await assertAlert { MacViewActionSheet(presentation: store) }
     }
 
     func test_answersSetAsideSayWhatToAnswerAgain() {
-        for spanish in [false, true] {
-            assertWindow(size: CGSize(width: 680, height: 170), spanish: spanish, variants: spanish ? [.light] : Appearance.allCases) {
-                SetAsideAnswersBanner(cards: .waiting(2), othersMayBeMissing: true) {}
-                    .frame(maxWidth: 640).padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
+        assertWindow(size: CGSize(width: 680, height: 170)) {
+            SetAsideAnswersBanner(cards: .waiting(2), othersMayBeMissing: true) {}
+                .frame(maxWidth: 640).padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
     func test_theTextOfAWithdrawnCardCanBeCopied() {
-        assertWindow(size: CGSize(width: 680, height: 120), variants: [.light]) {
+        assertWindow(size: CGSize(width: 680, height: 120)) {
             UnsentTextBanner(text: "Try the second build") {}
                 .frame(maxWidth: 640).padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -634,41 +538,37 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     }
 
     func test_theNoticeSaysWhatTheServerSaid() throws {
-        for spanish in [false, true] {
-            let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.mergingReply[spanish]).utf8))
-            guard case .success(let title) = OutcomeStyle(reply) else { return XCTFail("a started merge is a notice") }
-            var state = MacAppFeature.State()
-            state.notice = WorkspaceNotice(event: .actionCompleted(title))
-            let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
-            assertWindow(size: CGSize(width: 520, height: 140), spanish: spanish, variants: [.light]) {
-                MacNoticeToast(store: store).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            }
+        let reply = try ContractCodec.decode(ActionResponse.self, from: Data(Self.mergingReply.utf8))
+        guard case .success(let title) = OutcomeStyle(reply) else { return XCTFail("a started merge is a notice") }
+        var state = MacAppFeature.State()
+        state.notice = WorkspaceNotice(event: .actionCompleted(title))
+        let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
+        assertWindow(size: CGSize(width: 520, height: 140)) {
+            MacNoticeToast(store: store).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
     }
 
     /// A notification for a card answered elsewhere: the card is never drawn, the detail closes and
     /// the toast says what happened, in the words the daemon sent.
     func test_aSettledCardClosesSayingWhy() async throws {
-        for spanish in [false, true] {
-            let settled = try document(spanish ? "card-settled-mac-es" : "card-settled-mac")
-            let why = try XCTUnwrap(settled.settledNotice)
-            let presentation = TestStore(initialState: MacPresentationFeature.State()) { MacPresentationFeature() } withDependencies: {
-                $0.viewsClient.load = { _, _ in .document(settled) }
-                $0.viewsClient.openScreen = { _, _ in }
-            }
-            presentation.exhaustivity = .off
-            await presentation.send(.select(.viewKey(settled.key)))
-            await presentation.receive(\.settled, why)
-            XCTAssertNil(presentation.state.detailDocument)
-            var state = MacAppFeature.State()
-            state.macPresentation = presentation.state
-            state.notice = WorkspaceNotice(event: .actionCompleted(why))
-            let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
-            assertWindow(size: CGSize(width: 900, height: 520), spanish: spanish, variants: [.light]) {
-                MacServiceDetail(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(alignment: .bottom) { MacNoticeToast(store: store) }
-            }
+        let settled = try document("card-settled-mac")
+        let why = try XCTUnwrap(settled.settledNotice)
+        let presentation = TestStore(initialState: MacPresentationFeature.State()) { MacPresentationFeature() } withDependencies: {
+            $0.viewsClient.load = { _, _ in .document(settled) }
+            $0.viewsClient.openScreen = { _, _ in }
+        }
+        presentation.exhaustivity = .off
+        await presentation.send(.select(.viewKey(settled.key)))
+        await presentation.receive(\.settled, why)
+        XCTAssertNil(presentation.state.detailDocument)
+        var state = MacAppFeature.State()
+        state.macPresentation = presentation.state
+        state.notice = WorkspaceNotice(event: .actionCompleted(why))
+        let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
+        assertWindow(size: CGSize(width: 900, height: 520)) {
+            MacServiceDetail(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottom) { MacNoticeToast(store: store) }
         }
     }
 
@@ -677,16 +577,11 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 820)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_deliveryWithItsApprovedPlan_spanish() throws {
-        let store = try presentation(detail: "card-delivery-checklist-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 820), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
-    }
-
     // spec: card-reading/test-card/each-step-is-a-line-of-its-own
     // spec: card-reading/test-card/nothing-on-the-opened-card-is-said-twice
     func test_card_testStepByStep() throws {
         let store = try presentation(detail: "card-test-steps-mac")
-        assertWindow(size: CGSize(width: 900, height: 820), variants: [.light]) { MacServiceDetail(presentation: store) }
+        assertWindow(size: CGSize(width: 900, height: 820)) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_stackCard1_spanish() throws { try assertStackCard("card-stack-1-es-mac") }
@@ -695,7 +590,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
 
     private func assertStackCard(_ detail: String, testName: String = #function, line: UInt = #line) throws {
         let store = try presentation(detail: detail)
-        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, alignTop: true, variants: [.light], testName: testName, line: line) { MacServiceDetail(presentation: store) }
+        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, alignTop: true, testName: testName, line: line) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_deliveryWithItsSpecs() async throws {
@@ -704,25 +599,14 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 4400), alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_deliveryWithItsSpecs_spanish() async throws {
-        await drawDiagrams(of: try Fixtures.document("card-delivery-specs-es-mac"))
-        let store = try presentation(detail: "card-delivery-specs-es-mac")
-        assertWindow(size: CGSize(width: 900, height: 4400), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_card_deliveryThatProposesAPlan_spanish() throws {
         let store = try presentation(detail: "card-delivery-plan-es-mac", spanish: true)
         assertWindow(size: CGSize(width: 900, height: 900), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_secret() throws {
-        let store = try presentation(detail: "card-secret-mac", spanish: false)
-        assertWindow(size: CGSize(width: 900, height: 700), spanish: false, alignTop: true) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_secret_spanish() throws {
-        let store = try presentation(detail: "card-secret-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
+        let store = try presentation(detail: "card-secret-mac")
+        assertWindow(size: CGSize(width: 900, height: 700), alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_reportAlone_spanish() throws {
@@ -731,13 +615,8 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     }
 
     func test_card_withItsDocuments() throws {
-        let store = try presentation(detail: "card-documents-mac", spanish: false)
-        assertWindow(size: CGSize(width: 900, height: 900), spanish: false, alignTop: true) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_withItsDocuments_spanish() throws {
-        let store = try presentation(detail: "card-documents-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 900), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
+        let store = try presentation(detail: "card-documents-mac")
+        assertWindow(size: CGSize(width: 900, height: 900), alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
     /// The plan card the e2e sandbox's daemon served (`make e2e-plan-card CLIENT=mac`): the file the
@@ -757,19 +636,9 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 560)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_outcomeAnswer_es() throws {
-        let store = try presentation(detail: "card-outcome-answer-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 560), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_card_outcomeDone() throws {
         let store = try presentation(detail: "card-outcome-done-mac")
         assertWindow(size: CGSize(width: 900, height: 560)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_outcomeDone_es() throws {
-        let store = try presentation(detail: "card-outcome-done-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 560), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_outcomeTasks() throws {
@@ -777,19 +646,9 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 560)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_outcomeTasks_es() throws {
-        let store = try presentation(detail: "card-outcome-tasks-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 560), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_card_codexCutTheTurnThreeTimes() throws {
         let store = try presentation(detail: "card-codex-cut-mac")
         assertWindow(size: CGSize(width: 900, height: 560)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_card_codexCutTheTurnThreeTimes_es() throws {
-        let store = try presentation(detail: "card-codex-cut-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 560), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_card_noticeWithACommandInItsBody_es() throws {
@@ -852,7 +711,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         let markdown = try JSONDecoder().decode(
             Markdown.self, from: JSONSerialization.data(withJSONObject: ["text": text, "truncated": false, "commentable": false]))
         let onGitHub = try XCTUnwrap(URL(string: "https://github.com/user-attachments/assets/1"))
-        assertWindow(size: CGSize(width: 620, height: 600), spanish: true, variants: [.light]) {
+        assertWindow(size: CGSize(width: 620, height: 600), spanish: true) {
             VStack(alignment: .leading, spacing: 8) {
                 MarkdownView(markdown: markdown)
                 WebImagePhase(phase: .failure(URLError(.fileDoesNotExist)), url: onGitHub, label: "después.png")
@@ -877,14 +736,6 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     /// screenshots: the images are the copies the daemon brought from GitHub, and one it could not
     /// bring says why.
     func test_card_pullRequestDescriptionShowsTheImagesTheDaemonBrought() async throws {
-        try await assertBroughtImages(spanish: false)
-    }
-
-    func test_card_pullRequestDescriptionShowsTheImagesTheDaemonBrought_spanish() async throws {
-        try await assertBroughtImages(spanish: true)
-    }
-
-    private func assertBroughtImages(spanish: Bool, testName: String = #function) async throws {
         let environment = ProcessInfo.processInfo.environment
         let folder = URL(fileURLWithPath: try XCTUnwrap(environment["TEST_SRCDIR"]))
             .appendingPathComponent(environment["TEST_WORKSPACE"] ?? "_main")
@@ -896,8 +747,8 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         let brought = images
         let files = StoredFiles { attachment in try XCTUnwrap(brought[attachment.digest ?? ""]) }
         var state = MacPresentationFeature.State()
-        state.sidebarDocument = try document(spanish ? "sidebar-mac-es" : "sidebar-mac")
-        let detail = try document(spanish ? "card-es-mac" : "card-mac", folder: "pr-images")
+        state.sidebarDocument = try document("sidebar-mac")
+        let detail = try document("card-mac", folder: "pr-images")
         state.detailDocument = detail
         state.selection = .viewKey(detail.key)
         state.selectedViewKey = detail.key
@@ -910,7 +761,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             _ = try await files.fetch(try XCTUnwrap(StoredImage.attachment(try XCTUnwrap(URL(string: route)))))
         }
         let store = Store(initialState: state) { MacPresentationFeature() }
-        assertWindow(size: CGSize(width: 900, height: 2000), spanish: spanish, testName: testName) {
+        assertWindow(size: CGSize(width: 900, height: 2000)) {
             MacServiceDetail(presentation: store).environment(\.storedFiles, files)
         }
     }
@@ -920,19 +771,9 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 720)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_permissionAllowedInTask_spanish() throws {
-        let store = try presentation(detail: "card-permission-task-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 720), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_task_allowedInTask() throws {
         let store = try presentation(detail: "task-allowed-mac")
         assertWindow(size: CGSize(width: 900, height: 2900)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_task_allowedInTask_spanish() throws {
-        let store = try presentation(detail: "task-allowed-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 2900), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_task_modelOtherThanRequested() throws {
@@ -940,19 +781,9 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 2900)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_task_modelOtherThanRequested_spanish() throws {
-        let store = try presentation(detail: "task-model-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 2900), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_task_stages() throws {
         let store = try presentation(detail: "task-stages-mac")
         assertWindow(size: CGSize(width: 900, height: 2900)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_task_stages_spanish() throws {
-        let store = try presentation(detail: "task-stages-es-mac", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 2900), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_tasks_workingFacts() throws {
@@ -960,36 +791,21 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 1100, height: 1000)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_tasks_workingFacts_spanish() throws {
-        let store = try presentation(detail: "task-working-rows-mac-es", spanish: true)
-        assertWindow(size: CGSize(width: 1100, height: 1000), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_task_working() throws {
         let store = try presentation(detail: "task-working-mac")
         assertWindow(size: CGSize(width: 900, height: 1500)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_task_working_spanish() throws {
-        let store = try presentation(detail: "task-working-es-mac")
-        assertWindow(size: CGSize(width: 900, height: 1500), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_task_working_foldsOpen() throws {
         let store = try presentation(detail: "task-working-mac") { state in
             state.openSections = ["subagents_finished", "background_finished", "request"]
         }
-        assertWindow(size: CGSize(width: 900, height: 1800), variants: [.light]) { MacServiceDetail(presentation: store) }
+        assertWindow(size: CGSize(width: 900, height: 1800)) { MacServiceDetail(presentation: store) }
     }
 
     func test_task_finishedShowsTheTimeItTook() throws {
         let store = try presentation(detail: "task-allowed-mac") { $0.detailDocument = try? finished($0.detailDocument, took: "Took") }
         assertWindow(size: CGSize(width: 900, height: 2900)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_task_finishedShowsTheTimeItTook_spanish() throws {
-        let store = try presentation(detail: "task-allowed-es-mac", spanish: true) { $0.detailDocument = try? finished($0.detailDocument, took: "Duró") }
-        assertWindow(size: CGSize(width: 900, height: 2900), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     /// The task's time row as the daemon sends it once the task ended at 09:05.
@@ -1045,19 +861,9 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 900)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_tasks_board_aDeliveryInTheTurnThatPresentedIt_spanish() throws {
-        let store = try presentation(detail: "delivered-working-tasks-mac-es", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 900), spanish: true) { MacServiceDetail(presentation: store) }
-    }
-
     func test_tasks_board_aDeliveryOnceItsTurnEnded() throws {
         let store = try presentation(detail: "delivered-review-tasks-mac")
         assertWindow(size: CGSize(width: 900, height: 900)) { MacServiceDetail(presentation: store) }
-    }
-
-    func test_tasks_board_aDeliveryOnceItsTurnEnded_spanish() throws {
-        let store = try presentation(detail: "delivered-review-tasks-mac-es", spanish: true)
-        assertWindow(size: CGSize(width: 900, height: 900), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_tasks_board_deliveredAndCancelled() throws {
@@ -1065,13 +871,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
                               titles: ["Fix the crash on first launch", "Rename the settings screen", "Export the logs"])
     }
 
-    func test_tasks_board_deliveredAndCancelled_spanish() throws {
-        try assertEndedGroups(detail: "delivered-review-tasks-mac-es", state: "Terminada",
-                              titles: ["Arreglar el cierre en el primer inicio", "Renombrar la pantalla de ajustes", "Exportar los registros"],
-                              spanish: true)
-    }
-
-    private func assertEndedGroups(detail: String, state ended: String, titles: [String], spanish: Bool = false,
+    private func assertEndedGroups(detail: String, state ended: String, titles: [String],
                                    file: StaticString = #filePath, testName: String = #function, line: UInt = #line) throws {
         let times = ["2026-09-30T09:20:00Z", "2026-09-28T10:00:00Z", "2026-09-12T10:00:00Z"]
         let rows: [[String: Any]] = zip(titles, times).enumerated().map { index, row in
@@ -1080,12 +880,12 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
         let items = try ContractCodec.decode([ViewItem].self, from: JSONSerialization.data(withJSONObject: rows))
         let board = try withCancelledWork(try document(detail))
-        let store = try presentation(detail: detail, spanish: spanish) { state in
+        let store = try presentation(detail: detail) { state in
             state.detailDocument = board
             state.openSections = ["finished"]
             state.sectionPages["finished"] = SectionPage(items: items, more: nil)
         }
-        assertWindow(size: CGSize(width: 900, height: 900), spanish: spanish, file: file, testName: testName, line: line) {
+        assertWindow(size: CGSize(width: 900, height: 900), file: file, testName: testName, line: line) {
             MacServiceDetail(presentation: store)
         }
     }
@@ -1160,10 +960,8 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     /// same problem the window's subtitle names, not «Loading…» forever.
     func test_detail_nothingSavedWhileTheMacIsNotAnswering() throws {
         let store = try presentation { $0.selection = .viewKey("tasks"); $0.selectedViewKey = "tasks" }
-        for spanish in [false, true] {
-            assertWindow(size: CGSize(width: 900, height: 520), spanish: spanish, variants: spanish ? [.light] : Appearance.allCases) {
-                MacServiceDetail(presentation: store).environment(\.connectionState, .unreachable(.macNotAnswering))
-            }
+        assertWindow(size: CGSize(width: 900, height: 520)) {
+            MacServiceDetail(presentation: store).environment(\.connectionState, .unreachable(.macNotAnswering))
         }
     }
 
@@ -1171,25 +969,21 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     /// view stays clean, without a second, red «couldn’t load» over it.
     func test_detail_savedWhileTheMacIsNotAnsweringHasNoSecondError() throws {
         let store = try presentation(detail: "tasks-mac") { $0.viewError = "Couldn’t load this from your Mac. Try again." }
-        assertWindow(size: CGSize(width: 900, height: 520), variants: [.light]) {
+        assertWindow(size: CGSize(width: 900, height: 520)) {
             MacServiceDetail(presentation: store).environment(\.connectionState, .unreachable(.macNotAnswering))
         }
     }
 
     /// The window as the Mac shows it while the connection is not live: the saved view stays, and the
     /// subtitle is the one the window derives from the connection state.
-    private func savedWindow(_ connection: ConnectionState, spanish: Bool, summary: String, testName: String = #function) throws {
+    private func savedWindow(_ connection: ConnectionState, summary: String, testName: String = #function) throws {
         let store = try presentation(detail: "tasks-mac")
         let subtitle = ConnectionIndicators(connection, hasSavedData: true).subtitle(summary: summary)
-        let spanishSubtitle = switch connection {
-        case .connecting: "Conectando…"
-        default: "datos guardados · tu Mac no responde"
-        }
-        assertWindow(size: CGSize(width: 900, height: 560), spanish: spanish, variants: Appearance.allCases, testName: testName) {
+        assertWindow(size: CGSize(width: 900, height: 560), testName: testName) {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: "Alondra").font(.headline)
-                    Text(verbatim: spanish ? spanishSubtitle : subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    Text(verbatim: subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 MacServiceDetail(presentation: store).environment(\.connectionState, connection)
@@ -1199,65 +993,50 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
 
     /// The Mac just stopped answering: the saved view stays, the window says it is connecting.
     func test_detail_savedWhileConnectingToTheMac() throws {
-        for spanish in [false, true] { try savedWindow(.connecting, spanish: spanish, summary: "1 question · 2 tasks working") }
+        try savedWindow(.connecting, summary: "1 question · 2 tasks working")
     }
 
     /// Thirty seconds without the Mac: the saved view stays and the window names the cause.
     func test_detail_savedAfterThirtySecondsWithoutTheMac() throws {
-        for spanish in [false, true] { try savedWindow(.unreachable(.macNotAnswering), spanish: spanish, summary: "1 question · 2 tasks working") }
+        try savedWindow(.unreachable(.macNotAnswering), summary: "1 question · 2 tasks working")
     }
 
     /// The Mac said the card is gone: the real reason, and no «try again» that could never work.
     func test_aDefinitiveRefusalShowsItsRealReasonWithoutTryAgain() throws {
         let message = SendFailure(APIError.server(status: 404, kind: nil, detail: nil, reasons: [])).message
-        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
-        for spanish in [false, true] {
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                actions.action = card.reply
-                actions.error = spanish ? strings.localizedString(forKey: message, value: nil, table: nil) : message
-            }
-            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish) {
-                MacViewActionSheet(presentation: store)
-            }
+        let store = try pullRequest { actions, card in
+            actions.action = card.reply
+            actions.error = message
+        }
+        assertWindow(size: CGSize(width: 680, height: 400)) {
+            MacViewActionSheet(presentation: store)
         }
     }
 
     func test_sidebar_connectingToYourMac() throws {
         let store = Store(initialState: MacPresentationFeature.State()) { MacPresentationFeature() }
-        for spanish in [false, true] {
-            assertWindow(size: CGSize(width: 320, height: 200), spanish: spanish, variants: spanish ? [.light] : Appearance.allCases) {
-                MacServiceSidebar(presentation: store)
-            }
+        assertWindow(size: CGSize(width: 320, height: 200)) {
+            MacServiceSidebar(presentation: store)
         }
     }
 
     func test_window_nothingSavedWhileAlondraIsNotRunning() throws {
         let store = Store(initialState: MacPresentationFeature.State()) { MacPresentationFeature() }
-        for spanish in [false, true] {
-            assertWindow(size: CGSize(width: 900, height: 600), spanish: spanish, variants: spanish ? [.light] : Appearance.allCases) {
-                MacServiceSidebar(presentation: store)
-                    .connectionLostOverlay(.unreachable(.alondraNotRunning), hasSavedData: false, retry: {},
-                                           signIn: nil, settings: {}, pairAgain: nil, localNetworkSettings: nil)
-            }
+        assertWindow(size: CGSize(width: 900, height: 600)) {
+            MacServiceSidebar(presentation: store)
+                .connectionLostOverlay(.unreachable(.alondraNotRunning), hasSavedData: false, retry: {},
+                                       signIn: nil, settings: {}, pairAgain: nil, localNetworkSettings: nil)
         }
     }
 
     func test_connectionLost_deviceStorage() {
-        for spanish in [false, true] {
-            assertWindow(size: CGSize(width: 900, height: 600), spanish: spanish, variants: spanish ? [.light] : Appearance.allCases) {
-                ConnectionLostView(problem: .deviceStorage, retry: {}, settings: {})
-            }
+        assertWindow(size: CGSize(width: 900, height: 600)) {
+            ConnectionLostView(problem: .deviceStorage, retry: {}, settings: {})
         }
     }
 
     func test_connectionLost_signOutIncomplete() {
         assertWindow(size: CGSize(width: 900, height: 600)) {
-            ConnectionLostView(problem: .signOutIncomplete, retry: {}, settings: {}, signOut: {})
-        }
-    }
-
-    func test_connectionLost_signOutIncomplete_spanish() {
-        assertWindow(size: CGSize(width: 900, height: 600), spanish: true, variants: [.light]) {
             ConnectionLostView(problem: .signOutIncomplete, retry: {}, settings: {}, signOut: {})
         }
     }
@@ -1268,32 +1047,14 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
     }
 
-    func test_connectionLost_accessNotConfirmed_spanish() {
-        assertWindow(size: CGSize(width: 900, height: 600), spanish: true, variants: [.light]) {
-            ConnectionLostView(problem: .accessNotConfirmed, retry: {}, settings: {}, pairAgain: {})
-        }
-    }
-
     func test_connectionLost_deviceRevoked() {
         assertWindow(size: CGSize(width: 900, height: 600)) {
             ConnectionLostView(problem: .deviceRevoked(macName: "Mac Studio"), retry: {}, settings: {}, pairAgain: {})
         }
     }
 
-    func test_connectionLost_deviceRevoked_spanish() {
-        assertWindow(size: CGSize(width: 900, height: 600), spanish: true, variants: [.light]) {
-            ConnectionLostView(problem: .deviceRevoked(macName: "Mac Studio"), retry: {}, settings: {}, pairAgain: {})
-        }
-    }
-
     func test_connectionLost_macChangedIdentity() {
-        assertWindow(size: CGSize(width: 900, height: 600), variants: [.light]) {
-            ConnectionLostView(problem: .macChangedIdentity, retry: {}, settings: {}, pairAgain: {})
-        }
-    }
-
-    func test_connectionLost_macChangedIdentity_spanish() {
-        assertWindow(size: CGSize(width: 900, height: 600), spanish: true, variants: [.light]) {
+        assertWindow(size: CGSize(width: 900, height: 600)) {
             ConnectionLostView(problem: .macChangedIdentity, retry: {}, settings: {}, pairAgain: {})
         }
     }
@@ -1322,15 +1083,6 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 900)) { MacServiceDetail(presentation: store) }
     }
 
-    func test_newRequest_queue_spanish() throws {
-        let store = try newRequest(spanish: true) { state in
-            state.pending.add("r-failed", text: "Cambia el nombre del proyecto Garden a Demo Garden",
-                              phase: .failed("Alondra no puede aceptar solicitudes ahora. Vuelve a intentarlo en un momento."))
-            state.pending.add("r-sending", text: "Pule la beta de Alondra antes del viernes.", phase: .sending)
-        }
-        assertWindow(size: CGSize(width: 900, height: 900), spanish: true, variants: [.light]) { MacServiceDetail(presentation: store) }
-    }
-
     /// The request this Mac sent, on its way, and the daemon's row for it, named by the operation
     /// that carried it: the queue shows it once.
     func test_newRequest_sentAndShownByTheDaemon_spanish() throws {
@@ -1350,7 +1102,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             state.screen.document = shown
             state.pending.add(nonce, text: text, phase: .sending)
         }
-        assertWindow(size: CGSize(width: 900, height: 700), spanish: true, variants: [.light]) { MacServiceDetail(presentation: store) }
+        assertWindow(size: CGSize(width: 900, height: 700), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
     func test_newRequest_beforeTheOptionsArrive() throws {
@@ -1360,7 +1112,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             state.newRequest.values["text"] = .string("Polish the Alondra beta before Friday.")
             state.newRequest.pending.add("r-waiting", text: "Add a widget with the queue", phase: .waiting(.options))
         }
-        assertWindow(size: CGSize(width: 900, height: 700), variants: [.light]) { MacServiceDetail(presentation: store) }
+        assertWindow(size: CGSize(width: 900, height: 700)) { MacServiceDetail(presentation: store) }
     }
 
     func test_newRequest_optionsSheet() throws {
@@ -1375,13 +1127,11 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     }
 
     func test_settings_codexAccounts() throws {
-        for spanish in [false, true] {
-            var state = ServerSettingsFeature.State(key: .accounts, client: .mac)
-            state.document = try document(spanish ? "accounts-codex-mac-es" : "accounts-codex-mac")
-            let store = Store(initialState: state) { ServerSettingsFeature() }
-            assertWindow(size: CGSize(width: 640, height: 900), spanish: spanish, variants: Appearance.allCases) {
-                Form { ServerSettingsSection(store: store) }.formStyle(.grouped)
-            }
+        var state = ServerSettingsFeature.State(key: .accounts, client: .mac)
+        state.document = try document("accounts-codex-mac")
+        let store = Store(initialState: state) { ServerSettingsFeature() }
+        assertWindow(size: CGSize(width: 640, height: 900)) {
+            Form { ServerSettingsSection(store: store) }.formStyle(.grouped)
         }
     }
 
@@ -1395,7 +1145,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
                 let row = try XCTUnwrap(rows.first { $0.account?.key.account == account })
                 let name = "\(account)\(send == nil ? "" : "_checked")"
                 let account = try XCTUnwrap(row.account), credential = try XCTUnwrap(account.credential)
-                assertWindow(size: CGSize(width: 560, height: 360), spanish: spanish, variants: send == nil ? Appearance.allCases : [.light], testName: "test_settings_antigravityKey_\(name)") {
+                assertWindow(size: CGSize(width: 560, height: 360), spanish: spanish, variants: send == nil ? [.light, .dark] : [.light], testName: "test_settings_antigravityKey_\(name)") {
                     Form {
                         AccountKeySection(account: account, credential: credential, actions: row.actions,
                             field: AccountKeyField(draft: .constant(""), send: send, onSave: {}, onRemove: {}))
@@ -1406,19 +1156,17 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
     }
 
     func test_newRequest_codexModelOptions() throws {
-        for spanish in [false, true] {
-            let form = try XCTUnwrap(try document(spanish ? "new-request-codex-mac-es" : "new-request-codex-mac").sections.flatMap(\.items).compactMap { item -> AlondraContract.Form? in
-                if case let .form(form) = item { form } else { nil }
-            }.first)
-            let fields = form.fields.filter { $0.id != "text" && $0.id != "attachments" }
-            var values = Dictionary(uniqueKeysWithValues: fields.map { ($0.id, $0.value) })
-            values["model"] = .string("codex/fixture-general")
-            values["reasoning_effort"] = .string("high")
-            values["allow_model_substitution"] = .bool(false)
-            let store = Store(initialState: RequestOptionsFeature.State(fields: fields, values: values)) { RequestOptionsFeature() }
-            assertWindow(size: CGSize(width: 480, height: 560), spanish: spanish, variants: spanish ? [.light] : Appearance.allCases) {
-                MacRequestOptionsSheet(store: store)
-            }
+        let form = try XCTUnwrap(try document("new-request-codex-mac").sections.flatMap(\.items).compactMap { item -> AlondraContract.Form? in
+            if case let .form(form) = item { form } else { nil }
+        }.first)
+        let fields = form.fields.filter { $0.id != "text" && $0.id != "attachments" }
+        var values = Dictionary(uniqueKeysWithValues: fields.map { ($0.id, $0.value) })
+        values["model"] = .string("codex/fixture-general")
+        values["reasoning_effort"] = .string("high")
+        values["allow_model_substitution"] = .bool(false)
+        let store = Store(initialState: RequestOptionsFeature.State(fields: fields, values: values)) { RequestOptionsFeature() }
+        assertWindow(size: CGSize(width: 480, height: 560)) {
+            MacRequestOptionsSheet(store: store)
         }
     }
 

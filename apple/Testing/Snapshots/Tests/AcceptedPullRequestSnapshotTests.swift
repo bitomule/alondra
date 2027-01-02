@@ -26,7 +26,7 @@ final class AcceptedPullRequestSnapshotTests: XCTestCase {
 
     func test_taskDetail_notUpToDate() throws {
         let document = try ScreenFixtures.document("task-update-failed-ios")
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             ScreenFrame(height: 1100, referenceDate: screenReferenceDate) { TaskDetailView(store: task(document)) }
         }
     }

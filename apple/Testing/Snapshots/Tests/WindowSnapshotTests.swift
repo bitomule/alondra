@@ -28,7 +28,7 @@ final class WindowSnapshotTests: XCTestCase {
         let blocker = GlassRelayoutBlocker()
         defer { blocker.stop() }
         let image = drawInKeyWindow(
-            screen(.dark) { ScreenFrame(height: 852) { NavigationStack { FolderBrowserView(store: store) } } },
+            screen { ScreenFrame(height: 852) { NavigationStack { FolderBrowserView(store: store) } } },
             size: nil,
             traits: traits,
             placed: { blocker.stop() }
@@ -52,7 +52,7 @@ extension WindowSnapshotTests {
         let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .light), UITraitCollection(displayScale: 1)])
         func draw(_ latePass: @escaping (UIView) -> Void) -> UIImage {
             drawInKeyWindow(
-                screen(.light) { ScreenFrame(height: 852) { LateLayoutScreen() } },
+                screen { ScreenFrame(height: 852) { LateLayoutScreen() } },
                 size: nil, traits: traits, drawn: latePass)
         }
         let settled = draw { _ in }
@@ -80,7 +80,7 @@ extension WindowSnapshotTests {
         let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .light), UITraitCollection(displayScale: 1)])
         func draw(waiting: TimeInterval) -> UIImage {
             drawInKeyWindow(
-                screen(.light) { ScreenFrame(height: 700) { IssuePickerView(store: store) } },
+                screen { ScreenFrame(height: 700) { IssuePickerView(store: store) } },
                 size: nil, traits: traits,
                 drawn: { _ in RunLoop.main.run(until: Date(timeIntervalSinceNow: waiting)) })
         }

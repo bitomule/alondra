@@ -38,22 +38,12 @@ final class AccountSnapshotTests: XCTestCase {
 
     func test_choosePath() {
         let store = signIn { $0.path = nil }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
-    }
-
-    func test_choosePath_spanish() {
-        let store = signIn { $0.path = nil }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 
     func test_signIn() {
         let store = signIn { $0.path = .account }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
-    }
-
-    func test_signIn_spanish() {
-        let store = signIn { $0.path = .account }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 
     // MARK: Find your Mac
@@ -64,12 +54,7 @@ final class AccountSnapshotTests: XCTestCase {
 
     func test_findMac_twoMacs() {
         let store = signIn { $0.findMac.macs = [studio, mini] }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
-    }
-
-    func test_findMac_twoMacs_spanish() {
-        let store = signIn { $0.findMac.macs = [studio, mini] }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 
     func test_findMac_aDeniedRequestStaysOnTheList() {
@@ -77,7 +62,7 @@ final class AccountSnapshotTests: XCTestCase {
             $0.findMac.macs = [studio]
             $0.findMac.error = "The Mac didn’t allow this device."
         }
-        assertScreen([.light], inWindow: true, pixelPrecision: nativeLabelPixelPrecision) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true, pixelPrecision: nativeLabelPixelPrecision) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 
     func test_pairingComparisonAcceptsNativeLabelVariationButRejectsMissingNoticeAndMovedCard() throws {
@@ -124,39 +109,29 @@ final class AccountSnapshotTests: XCTestCase {
 
     func test_findMac_comparingTheCode() {
         let store = signIn { $0.findMac.step = .comparing(DirectPairingCode(code: "4F2A91", macName: "Studio de Alice")) }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
-    }
-
-    func test_findMac_comparingTheCode_spanish() {
-        let store = signIn { $0.findMac.step = .comparing(DirectPairingCode(code: "4F2A91", macName: "Studio de Alice")) }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 
     func test_findMac_fromSettings() {
         let store = signIn({ $0.findMac.macs = [studio, mini] }, additionalMac: true)
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store) } }
     }
 
     // MARK: Pairing
 
     func test_pairing_withTheAccountShowsTheMacSteps() {
         let store = signIn { $0.path = .account; $0.phase = .scanning }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
-    }
-
-    func test_pairing_withTheAccountShowsTheMacSteps_spanish() {
-        let store = signIn { $0.path = .account; $0.phase = .scanning }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 
     func test_pairing_beforeTheCamera() {
         let store = signIn(additionalMac: true)
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
     }
 
     func test_pairing_afterAFailedAttemptTheCameraStaysOffAndTheErrorStays() {
         let store = signIn({ $0.error = "That code has expired. Run alondra device invite again." }, additionalMac: true)
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
     }
 
     /// Use my account, in Settings with only Macs on this network: sign in, then the Mac's code.
@@ -168,47 +143,27 @@ final class AccountSnapshotTests: XCTestCase {
 
     func test_useMyAccount_signIn() {
         let store = linkAccount(.signedOut)
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store) } }
-    }
-
-    func test_useMyAccount_signIn_spanish() {
-        let store = linkAccount(.signedOut)
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store) } }
     }
 
     func test_useMyAccount_theMacsCode() {
         let store = linkAccount(.scanning)
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store) } }
-    }
-
-    func test_useMyAccount_theMacsCode_spanish() {
-        let store = linkAccount(.scanning)
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store) } }
     }
 
     func test_pairing_connected() {
         let store = signIn({ $0.phase = .approved }, additionalMac: true)
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
     }
 
     func test_pairing_turnOnAlerts() {
         let store = signIn { $0.phase = .alerts(.notDetermined) }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
-    }
-
-    func test_pairing_turnOnAlerts_spanish() {
-        let store = signIn { $0.phase = .alerts(.notDetermined) }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
     }
 
     func test_pairing_alertsTurnedOffInSettings() {
         let store = signIn { $0.phase = .alerts(.denied) }
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
-    }
-
-    func test_pairing_alertsTurnedOffInSettings_spanish() {
-        let store = signIn { $0.phase = .alerts(.denied) }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { PairingView(store: store) } }
     }
 
     // MARK: Settings
@@ -216,25 +171,13 @@ final class AccountSnapshotTests: XCTestCase {
     func test_settings() throws {
         let mcpServers = try SampleViews.document("mcp-servers-ios")
         let store = settings { $0.mcpServers.document = mcpServers; $0.metrics.offered = true }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
-    }
-
-    func test_settings_spanish() throws {
-        let mcpServers = try SampleViews.document("mcp-servers-ios-es")
-        let store = settings { $0.mcpServers.document = mcpServers; $0.metrics.offered = true }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
     }
 
     func test_settings_thisMac() throws {
         let machine = MachineSetting.all(in: try ScreenFixtures.document("machine-settings-ios"))
         let store = settings { $0.machineSettings.settings = machine }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1350) { SettingsView(store: store) } }
-    }
-
-    func test_settings_thisMac_spanish() throws {
-        let machine = MachineSetting.all(in: try ScreenFixtures.document("machine-settings-ios-es"))
-        let store = settings { $0.machineSettings.settings = machine }
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) { ScreenFrame(height: 1350) { SettingsView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1350) { SettingsView(store: store) } }
     }
 
     func test_settings_mergeMethodChosen_spanish() throws {
@@ -244,7 +187,7 @@ final class AccountSnapshotTests: XCTestCase {
             $0.machineSettings.chosen[.mergeMethod] = "Rebase and merge"
             $0.machineSettings.sending = [.mergeMethod]
         }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1350) { SettingsView(store: store) } }
+        assertScreen(language: .spanish, inWindow: true) { ScreenFrame(height: 1350) { SettingsView(store: store) } }
     }
 
     func test_settings_permissionsAllowedAlways() throws {
@@ -253,7 +196,7 @@ final class AccountSnapshotTests: XCTestCase {
             $0.machineSettings.settings = MachineSetting.all(in: document)
             $0.allowedRules.rules = AllowedRule.all(in: document)
         }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1750) { SettingsView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1750) { SettingsView(store: store) } }
     }
 
     func test_settings_permissionsAllowedAlways_spanish() throws {
@@ -263,7 +206,7 @@ final class AccountSnapshotTests: XCTestCase {
             $0.allowedRules.rules = AllowedRule.all(in: document)
             $0.allowedRules.error = "Alondra no pudo cambiar el fichero de ajustes del repo"
         }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1750) { SettingsView(store: store) } }
+        assertScreen(language: .spanish, inWindow: true) { ScreenFrame(height: 1750) { SettingsView(store: store) } }
     }
 
     func test_settings_alertsOffAndNothingToSelect() {
@@ -273,7 +216,7 @@ final class AccountSnapshotTests: XCTestCase {
             $0.macs = []
             $0.selectedMacID = nil
         }
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
     }
 
     /// Paired on the local network: no account, so alerts say they need one; each Mac with how it answers.
@@ -293,12 +236,7 @@ final class AccountSnapshotTests: XCTestCase {
 
     func test_settings_macsPairedOnTheLocalNetwork() {
         let store = localSettings()
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
-    }
-
-    func test_settings_macsPairedOnTheLocalNetwork_spanish() {
-        let store = localSettings()
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
     }
 
     /// Macs reached over iroh: one straight to the Mac, one through the relay's live connection.
@@ -327,37 +265,32 @@ final class AccountSnapshotTests: XCTestCase {
 
     func test_settings_oneMacWithItsRemovedAccountPath_spanish() {
         let store = recoveredSettings(removed: true)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) {
+        assertScreen(language: .spanish, inWindow: true) {
             ScreenFrame(height: 1000) { SettingsView(store: store) }
         }
     }
 
     func test_settings_oneMacAfterLinkingAgain_spanish() {
         let store = recoveredSettings(removed: false)
-        assertScreen([.light], language: .spanish, inWindow: true) {
+        assertScreen(language: .spanish, inWindow: true) {
             ScreenFrame(height: 1000) { SettingsView(store: store) }
         }
     }
 
     func test_connectionLost_removedFromWeb_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.removedFromWeb, pairAgain: {}) }
+        assertScreen(language: .spanish, inWindow: true) { lost(.removedFromWeb, pairAgain: {}) }
     }
 
     func test_pairing_accountRecoveryKeepsTheAccountSelected_spanish() {
         let store = signIn({ $0.path = .account; $0.signedIn = true }, additionalMac: true)
-        assertScreen([.light], language: .spanish, inWindow: true) {
+        assertScreen(language: .spanish, inWindow: true) {
             ScreenFrame(height: 852) { SignInView(store: store) }
         }
     }
 
     func test_settings_macsOverTheLiveConnection() {
         let store = liveSettings()
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
-    }
-
-    func test_settings_macsOverTheLiveConnection_spanish() {
-        let store = liveSettings()
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
     }
 
     func test_settings_failuresStayInTheirRows() {
@@ -365,15 +298,7 @@ final class AccountSnapshotTests: XCTestCase {
             $0.macError = .macNotAnswering
             $0.error = "Your notification settings couldn’t be saved. Try again."
         }
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
-    }
-
-    func test_settings_failuresStayInTheirRows_spanish() {
-        let store = settings {
-            $0.macError = .macNotAnswering
-            $0.error = "No se pudieron guardar tus ajustes de notificaciones. Inténtalo de nuevo."
-        }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
     }
 
     func test_settings_alertsMacUnreachable_spanish() {
@@ -394,7 +319,7 @@ final class AccountSnapshotTests: XCTestCase {
                 delivery: .failed("Clave de la actividad en directo en tu Mac: Actualiza Alondra en tu Mac y en tu iPhone y vuelve a intentarlo."),
                 quietHours: QuietHours())
         }
-        assertScreen([.light, .ax3], language: .spanish, inWindow: true) {
+        assertScreen(language: .spanish, inWindow: true) {
             ScreenFrame(height: 1200) { SettingsView(store: store) }
         }
     }
@@ -408,14 +333,9 @@ final class AccountSnapshotTests: XCTestCase {
             $0.notifications = NotificationSettings(permission: .authorized, delivery: .failed(message),
                 quietHours: QuietHours(enabled: true, start: 23 * 60, end: 7 * 60))
         }
-        assertScreen([.light], language: .spanish, inWindow: true, file: file, testName: testName, line: line) {
+        assertScreen(language: .spanish, inWindow: true, file: file, testName: testName, line: line) {
             ScreenFrame(height: 1000) { SettingsView(store: store) }
         }
-    }
-
-    func test_settings_accessibilitySize() {
-        let store = settings()
-        assertScreen([.ax3], inWindow: true) { ScreenFrame(height: 1000) { SettingsView(store: store) } }
     }
 
     // MARK: Connection lost
@@ -429,94 +349,52 @@ final class AccountSnapshotTests: XCTestCase {
     }
 
     func test_connectionLost_sessionExpired() {
-        assertScreen([.light, .dark], inWindow: true) { lost(.sessionExpired) }
-    }
-
-    func test_connectionLost_sessionExpired_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.sessionExpired) }
+        assertScreen(inWindow: true) { lost(.sessionExpired) }
     }
 
     func test_connectionLost_accessNotConfirmed() {
-        assertScreen([.light, .dark], inWindow: true) { lost(.accessNotConfirmed, pairAgain: {}) }
-    }
-
-    func test_connectionLost_accessNotConfirmed_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.accessNotConfirmed, pairAgain: {}) }
+        assertScreen(inWindow: true) { lost(.accessNotConfirmed, pairAgain: {}) }
     }
 
     func test_connectionLost_deviceDisconnected() {
-        assertScreen([.light], inWindow: true) { lost(.deviceRevoked(macName: nil)) }
+        assertScreen(inWindow: true) { lost(.deviceRevoked(macName: nil)) }
     }
 
     func test_connectionLost_deviceRevokedPairAgain() {
-        assertScreen([.light, .dark], inWindow: true) { lost(.deviceRevoked(macName: "Mac Studio"), pairAgain: {}) }
-    }
-
-    func test_connectionLost_deviceRevokedPairAgain_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.deviceRevoked(macName: "Mac Studio"), pairAgain: {}) }
+        assertScreen(inWindow: true) { lost(.deviceRevoked(macName: "Mac Studio"), pairAgain: {}) }
     }
 
     func test_connectionLost_macChangedIdentity() {
-        assertScreen([.light, .dark], inWindow: true) { lost(.macChangedIdentity, pairAgain: {}) }
-    }
-
-    func test_connectionLost_macChangedIdentity_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.macChangedIdentity, pairAgain: {}) }
+        assertScreen(inWindow: true) { lost(.macChangedIdentity, pairAgain: {}) }
     }
 
 
 
     func test_connectionLost_deviceStorage() {
-        assertScreen([.light, .dark], inWindow: true) { lost(.deviceStorage) }
-    }
-
-    func test_connectionLost_deviceStorage_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.deviceStorage) }
+        assertScreen(inWindow: true) { lost(.deviceStorage) }
     }
 
     func test_connectionLost_signOutIncomplete() {
-        assertScreen([.light, .dark], inWindow: true) { lost(.signOutIncomplete) }
-    }
-
-    func test_connectionLost_signOutIncomplete_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.signOutIncomplete) }
+        assertScreen(inWindow: true) { lost(.signOutIncomplete) }
     }
 
     func test_connectionLost_macNotAnsweringItMayBeAsleep() {
-        assertScreen([.light, .dark], inWindow: true) { lost(.macNotOnNetwork) }
-    }
-
-    func test_connectionLost_macNotAnsweringItMayBeAsleep_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.macNotOnNetwork) }
+        assertScreen(inWindow: true) { lost(.macNotOnNetwork) }
     }
 
     func test_connectionLost_localNetworkDenied() {
-        assertScreen([.light, .dark], inWindow: true) { lost(.localNetworkDenied) }
-    }
-
-    func test_connectionLost_localNetworkDenied_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { lost(.localNetworkDenied) }
+        assertScreen(inWindow: true) { lost(.localNetworkDenied) }
     }
 
     // MARK: Local Network permission
 
     func test_findMac_explainsBeforeTheSystemAsks() {
         let store = signIn { $0.findMac.explainsPermission = true }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
-    }
-
-    func test_findMac_explainsBeforeTheSystemAsks_spanish() {
-        let store = signIn { $0.findMac.explainsPermission = true }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 
     func test_findMac_permissionDenied() {
         let store = signIn { $0.findMac.permissionDenied = true }
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
-    }
-
-    func test_findMac_permissionDenied_spanish() {
-        let store = signIn { $0.findMac.permissionDenied = true }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 }

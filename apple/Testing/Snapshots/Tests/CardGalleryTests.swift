@@ -32,7 +32,7 @@ final class CardGalleryTests: XCTestCase {
                 let data = try JSONSerialization.data(withJSONObject: try XCTUnwrap(entry["view"]))
                 let document = try ContractCodec.decode(ViewDocument.self, from: data)
                 for variant in [SnapshotVariant.light, .dark] {
-                    let card = screen(variant, language: language) {
+                    let card = screen(language: language) {
                         ScreenFrame(height: 1000) { CardDetailView(store: ScreenStores.cardDetail(document)) }
                     }
                     _ = verifySnapshot(
@@ -60,7 +60,7 @@ final class CardGalleryTests: XCTestCase {
             let content = try summaryScreen(document)
             for variant in [SnapshotVariant.light, .dark] {
                 _ = verifySnapshot(
-                    of: screen(variant, language: .spanish) { ScreenFrame(height: 1100) { content } },
+                    of: screen(language: .spanish) { ScreenFrame(height: 1100) { content } },
                     as: .windowImage(traits: UITraitCollection(traitsFrom: [
                         UITraitCollection(userInterfaceStyle: variant.style), UITraitCollection(displayScale: 2),
                     ])),

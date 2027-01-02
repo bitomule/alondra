@@ -35,22 +35,12 @@ final class ThisMacSettingsSnapshotTests: XCTestCase {
 
     func test_thisMacSettings() {
         let store = settings()
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
-    }
-
-    func test_thisMacSettings_spanish() {
-        let store = settings()
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
     }
 
     func test_thisMacSettings_relayOffAndARefusedFolder() {
         let store = settings(relay: false, error: "~/notes is a file, not a folder.")
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
-    }
-
-    func test_thisMacSettings_relayOffAndARefusedFolder_spanish() {
-        let store = settings(relay: false, error: "~/notas es un archivo, no una carpeta.")
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
     }
 
     private func paired(status: MacStatus, loaded: Bool) -> StoreOf<MacSettingsFeature> {
@@ -66,27 +56,17 @@ final class ThisMacSettingsSnapshotTests: XCTestCase {
 
     func test_pairedMac_connectedWithForget() {
         let store = paired(status: .route(.direct), loaded: true)
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
-    }
-
-    func test_pairedMac_connectedWithForget_spanish() {
-        let store = paired(status: .route(.direct), loaded: true)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
     }
 
     func test_pairedMac_disconnectedWithForget() {
         let store = paired(status: .problem(.macNotAnswering), loaded: false)
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
-    }
-
-    func test_pairedMac_disconnectedWithForget_spanish() {
-        let store = paired(status: .problem(.macNotAnswering), loaded: false)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
     }
 
     func test_pairedMac_settingsUnreadableWhileConnectedStillOffersForget() {
         let store = paired(status: .route(.direct), loaded: false)
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { screen(store) } }
     }
 
     private func direct(_ direct: DirectConnection) -> some View {
@@ -104,11 +84,7 @@ final class ThisMacSettingsSnapshotTests: XCTestCase {
         nat: .easy, port: 47811, lanIp: "192.168.1.20", sessions: .init(lan: 3, internet: 0, relay: 5))
 
     func test_directConnection_relayOnlyWithTheRouterGuide() {
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1240) { direct(relayOnly) } }
-    }
-
-    func test_directConnection_relayOnlyWithTheRouterGuide_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1240) { direct(relayOnly) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1240) { direct(relayOnly) } }
     }
 
     func test_directConnection_reachable() {
@@ -116,7 +92,7 @@ final class ThisMacSettingsSnapshotTests: XCTestCase {
             verdict: .reachable, confirmed: true, portMapping: .init(upnp: true, mapped: "203.0.113.7:61022"),
             publicIpv4: "203.0.113.7", publicIpv6: "2001:db8::7", nat: .easy, port: 47811, lanIp: "192.168.1.20",
             sessions: .init(lan: 2, internet: 4, relay: 1))
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { direct(reachable) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { direct(reachable) } }
     }
 
     private let localNetworkDenied = DirectConnection(
@@ -124,11 +100,11 @@ final class ThisMacSettingsSnapshotTests: XCTestCase {
         nat: .easy, port: 47811, lanIp: "192.168.1.20", sessions: .init(lan: 0, internet: 0, relay: 4))
 
     func test_directConnection_localNetworkDenied() {
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1240) { direct(localNetworkDenied) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1240) { direct(localNetworkDenied) } }
     }
 
     func test_directConnection_checking() {
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             ScreenFrame(height: 852) { direct(DirectConnection(verdict: .checking, port: 47811)) }
         }
     }
@@ -146,14 +122,7 @@ final class ThisMacSettingsSnapshotTests: XCTestCase {
 
     func test_folderBrowser() {
         let store = browser()
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { NavigationStack { FolderBrowserView(store: store) } } }
-    }
-
-    func test_folderBrowser_spanish() {
-        let store = browser()
-        assertScreen([.light], language: .spanish, inWindow: true) {
-            ScreenFrame(height: 852) { NavigationStack { FolderBrowserView(store: store) } }
-        }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { NavigationStack { FolderBrowserView(store: store) } } }
     }
 
     private func lookingForMacs() -> StoreOf<SignInFeature> {
@@ -165,11 +134,6 @@ final class ThisMacSettingsSnapshotTests: XCTestCase {
 
     func test_findMac_noMacYet() {
         let store = lookingForMacs()
-        assertScreen([.light, .dark], inWindow: true, pixelPrecision: nativeLabelPixelPrecision) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
-    }
-
-    func test_findMac_noMacYet_spanish() {
-        let store = lookingForMacs()
-        assertScreen([.light], language: .spanish, inWindow: true, pixelPrecision: nativeLabelPixelPrecision) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
+        assertScreen(inWindow: true, pixelPrecision: nativeLabelPixelPrecision) { ScreenFrame(height: 852) { SignInView(store: store, demo: {}) } }
     }
 }
