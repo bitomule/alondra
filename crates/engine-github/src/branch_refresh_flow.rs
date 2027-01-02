@@ -14,7 +14,7 @@ use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainSt
 use crate::domain_github::pr_url;
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::domain_api::RemoteBranches;
-use alondra_engine_ports::branch_refresh::{BranchRefresher, Outcome, Planned, Refresh, RefreshRequest};
+use alondra_engine_ports::branch_refresh::{Analyzed, BranchRefresher, Outcome, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::github::{MergeState, PrMerger};
 use alondra_engine_ports::spec_reading::{of_own_repository, uses_probata, worktree_of_pr};
 use alondra_engine_ports::spec_worktrees::{SpecWorktrees, repository};
@@ -31,7 +31,8 @@ const NO_WORKTREE: UpdateObstacle = UpdateObstacle::NoWorktree { error: None };
 /// Whether merging `pr` resolves its conflicts, all in derived files, told by planning what
 /// `bring_up_to_date` would do, from the project's repository while the task's folder is released.
 /// Nothing is pushed and nothing in the worktree or on the remote changes; `branches` is read only
-/// for a task whose branch Alondra can update.
+/// for a task whose branch Alondra can update. What the commits told is remembered while the head
+/// and the tip of the default branch stay, so the same conflict is not planned again on every round.
 pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequest, branches: impl Future<Output = Option<RemoteBranches>>) -> bool {
     let state = domain.state();
     let Some(refresher) = domain.ports().branch_refresher() else { return false };
@@ -53,6 +54,18 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
         async move { clock::timeout(LIMIT, clock::spawn_blocking(move || refresher.plan(&request))).await.ok().and_then(Result::ok) }
     };
     let below = state.merged_below(pr, &default);
+    let analyzed = base_tip(refresher.clone(), worktree.clone(), default.clone()).await
+        .map(|base_tip| Analyzed { head: pr.head.clone(), base_tip, method: state.branch_update, merged_below: below.clone() });
+    let claims = domain.ports().branch_update_claims();
+    if let Some(derived) = analyzed.as_ref().and_then(|analyzed| claims.told(&pr.id, analyzed)) {
+        return derived;
+    }
+    let remember = |derived| {
+        if let Some(analyzed) = analyzed.clone() {
+            claims.remember(&pr.id, analyzed, derived);
+        }
+        derived
+    };
     let replayed = if below.is_empty() { Some(Planned::NotStacked) } else { plan(below).await };
     let moves = pr.base != default && moves_onto(&state, pr, &default);
     let merging = PullRequest { base: if moves { default.clone() } else { pr.base.clone() }, ..pr.clone() };
@@ -67,9 +80,12 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
         replayed => replayed,
     };
     let why = match planned {
-        Some(Planned::Ready(_)) => return true,
-        Some(Planned::UpToDate) if moves => return true,
-        Some(Planned::NotDerived { conflicted }) => format!("in files that are not derived: {}", conflicted.join(", ")),
+        Some(Planned::Ready(_)) => return remember(true),
+        Some(Planned::UpToDate) if moves => return remember(true),
+        Some(Planned::NotDerived { conflicted }) => {
+            remember(false);
+            format!("in files that are not derived: {}", conflicted.join(", "))
+        }
         Some(Planned::Unavailable(reason) | Planned::OwnWork(reason)) => format!("in files that could not be told: {reason}"),
         Some(Planned::UpToDate) => "yet its branch already holds it".into(),
         Some(Planned::NotStacked) => "yet its branch is not stacked on what merged".into(),
@@ -77,6 +93,13 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
     };
     log!("{} conflicts with {} {why}", pr.id, pr.base);
     false
+}
+
+/// The commit the remote has `base` at, asked of git: GitHub keeps telling the one a pull request
+/// was last synchronized with.
+async fn base_tip(refresher: Arc<dyn BranchRefresher>, worktree: PathBuf, base: String) -> Option<String> {
+    let asked = clock::spawn_blocking(move || refresher.remote_head(&worktree, &base));
+    clock::timeout(LIMIT, asked).await.ok()?.ok()?.ok()?
 }
 
 /// Whether merging `pr` first moves it onto `default`, where the pull request it is built on merged.

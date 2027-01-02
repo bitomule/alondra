@@ -17,6 +17,7 @@ struct State {
     planned: VecDeque<Planned>,
     published: VecDeque<Result<(), String>>,
     pushed: Option<String>,
+    tips: std::collections::BTreeMap<String, String>,
     remote_silent: bool,
     expired: Option<Result<Owed, String>>,
     after_publish: Option<std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>>,
@@ -56,6 +57,11 @@ impl ScriptedRefresher {
     /// What every reading of a commit lists as expired; with nothing scripted, nothing expired.
     pub fn expires(&self, expired: Result<Owed, String>) {
         self.state().expired = Some(expired);
+    }
+
+    /// The commit the remote has `branch` at from now on.
+    pub fn has_at(&self, branch: &str, commit: &str) {
+        self.state().tips.insert(branch.into(), commit.into());
     }
 
     /// The remote answers no question about where a branch is.
@@ -102,10 +108,10 @@ impl BranchRefresher for ScriptedRefresher {
         published
     }
 
-    /// Where the last publication that succeeded left the branch.
-    fn remote_head(&self, _: &Path, _: &str) -> Result<Option<String>, String> {
+    /// Where a branch was said to be, or else where the last publication that succeeded left one.
+    fn remote_head(&self, _: &Path, branch: &str) -> Result<Option<String>, String> {
         let state = self.state();
-        if state.remote_silent { Err("the remote does not answer".into()) } else { Ok(state.pushed.clone()) }
+        if state.remote_silent { Err("the remote does not answer".into()) } else { Ok(state.tips.get(branch).or(state.pushed.as_ref()).cloned()) }
     }
 
     fn follow(&self, worktree: &Path, from: &str, to: &str) -> Result<(), ProbataUnread> {
