@@ -1420,7 +1420,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: antigravity/apps/mac-key-screens
+    // spec: antigravity-apps/apps/mac-key-screens
     func test_settings_antigravityKeyScreensReadWhole() throws {
         for screen in ClientScreenTexts.keys {
             let spanish = screen.code == "es"

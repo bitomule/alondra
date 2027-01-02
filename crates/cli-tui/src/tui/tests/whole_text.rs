@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! Whether the terminal draws a text whole: every character of it, in order, on one row or wrapped
 //! onto the ones below, and nothing that says part of it was left out.
 use super::*;

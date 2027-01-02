@@ -1,3 +1,4 @@
+// implements: tui-images
 //! What the terminal can draw, asked on the thread that draws, with a deadline and nothing left
 //! behind: `Picker::from_query_stdio` keeps a thread reading the input after its timeout, and that
 //! thread takes the first key the user presses.

@@ -80,7 +80,7 @@ final class ClaudeAccountsSnapshotTests: XCTestCase {
         assertScreen([.light], language: .spanish) { ScreenFrame(height: 1000) { detail } }
     }
 
-    // spec: antigravity/apps/iphone-key-screens
+    // spec: antigravity-apps/apps/iphone-key-screens
     func test_antigravityKeyScreensReadWhole() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }
